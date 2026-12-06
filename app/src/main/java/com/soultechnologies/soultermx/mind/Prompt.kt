@@ -87,8 +87,11 @@ object Prompt {
     /** GBNF: the router may only emit a JSON tool call with a known tool name. */
     fun grammar(): String {
         val names = Tools.enabledNames()
-        val toolRule = if (names.isEmpty()) "\"none\"" else
-            (names + "none").joinToString(" | ") { "\"$it\"" }
+        // GBNF literals are syntax, not output: the quotes around the name have to be spelled
+        // out, or the model emits a bare word and the call is not JSON at all.
+        val quoted = "\"\\\"\""
+        val toolRule = if (names.isEmpty()) "$quoted none $quoted" else
+            (names + "none").joinToString(" | ") { "$quoted $it $quoted" }
         return """
             root ::= ws "{" ws "\"tool\"" ws ":" ws tool ws "," ws "\"args\"" ws ":" ws obj ws "}" ws
             tool ::= $toolRule

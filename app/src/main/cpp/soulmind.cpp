@@ -206,9 +206,6 @@ Java_com_soultechnologies_soultermx_mind_LlamaCpp_nativeGenerate(
     while (produced < max_tokens) {
         const llama_token tok = llama_sampler_sample(chain, h->ctx, -1);
         if (llama_vocab_is_eog(h->vocab, tok)) break;
-        // The grammar only advances when the chain is told what was accepted: without this
-        // the grammar constraint does nothing and the model answers however it likes.
-        llama_sampler_accept(chain, tok);
         append_piece(h->vocab, tok, out);
         produced++;
         llama_batch b = llama_batch_get_one((llama_token *) &tok, 1);
@@ -279,9 +276,6 @@ Java_com_soultechnologies_soultermx_mind_LlamaCpp_nativeGenerateCached(
     while (produced < max_tokens) {
         const llama_token tok = llama_sampler_sample(chain, h->ctx, -1);
         if (llama_vocab_is_eog(h->vocab, tok)) break;
-        // The grammar only advances when the chain is told what was accepted: without this
-        // the grammar constraint does nothing and the model answers however it likes.
-        llama_sampler_accept(chain, tok);
         append_piece(h->vocab, tok, out);
         produced++;
         llama_batch b = llama_batch_get_one((llama_token *) &tok, 1);
