@@ -130,4 +130,28 @@ class MindTest {
         assertNull(Router.fromModel("{\"tool\":\"none\",\"args\":{}}"))
         assertNull(Router.fromModel("مفيش أداة"))
     }
+
+    @Test
+    fun `a repo link is an onboarding request, and it stays out of the model's reach`() {
+        val call = Router.fast("يا سولترم افتح الريبو ده https://github.com/soul-technologies/SoulTermX وقولي إيه اللي محتاجه")
+        assertEquals("repo_onboard", call?.tool)
+        assertEquals("https://github.com/soul-technologies/SoulTermX", call?.args?.getString("url"))
+
+        // The measured grammar and prompt must not grow just because the matcher learned a new
+        // trick: repo_onboard is matcher-only, so the model never sees it.
+        assertFalse(com.soultechnologies.soultermx.tools.Tools.enabledNames().contains("repo_onboard"))
+        assertFalse(Prompt.grammar().contains("repo_onboard"))
+        assertFalse(Prompt.system().contains("repo_onboard"))
+    }
+
+    @Test
+    fun `an apk is an install on the phone, never a debian run`() {
+        val line = com.soultechnologies.soultermx.tools.RepoTools.apkLine
+        assertTrue(line.contains("ديبيان"))
+        assertTrue(com.soultechnologies.soultermx.tools.RepoTools.isApkLink("نزل الـAPK ده"))
+        assertTrue(com.soultechnologies.soultermx.tools.RepoTools.isApkLink("https://example.com/app.apk"))
+        assertFalse(com.soultechnologies.soultermx.tools.RepoTools.isApkLink("امسح الشبكات"))
+        // No tool may be chosen for it: it is words, not an action.
+        assertNull(Router.fast("نزل الـAPK ده"))
+    }
 }
