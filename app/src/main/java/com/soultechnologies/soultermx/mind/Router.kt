@@ -200,7 +200,7 @@ object Router {
                 return call("radio_network_history", "limit" to (numOf(t) ?: 20))
             (t.contains("هات") || t.contains("جيب")) && t.contains("شبك") ->
                 return call("radio_network_history", "limit" to (numOf(t) ?: 20))
-            (t.contains("هات") || t.contains("جيب")) && (t.contains("جهاز") || t.contains("اجهز")) ->
+            (t.contains("هات") || t.contains("جيب")) && (t.contains("جهاز") || t.contains("اجهز")) && !t.contains("برامج") && !t.contains("تطبيق") ->
                 return call("radio_device_history", "limit" to (numOf(t) ?: 20))
             t.contains("الاجهزه") || t.contains("اجهزه") || t.contains("الموبايلات") || t.contains("موبايلات") || t.contains("مين حواليا") ->
                 return call("radio_devices", "limit" to (numOf(t) ?: 20))
