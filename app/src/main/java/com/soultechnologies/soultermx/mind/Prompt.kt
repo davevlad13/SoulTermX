@@ -24,45 +24,59 @@ object Prompt {
             rules.forEach { sb.append("- ").append(it).append("\n") }
             sb.append("\n")
         }
-        sb.append("الأدوات المتاحة (اختار واحدة بس):\n")
+        // One JSON object per tool, every argument spelled out with its type and whether it is
+        // required, so the model never has to guess a signature.
+        sb.append("الأدوات المتاحة كـ JSON:\n")
         for (t in Tools.all) {
             if (!Control.toolEnabled(t.name)) continue
-            sb.append("- ").append(t.name).append(": ").append(t.desc)
+            sb.append("{\"name\":\"").append(t.name).append("\",\"desc\":\"").append(t.desc).append("\"")
             if (t.params.isNotEmpty()) {
-                sb.append(" args: {")
-                sb.append(t.params.joinToString(", ") { "${it.name}:${it.type}${if (it.required) "!" else ""}" })
+                sb.append(",\"args\":{")
+                t.params.forEachIndexed { i, pr ->
+                    if (i > 0) sb.append(",")
+                    sb.append("\"").append(pr.name).append("\":\"")
+                        .append(pr.type).append(if (pr.required) " required: " else " optional: ")
+                        .append(pr.desc).append("\"")
+                }
                 sb.append("}")
             }
-            sb.append("\n")
+            sb.append("}\n")
         }
-        sb.append(
-            "\nلو الطلب محتاج أداة، رد بجيسون بس بالشكل ده ومفيش أي كلام تاني:\n" +
-                "{\"tool\":\"اسم_الأداة\",\"args\":{\"اسم_الوسيط\":\"القيمة\"}}\n" +
-                "لو مفيش أداة مناسبة، رد بـ{\"tool\":\"none\",\"args\":{}}.\n" +
-                "أمثلة:\n" +
-                "«امسح الواي فاي حواليا» → {\"tool\":\"radio_scan\",\"args\":{\"seconds\":\"15\"}}\n" +
-                "«اللي شايفه دلوقتي» → {\"tool\":\"radio_now\",\"args\":{}}\n" +
-                "«راقب شبكة اسمعا Vodafone» → {\"tool\":\"radio_watch\",\"args\":{\"ssid\":\"Vodafone\"}}\n" +
-                "«نفذ ls في الديبيان» → {\"tool\":\"debian_run\",\"args\":{\"command\":\"ls -la\"}}\n" +
-                "«ايه رأيك في الشبكات دي» → {\"tool\":\"none\",\"args\":{}}\n"
-        )
+        sb.append(TAIL)
         return sb.toString()
     }
 
-    /**
-     * Qwen3 opens every answer with a think block. We open and close it ourselves, so the
-     * model has nothing to think in and goes straight to the tool call the grammar allows.
-     */
-    private fun assistantHead(): String =
-        if (Models.spec(Models.selected)?.noThink == true) "\n\n\n\n" else ""
+    /** Rules and worked examples. No line here asks the model to talk: the grammar only allows a call. */
+    private val TAIL = """
+القواعد:
+- اختار أداة واحدة بس من القائمة. ممنوع تخترع أداة مش موجودة.
+- الوسائط تتبني من كلام أحمد نفسه. الأرقام تتحول لرقم، والأسماء زي ما قالها بالظبط.
+- لو الطلب مش محتاج أداة — كلام عادي، رأي، سؤال عن التطبيق، شرح مفهوم، شكوى، أو طلب ناقص مش واضح — رد {"tool":"none","args":{}}.
+- متفترضش أداة لمجرد إن فيها كلمة شبه كلمة في الطلب.
 
-    /** The system prompt, decoded once and reused from a KV snapshot for every command. */
-    fun routerPrefix(): String =
-        IM_START + "system\n" + system() + IM_END + "\n" + IM_START + "user\n"
-
-    /** Everything that changes per command. */
-    fun routerRest(user: String): String =
-        user + IM_END + "\n" + IM_START + "assistant\n" + assistantHead()
+أمثلة:
+«امسح الواي فاي حواليا» → {"tool":"radio_scan","args":{}}
+«اعمل مسح 30 ثانية» → {"tool":"radio_scan","args":{"seconds":30}}
+«اللي شايفه دلوقتي» → {"tool":"radio_now","args":{}}
+«وريني الأجهزة اللي حوالينا» → {"tool":"radio_devices","args":{}}
+«هات تاريخ الشبكات» → {"tool":"radio_network_history","args":{}}
+«قارن مع اللي كان قبل 20 دقيقة» → {"tool":"radio_diff","args":{"minutes":20}}
+«راقب شبكة اسمها Vodafone» → {"tool":"radio_watch","args":{"ssid":"Vodafone"}}
+«اشرح لي شبكة CafeNet» → {"tool":"radio_explain","args":{"target":"CafeNet"}}
+«صدّر الشبكات لملف WiGLE» → {"tool":"radio_export","args":{}}
+«نفذ ls -la في الديبيان» → {"tool":"debian_run","args":{"command":"ls -la"}}
+«شغل pwd في شل الأندرويد» → {"tool":"shell_run","args":{"command":"pwd"}}
+«قولي معلومات الجهاز» → {"tool":"device_info","args":{}}
+«فيه تطبيق اسمه واتساب؟» → {"tool":"apps_list","args":{"query":"WhatsApp"}}
+«وريني ملفات /sdcard» → {"tool":"files_list","args":{"path":"/sdcard"}}
+«اقرا /sdcard/notes.txt» → {"tool":"file_read","args":{"path":"/sdcard/notes.txt"}}
+«وريني المهارات» → {"tool":"skills_list","args":{}}
+«وريني سجل الأفعال» → {"tool":"log_recent","args":{}}
+«صباح الخير» → {"tool":"none","args":{}}
+«ايه رأيك في الشبكات دي؟» → {"tool":"none","args":{}}
+«الواي فاي بيقطع عندي ليه؟» → {"tool":"none","args":{}}
+«انت بتشتغل من غير نت؟» → {"tool":"none","args":{}}
+"""
 
     fun chat(system: String, user: String, assistantPrefix: String = ""): String {
         val sb = StringBuilder()

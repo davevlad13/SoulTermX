@@ -4,6 +4,8 @@ import com.soultechnologies.soultermx.mind.Arabic
 import com.soultechnologies.soultermx.mind.Prompt
 import com.soultechnologies.soultermx.mind.Router
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -57,7 +59,7 @@ class MindTest {
     fun `watch and explain carry their target`() {
         val w = Router.fast("راقب شبكة Vodafone")
         assertEquals("radio_watch", w?.tool)
-        assertEquals("شبكة Vodafone", w?.args?.getString("ssid"))
+        assertEquals("Vodafone", w?.args?.getString("ssid"))
 
         val e = Router.fast("اشرح WE_Home")
         assertEquals("radio_explain", e?.tool)
@@ -68,6 +70,41 @@ class MindTest {
     fun `open questions are left for the model`() {
         assertNull(Router.fast("ايه رأيك في الشبكات اللي حواليا"))
         assertNull(Router.fast("ازاي أحسن إشارة الواي فاي"))
+    }
+
+    @Test
+    fun `questions and complaints about the radio never fire a tool`() {
+        assertTrue(Router.noTool("الواي فاي بيقطع عندي ليه؟"))
+        assertTrue(Router.noTool("عايز نصيحة تحسن التغطية"))
+        assertTrue(Router.noTool("ازاي أستخدم التطبيق؟"))
+        assertTrue(Router.noTool("هو ده آمن؟"))
+        assertTrue(Router.noTool("ايه رأيك في الشبكات دي؟"))
+        // a real command still goes through
+        assertFalse(Router.noTool("امسح الواي فاي حواليا"))
+        assertFalse(Router.noTool("قولي معلومات الجهاز"))
+    }
+
+    @Test
+    fun `saving a skill saves it instead of running the inner call`() {
+        val quoted = Router.fast("احفظ مهارة اسمها «مسح سريع» تنفذ radio_scan")
+        assertEquals("skill_save", quoted?.tool)
+        assertEquals("مسح سريع", quoted?.args?.getString("name"))
+        assertEquals("radio_scan", quoted?.args?.getString("tool"))
+
+        val plain = Router.fast("احفظ مهارة اسمها مسح سريع تنفذ radio_scan")
+        assertEquals("skill_save", plain?.tool)
+        assertEquals("مسح سريع", plain?.args?.getString("name"))
+    }
+
+    @Test
+    fun `numbers and names come out of the sentence`() {
+        assertEquals(30, Router.fast("اعمل مسح للشبكات لمدة 30 ثانية")?.args?.getInt("seconds"))
+        assertEquals(60, Router.fast("امسح لمدة دقيقة")?.args?.getInt("seconds"))
+        assertEquals(30, Router.fast("إيه الجديد في آخر نص ساعة")?.args?.getInt("minutes"))
+        assertEquals(150, Router.fast("قارن آخر ساعتين ونص")?.args?.getInt("minutes"))
+        assertEquals(15, Router.fast("هات تاريخ 15 جهاز")?.args?.getInt("limit"))
+        assertEquals("radio_device_history", Router.fast("تاريخ الأجهزة")?.tool)
+        assertEquals("/sdcard/ملفات/تقرير.txt", Router.fast("اقرأ /sdcard/ملفات/تقرير.txt")?.args?.getString("path"))
     }
 
     @Test

@@ -32,7 +32,7 @@ object Tools {
         ToolSpec(
             "radio_scan", "مسح الراديو",
             "Scan the air and return access points and devices seen. Uses the USB adapter when one is plugged in, otherwise the phone's own radio.",
-            listOf(Param("seconds", "int", "how long to listen, 5-60", false))
+            listOf(Param("seconds", "int", "كام ثانية يسمع، من 5 لـ 60", false))
         ),
         ToolSpec(
             "radio_now", "اللي شايفه دلوقتي",
@@ -41,33 +41,33 @@ object Tools {
         ToolSpec(
             "radio_devices", "الأجهزة حواليك",
             "Return the client devices around: phones, watches, earbuds, trackers. With the USB adapter these include devices that never joined any network.",
-            listOf(Param("limit", "int", "how many to return", false))
+            listOf(Param("limit", "int", "كام جهاز ترجع", false))
         ),
         ToolSpec(
             "radio_network_history", "تاريخ الشبكات",
             "Return access points remembered from earlier sessions with first seen, last seen and how often they were seen.",
-            listOf(Param("limit", "int", "how many rows", false))
+            listOf(Param("limit", "int", "كام صف ترجع", false))
         ),
         ToolSpec(
             "radio_device_history", "تاريخ الأجهزة",
             "Return devices remembered from earlier sessions with first seen, last seen and how often.",
-            listOf(Param("limit", "int", "how many rows", false))
+            listOf(Param("limit", "int", "كام صف ترجع", false))
         ),
         ToolSpec(
             "radio_diff", "إيه الجديد",
             "Compare now with a moment in the past: what appeared for the first time and what disappeared.",
-            listOf(Param("minutes", "int", "how far back to compare, default 60", false))
+            listOf(Param("minutes", "int", "ترجع كام دقيقة لورا، الافتراضي 60", false))
         ),
         ToolSpec(
             "radio_watch", "راقب شبكة",
             "Add a network name to the watch list so the app tells him every time it shows up.",
-            listOf(Param("ssid", "string", "network name", true)),
+            listOf(Param("ssid", "string", "اسم الشبكة", true)),
             writes = true
         ),
         ToolSpec(
             "radio_explain", "اشرح شبكة أو جهاز",
             "Explain one network or device: name, vendor, first seen, last seen, signal history, whether it looks cloned or suspicious.",
-            listOf(Param("target", "string", "network name or MAC address", true))
+            listOf(Param("target", "string", "اسم الشبكة أو عنوان MAC", true))
         ),
         ToolSpec(
             "radio_export", "تصدير WiGLE",
@@ -76,13 +76,13 @@ object Tools {
         ToolSpec(
             "shell_run", "شل أندرويد",
             "Run a shell command in the app's own Linux environment on the phone and return its output.",
-            listOf(Param("command", "string", "the command line to run", true)),
+            listOf(Param("command", "string", "الأمر اللي يتنفذ", true)),
             writes = true
         ),
         ToolSpec(
             "debian_run", "شل ديبيان",
             "Run a command inside the Debian environment (bash, apt, python, nmap and the rest) and return its output.",
-            listOf(Param("command", "string", "the command line to run inside Debian", true)),
+            listOf(Param("command", "string", "الأمر اللي يتنفذ جوه ديبيان", true)),
             writes = true
         ),
         ToolSpec(
@@ -92,17 +92,17 @@ object Tools {
         ToolSpec(
             "apps_list", "التطبيقات",
             "List installed apps, optionally filtered by a text query.",
-            listOf(Param("query", "string", "filter text", false))
+            listOf(Param("query", "string", "كلمة بحث", false))
         ),
         ToolSpec(
             "files_list", "قائمة ملفات",
             "List a directory on the phone.",
-            listOf(Param("path", "string", "directory path, default /sdcard", false))
+            listOf(Param("path", "string", "المسار، الافتراضي /sdcard", false))
         ),
         ToolSpec(
             "file_read", "قراءة ملف",
             "Read the first lines of a text file.",
-            listOf(Param("path", "string", "file path", true), Param("lines", "int", "how many lines, default 80", false))
+            listOf(Param("path", "string", "مسار الملف", true), Param("lines", "int", "كام سطر، الافتراضي 80", false))
         ),
         ToolSpec(
             "skills_list", "المهارات",
@@ -111,13 +111,13 @@ object Tools {
         ToolSpec(
             "skill_save", "احفظ مهارة",
             "Save a reusable skill: a name, the tool to call and the arguments to call it with.",
-            listOf(Param("name", "string", "short Arabic name", true), Param("tool", "string", "tool name", true), Param("args", "string", "JSON object of arguments", false)),
+            listOf(Param("name", "string", "اسم عربي قصير للمهارة", true), Param("tool", "string", "اسم الأداة اللي تتنادى", true), Param("args", "object", "وسائط الأداة كـ JSON", false)),
             writes = true
         ),
         ToolSpec(
             "log_recent", "سجل الأفعال",
             "Return the action log: every tool the mind called, with arguments, result and time.",
-            listOf(Param("limit", "int", "how many rows", false))
+            listOf(Param("limit", "int", "كام صف ترجع", false))
         ),
     )
 
@@ -160,7 +160,16 @@ object Tools {
                 "files_list" -> SysTools.files(args.optString("path", "/sdcard"))
                 "file_read" -> SysTools.readFile(args.optString("path", ""), args.optInt("lines", 80))
                 "skills_list" -> SelfTools.skills()
-                "skill_save" -> SelfTools.saveSkill(args.optString("name", ""), args.optString("tool", ""), args.optString("args", "{}"))
+                "skill_save" -> {
+                    // The grammar allows args to be a nested object or a string; take both.
+                    val raw = args.opt("args")
+                    val asText = when (raw) {
+                        is JSONObject -> raw.toString()
+                        is String -> raw
+                        else -> "{}"
+                    }
+                    SelfTools.saveSkill(args.optString("name", ""), args.optString("tool", ""), asText)
+                }
                 "log_recent" -> SelfTools.log(args.optInt("limit", 15))
                 else -> ToolResult(false, "الأداة «$name» مش موصولة.", summary = "not wired")
             }

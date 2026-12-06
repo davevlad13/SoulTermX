@@ -20,64 +20,193 @@ object Router {
         return Call(tool, o)
     }
 
+    // ---- what counts as a command and what counts as talk ----
+    private val imperatives = listOf("امسح","نفذ","نفّذ","شغل","هات","وريني","اعرض","اقرا","اقرأ","افتح","احفظ","ضيف","راقب","صدّر","قارن","قولي","دور","خلي بالك","اعمل","فسر","جيب","بص")
+    private val talkCues = listOf("ليه","لماذا","ازاي","ازاى","ايه رأيك","رأيك","هو ده","هل ","مش فاهم","نصيحة","بتشتغل","بتفهم","انت مين","ممكن تشرح","الفرق بين","يعني ايه","ايه معنى","ولا","اسرع","افضل","احسن","ولو","طب ولو","تنصحني","باي","ضعيف","بيسخن","بتسخن","سخن")
+
+    private fun startsWord(t: String, w: String) = Regex("(?:^|[\\s،.؟!])" + Regex.escape(w)).containsMatchIn(t)
+
+    /**
+     * A question, an opinion, a complaint or a request for advice about the radio is talk,
+     * not a command. Firing a scan on "الواي فاي بيقطع ليه" would act on his phone for nothing,
+     * which is worse than a wrong tool choice, so this runs before the model ever sees it.
+     */
+    fun noTool(text: String): Boolean {
+        val t = Arabic.normalize(text)
+        val command = imperatives.any { startsWord(t, Arabic.normalize(it)) }
+        val talk = talkCues.any { t.contains(Arabic.normalize(it)) }
+        return talk && !command
+    }
+
+    /** "احفظ مهارة اسمها كذا تنفذ أداة كذا" must save a skill, never run the inner call. */
+    fun skillSave(text: String): Call? {
+        val t = Arabic.normalize(text)
+        if (!((t.contains("احفظ") || t.contains("خزن")) && t.contains("مهار"))) return null
+        var name = Regex("«([^»]+)»").find(text)?.groupValues?.get(1) ?: ""
+        if (name.isBlank()) name = Regex("\"([^\"]+)\"").find(text)?.groupValues?.get(1) ?: ""
+        if (name.isBlank() && text.contains("اسمها")) {
+            var tail = text.substringAfter("اسمها")
+            for (stop in listOf("تنفذ", "بتشغل", "تشغل", "تشتغل", "اللي")) {
+                if (tail.contains(stop)) tail = tail.substringBefore(stop)
+            }
+            name = tail.trim()
+        }
+        val tool = Tools.all.map { it.name }.firstOrNull { t.contains(it) } ?: ""
+        return call("skill_save", "name" to name, "tool" to tool)
+    }
+
+    // ---- pulling arguments out of an Arabic sentence ----
+    private val fillers = listOf("شبكة اسمها","شبكه اسمها","اسم شبكة","اسم الشبكة","اسمها","الشبكة","شبكه","شبكة","الجهاز","جهاز","لي","من","على","عن","في")
+
+    private fun cleanName(tail: String): String {
+        var t = tail.trim().trim('«', '»', '"', '\'').trim()
+        var changed = true
+        while (changed) {
+            changed = false
+            for (w in fillers) {
+                if (t.startsWith("$w ") || t == w) {
+                    t = t.substring(w.length).trim().trim('«', '»', '"', '\'').trim()
+                    changed = true
+                }
+            }
+        }
+        return t
+    }
+
+    private fun asciiCommand(raw: String): String {
+        val runs = Regex("[A-Za-z0-9_./:=\"'\\-|>&$ ]+").findAll(raw)
+            .map { it.value.trim() }.filter { it.isNotEmpty() }.toList()
+        return runs.maxByOrNull { it.length }?.trim()?.trimStart(':')?.trim() ?: ""
+    }
+
+    private fun pathOf(raw: String): String {
+        val i = raw.indexOf('/')
+        if (i < 0) return ""
+        val tokens = raw.substring(i).split(" ")
+        val out = ArrayList<String>()
+        for (tok in tokens) {
+            if (out.isNotEmpty() && tok.isNotEmpty() && tok.all { it in '\u0600'..'\u06ff' }) break
+            out.add(tok)
+        }
+        return out.joinToString(" ").trim().trim('،', '.', '؟')
+    }
+
+    private val wordNumbers = mapOf("واحد" to 1, "اتنين" to 2, "تلاته" to 3, "تلات" to 3, "ثلاثه" to 3,
+        "اربعه" to 4, "اربع" to 4, "خمسه" to 5, "خمس" to 5, "سته" to 6, "ست" to 6, "سبعه" to 7, "سبع" to 7,
+        "تمانيه" to 8, "تمان" to 8, "تسعه" to 9, "تسع" to 9, "عشره" to 10, "عشر" to 10, "عشرين" to 20,
+        "تلاتين" to 30, "ثلاثين" to 30, "اربعين" to 40, "خمسين" to 50, "ستين" to 60, "ميه" to 100, "مئه" to 100)
+
+    private fun numOf(t: String): Int? {
+        Regex("\\d+").find(t)?.let { return it.value.toIntOrNull() }
+        for ((w, v) in wordNumbers) if (t.contains(w)) return v
+        return null
+    }
+
+    private fun minutesOf(t: String): Int? {
+        val half = t.contains("ونص") || t.contains("نص")
+        Regex("(\\d+)\\s*(?:دقيق|دقايق|دقيقه)").find(t)?.let { return it.groupValues[1].toIntOrNull() }
+        Regex("(\\d+)\\s*(?:ساع|ساعات)").find(t)?.let { return (it.groupValues[1].toIntOrNull() ?: 0) * 60 + if (half) 30 else 0 }
+        if (t.contains("ساعتين")) return 120 + if (half) 30 else 0
+        if (t.contains("ربع ساعه")) return 15
+        if (t.contains("نص") && t.contains("ساع")) return 30
+        if (t.contains("دقيق") || t.contains("دقايق")) numOf(t)?.let { return it }
+        return null
+    }
+
+    private fun secondsOf(t: String): Int? {
+        Regex("(\\d+)\\s*(?:ثاني|ثواني|sec)").find(t)?.let { return it.groupValues[1].toIntOrNull() }
+        if (t.contains("دقيقه") || t.contains("دقيقة")) return 60
+        if (t.contains("ثاني") || t.contains("ثواني")) return numOf(t)
+        return null
+    }
+
     fun fast(text: String): Call? {
         val t = Arabic.normalize(text)
         if (t.isBlank()) return null
+        val raw = text.trim()
 
         // An explicit shell line wins over everything: "$ ls -la"
-        val raw = text.trim()
         if (raw.startsWith("$")) return call("shell_run", "command" to raw.drop(1).trim())
 
-        fun after(vararg keys: String): String {
-            for (k in keys) {
-                val i = t.indexOf(k)
-                if (i >= 0) {
-                    val tail = text.trim().substring(minOf(text.trim().length, i + k.length)).trim()
-                    return tail.removePrefix(":").trim()
-                }
-            }
-            return ""
-        }
+        // Saving a skill is a command about a command: it must never run the inner call.
+        skillSave(text)?.let { return it }
 
         when {
+            t.contains("csv") || t.contains("wigle") || t.contains("صدّر") || t.contains("تصدير") ->
+                return call("radio_export")
             t.contains("ديبيان") || t.contains("debian") -> {
-                val cmd = after("ديبيان", "debian").ifBlank { "ls -la" }
-                return call("debian_run", "command" to cmd)
+                val cmd = asciiCommand(raw)
+                return call("debian_run", "command" to cmd.ifBlank { "ls -la" })
             }
             t.startsWith("نفذ") || t.startsWith("نفّذ") -> {
-                val cmd = text.trim().removePrefix("نفذ").removePrefix("نفّذ").trim()
+                val cmd = asciiCommand(raw)
                 return call("shell_run", "command" to cmd.ifBlank { "id" })
             }
             t.startsWith("راقب") -> {
-                val ssid = after("راقب").ifBlank { return null }
-                return call("radio_watch", "ssid" to ssid)
+                val ssid = cleanName(raw.substringAfter("راقب", ""))
+                return if (ssid.isBlank()) null else call("radio_watch", "ssid" to ssid)
+            }
+            t.contains("خلي بالك من") -> {
+                val ssid = cleanName(raw.substringAfter("من", ""))
+                return if (ssid.isBlank()) null else call("radio_watch", "ssid" to ssid)
             }
             t.startsWith("اشرح") -> {
-                val target = after("اشرح").ifBlank { return null }
-                return call("radio_explain", "target" to target)
+                val target = cleanName(raw.substringAfter("اشرح", ""))
+                return if (target.isBlank()) null else call("radio_explain", "target" to target)
+            }
+            t.contains("فسر") -> {
+                val target = cleanName(raw.substringAfter("فسر", ""))
+                return if (target.isBlank()) null else call("radio_explain", "target" to target)
+            }
+            t.contains("اقرا") || t.contains("اقرأ") || t.contains("افتح") -> {
+                val path = pathOf(raw)
+                if (path.isBlank()) return null
+                val lines = Regex("(\\d+)\\s*(?:سطر|سطور)").find(t)?.groupValues?.get(1)?.toIntOrNull()
+                return if (lines == null) call("file_read", "path" to path) else call("file_read", "path" to path, "lines" to lines)
+            }
+            t.contains("ملفات") || t.contains("فولدر") -> {
+                val path = pathOf(raw).ifBlank { "/sdcard" }
+                return call("files_list", "path" to path)
             }
             t.contains("امسح") || t.contains("سكان") || t.contains("scan") || t.contains("مسح") ->
-                return call("radio_scan", "seconds" to 15)
-            t.contains("ايه الجديد") || t.contains("الفرق") || t.contains("ظهر جديد") ->
-                return call("radio_diff", "minutes" to 60)
-            (t.contains("تاريخ") && t.contains("جهاز")) || t.contains("اجهزه اتشافت") ->
-                return call("radio_device_history", "limit" to 20)
+                return call("radio_scan", "seconds" to (secondsOf(t) ?: 15))
+            t.contains("ايه الجديد") || t.contains("الفرق") || t.contains("ظهر جديد") || t.contains("قارن") ->
+                return call("radio_diff", "minutes" to (minutesOf(t) ?: 60))
+            (t.contains("تاريخ") && (t.contains("جهاز") || t.contains("اجهز"))) || t.contains("اجهزه اتشافت") ->
+                return call("radio_device_history", "limit" to (numOf(t) ?: 20))
+            ((t.contains("قبل كده") || t.contains("قديمه") || t.contains("شوفتها")) && (t.contains("جهاز") || t.contains("اجهز"))) ->
+                return call("radio_device_history", "limit" to (numOf(t) ?: 20))
             t.contains("تاريخ") || t.contains("قبل كده") ->
-                return call("radio_network_history", "limit" to 20)
-            t.contains("الاجهزه") || t.contains("اجهزه") || t.contains("الموبايلات") || t.contains("مين حواليا") ->
-                return call("radio_devices", "limit" to 20)
-            t.contains("اللي شايفه") || t.contains("شايف ايه") || t.contains("حواليا دلوقتي") || t.contains("دلوقتي حواليا") ->
+                return call("radio_network_history", "limit" to (numOf(t) ?: 20))
+            t.contains("الاجهزه") || t.contains("اجهزه") || t.contains("الموبايلات") || t.contains("موبايلات") || t.contains("مين حواليا") ->
+                return call("radio_devices", "limit" to (numOf(t) ?: 20))
+            t.contains("في الجو") -> return call("radio_now")
+            t.contains("اللي شايفه") || t.contains("شايف") || t.contains("حواليا دلوقتي") || t.contains("دلوقتي حواليا") || t.contains("المتاحه") || t.contains("حالا") ->
                 return call("radio_now")
+            // "شغل ..." is a shell command, but only after the radio words had their say:
+            // "اعمل مسح للشبكات" is a scan, not a shell line.
+            t.startsWith("شغل") || t.startsWith("اعمل") -> {
+                val cmd = asciiCommand(raw)
+                return call("shell_run", "command" to cmd.ifBlank { "id" })
+            }
+            t.contains("تطبيق") || t.contains("برامج") -> {
+                var q = ""
+                for (w in listOf("تطبيقات", "تطبيق", "برامج")) {
+                    if (raw.contains(w)) {
+                        q = raw.substringAfter(w).trim()
+                        for (stop in listOf("في", "على", "؟", "?")) if (q.contains(stop)) q = q.substringBefore(stop)
+                        for (pre in listOf("اسمه ", "اسمها ", "اسم ")) if (q.startsWith(pre)) q = q.removePrefix(pre)
+                        break
+                    }
+                }
+                return call("apps_list", "query" to q.trim())
+            }
             t.contains("البطاريه") || t.contains("الرام") || t.contains("المساحه") || t.contains("معلومات الجهاز") ->
                 return call("device_info")
-            t.contains("التطبيقات") || t.contains("برامج") ->
-                return call("apps_list", "query" to "")
             t.contains("المهارات") || t.contains("اتعلمت ايه") ->
                 return call("skills_list")
-            t.contains("السجل") || t.contains("عملت ايه") ->
-                return call("log_recent", "limit" to 15)
-            t.contains("صدّر") || t.contains("تصدير") || t.contains("wigle") ->
-                return call("radio_export")
+            t.contains("السجل") || t.contains("سجل الافعال") || t.contains("عملت ايه") ->
+                return call("log_recent", "limit" to (numOf(t) ?: 15))
             else -> return null
         }
     }

@@ -82,7 +82,25 @@ object Mind {
             return runCall(fast, text)
         }
 
-        // 2) the model reads the sentence and picks a tool
+        // 2) talk about the radio is not a command to it: answer in words, never fire a tool
+        if (Router.noTool(text)) {
+            if (!Engine.ready) return noModelAnswer()
+            status = "برد عليك…"
+            val words = withContext(Dispatchers.Default) {
+                Engine.generate(
+                    Prompt.talker(text, null, null),
+                    "",
+                    Control.active.talkerMaxTokens,
+                    Control.active.temp,
+                    Control.active.topK,
+                    Control.active.topP
+                )
+            }
+            val cleaned = Prompt.stripMarkers(words)
+            return if (cleaned.length < 2) "مفهمتش الطلب ده. قولي تاني بصيغة تانية." else cleaned
+        }
+
+        // 3) the model reads the sentence and picks a tool
         if (!Engine.ready) {
             return noModelAnswer()
         }
@@ -105,7 +123,7 @@ object Mind {
             Diag.log("Mind", "الموديل طلب أداة مش موجودة: ${call.tool}")
         }
 
-        // 3) nothing to run: let it answer in words
+        // 4) nothing to run: let it answer in words
         status = "بيفكر…"
         val free = withContext(Dispatchers.Default) {
             Engine.generate(
