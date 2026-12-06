@@ -1,0 +1,26 @@
+name: Mirror to GitLab
+on:
+  push:
+  delete:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+concurrency:
+  group: mirror-to-gitlab
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Push branches and tags to GitLab
+        env:
+          GL_TOKEN: ${{ secrets.GITLAB_MIRROR_TOKEN }}
+        run: |
+          set -euo pipefail
+          git remote add gitlab "https://oauth2:${GL_TOKEN}@gitlab.com/soul-technologies/soultermx.git"
+          git push --prune gitlab "+refs/remotes/origin/*:refs/heads/*" "+refs/tags/*:refs/tags/*"
