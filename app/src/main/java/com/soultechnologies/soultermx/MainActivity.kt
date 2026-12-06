@@ -33,6 +33,8 @@ import com.soultechnologies.soultermx.control.Control
 import com.soultechnologies.soultermx.mind.Engine
 import com.soultechnologies.soultermx.mind.Mind
 import com.soultechnologies.soultermx.mind.Models
+import com.soultechnologies.soultermx.ui.BrandHeader
+import com.soultechnologies.soultermx.ui.BrandSplash
 import com.soultechnologies.soultermx.ui.ChatScreen
 import com.soultechnologies.soultermx.ui.ControlScreen
 import com.soultechnologies.soultermx.ui.LogScreen
@@ -51,7 +53,10 @@ class MainActivity : ComponentActivity() {
         Models.select(Models.selected)
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                SoulTheme { AppRoot() }
+                SoulTheme {
+                    var splash by remember { mutableStateOf(true) }
+                    if (splash) BrandSplash(onDone = { splash = false }) else AppRoot()
+                }
             }
         }
     }
@@ -111,13 +116,16 @@ private fun AppRoot() {
             }
         }
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad).background(com.soultechnologies.soultermx.ui.Ink)) {
-            when (tab) {
-                0 -> ChatScreen()
-                1 -> RadioScreen()
-                2 -> SkillsScreen()
-                3 -> LogScreen()
-                else -> ControlScreen()
+        Column(Modifier.fillMaxSize().padding(pad).background(com.soultechnologies.soultermx.ui.Ink)) {
+            BrandHeader()
+            Box(Modifier.weight(1f).fillMaxSize()) {
+                when (tab) {
+                    0 -> ChatScreen()
+                    1 -> RadioScreen()
+                    2 -> SkillsScreen()
+                    3 -> LogScreen()
+                    else -> ControlScreen()
+                }
             }
         }
     }
