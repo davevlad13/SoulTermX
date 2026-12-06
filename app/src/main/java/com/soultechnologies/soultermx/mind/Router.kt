@@ -23,7 +23,7 @@ object Router {
 
     // ---- what counts as a command and what counts as talk ----
     private val imperatives = listOf("امسح","نفذ","نفّذ","شغل","هات","وريني","اعرض","اقرا","اقرأ","افتح","احفظ","ضيف","راقب","صدّر","قارن","قولي","دور","خلي بالك","اعمل","فسر","جيب","بص")
-    private val talkCues = listOf("ليه","لماذا","ازاي","ازاى","ايه رأيك","رأيك","هو ده","هل ","مش فاهم","نصيحة","بتشتغل","بتفهم","انت مين","ممكن تشرح","الفرق بين","يعني ايه","ايه معنى","ولا","اسرع","افضل","احسن","ولو","طب ولو","تنصحني","باي","ضعيف","بيسخن","بتسخن","سخن","بطيء","بطيئه","بيأثر","بيقطع","كل شويه","بيشوف","انصحك","انصحني","وحشه","سيئه","سيء","مش شغال","بيفصل","بيهنج","زفت","تعبان","اعمل ايه","اعمل إيه","واقع","واقف","فاصل","مقطوع","مش راضي","بيعلق","بتقطع","بتفصل","بتعلق","مش موجود","مش لاقي","مش متاح","بيسخن","بتسخن")
+    private val talkCues = listOf("ليه","لماذا","ازاي","ازاى","ايه رأيك","رأيك","هو ده","هل ","مش فاهم","نصيحة","بتشتغل","بتفهم","انت مين","ممكن تشرح","الفرق بين","يعني ايه","ايه معنى","ولا","اسرع","افضل","احسن","ولو","طب ولو","تنصحني","باي","ضعيف","بيسخن","بتسخن","سخن","بطيء","بطيئه","بيأثر","بيقطع","كل شويه","بيشوف","انصحك","انصحني","وحشه","سيئه","سيء","مش شغال","بيفصل","بيهنج","زفت","تعبان","اعمل ايه","اعمل إيه","واقع","واقف","فاصل","مقطوع","مش راضي","بيعلق","بتقطع","بتفصل","بتعلق","مش موجود","مش لاقي","مش متاح","بيسخن","بتسخن","ايه يعني","ينفع","تقيل")
 
     private fun startsWord(t: String, w: String) = Regex("(?:^|[\\s،.؟!])" + Regex.escape(w)).containsMatchIn(t)
 
@@ -63,7 +63,7 @@ object Router {
     }
 
     // ---- pulling arguments out of an Arabic sentence ----
-    private val fillers = listOf("شبكة اسمها","شبكه اسمها","اسم شبكة","اسم الشبكة","اسمها","الشبكة","شبكه","شبكة","الجهاز","جهاز","لي","من","على","عن","في")
+    private val fillers = listOf("الشبكه","شبكة اسمها","شبكه اسمها","اسم شبكة","اسم الشبكة","اسمها","الشبكة","شبكه","شبكة","الجهاز","جهاز","لي","من","على","عن","في")
 
     private fun cleanName(tail: String): String {
         var t = tail.trim().trim('«', '»', '"', '\'').trim()
@@ -123,6 +123,7 @@ object Router {
     private fun secondsOf(t: String): Int? {
         Regex("(\\d+)\\s*(?:ثاني|ثواني|sec)").find(t)?.let { return it.groupValues[1].toIntOrNull() }
         val half = t.contains("ونص") || t.contains("ونصف")
+        if (t.contains("ربع ساعه") || t.contains("ربع ساعة")) return 900
         if (t.contains("نص ساعه") || t.contains("نص ساعة")) return 1800
         if (t.contains("نص دقيقه") || t.contains("نص دقيقة") || t.contains("نصف دقيقه")) return 30
         if (t.contains("ساعتين")) return 7200 + if (half) 1800 else 0
@@ -202,7 +203,7 @@ object Router {
                 return call("radio_device_history", "limit" to (numOf(t) ?: 20))
             ((t.contains("قبل كده") || t.contains("قديمه") || t.contains("شوفتها") || t.contains("اتسجلت") || t.contains("مسجل")) && (t.contains("جهاز") || t.contains("اجهز"))) ->
                 return call("radio_device_history", "limit" to (numOf(t) ?: 20))
-            t.contains("تاريخ") || t.contains("قبل كده") || t.contains("اتسجلت") || t.contains("مسجل") ->
+            t.contains("تاريخ") || t.contains("قبل كده") || t.contains("اتسجلت") || t.contains("مسجل") || t.contains("قديمه") ->
                 return call("radio_network_history", "limit" to (numOf(t) ?: 20))
             (t.contains("هات") || t.contains("جيب")) && t.contains("شبك") ->
                 return call("radio_network_history", "limit" to (numOf(t) ?: 20))
@@ -233,7 +234,7 @@ object Router {
                 }
                 return call("apps_list", "query" to q.trim())
             }
-            t.contains("البطاريه") || t.contains("الرام") || t.contains("المساحه") || t.contains("معلومات الجهاز") ->
+            t.contains("البطاريه") || t.contains("الرام") || t.contains("المساحه") || t.contains("معلومات الجهاز") || t.contains("معلومات عن") ->
                 return call("device_info")
             t.contains("المهارات") || t.contains("اتعلمت ايه") ->
                 return call("skills_list")
