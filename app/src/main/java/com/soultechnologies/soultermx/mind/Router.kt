@@ -23,7 +23,7 @@ object Router {
 
     // ---- what counts as a command and what counts as talk ----
     private val imperatives = listOf("امسح","نفذ","نفّذ","شغل","هات","وريني","اعرض","اقرا","اقرأ","افتح","احفظ","ضيف","راقب","صدّر","قارن","قولي","دور","خلي بالك","اعمل","فسر","جيب","بص")
-    private val talkCues = listOf("ليه","لماذا","ازاي","ازاى","ايه رأيك","رأيك","هو ده","هل ","مش فاهم","نصيحة","بتشتغل","بتفهم","انت مين","ممكن تشرح","الفرق بين","يعني ايه","ايه معنى","ولا","اسرع","افضل","احسن","ولو","طب ولو","تنصحني","باي","ضعيف","بيسخن","بتسخن","سخن","بطيء","بطيئه","بيأثر","بيقطع","كل شويه","بيشوف")
+    private val talkCues = listOf("ليه","لماذا","ازاي","ازاى","ايه رأيك","رأيك","هو ده","هل ","مش فاهم","نصيحة","بتشتغل","بتفهم","انت مين","ممكن تشرح","الفرق بين","يعني ايه","ايه معنى","ولا","اسرع","افضل","احسن","ولو","طب ولو","تنصحني","باي","ضعيف","بيسخن","بتسخن","سخن","بطيء","بطيئه","بيأثر","بيقطع","كل شويه","بيشوف","انصحك","انصحني","وحشه","سيئه","سيء","مش شغال","بيفصل","بيهنج","زفت","تعبان","اعمل ايه","اعمل إيه","واقع","واقف","فاصل","مقطوع","مش راضي","بيعلق")
 
     private fun startsWord(t: String, w: String) = Regex("(?:^|[\\s،.؟!])" + Regex.escape(w)).containsMatchIn(t)
 
@@ -44,7 +44,7 @@ object Router {
     /** "احفظ مهارة اسمها كذا تنفذ أداة كذا" must save a skill, never run the inner call. */
     fun skillSave(text: String): Call? {
         val t = Arabic.normalize(text)
-        if (!((t.contains("احفظ") || t.contains("خزن")) && t.contains("مهار"))) return null
+        if (!((t.contains("احفظ") || t.contains("خزن") || t.contains("ضيف") || t.contains("أضف") || t.contains("اضف")) && t.contains("مهار"))) return null
         var name = Regex("«([^»]+)»").find(text)?.groupValues?.get(1) ?: ""
         if (name.isBlank()) name = Regex("\"([^\"]+)\"").find(text)?.groupValues?.get(1) ?: ""
         if (name.isBlank() && text.contains("اسمها")) {
@@ -118,7 +118,22 @@ object Router {
 
     private fun secondsOf(t: String): Int? {
         Regex("(\\d+)\\s*(?:ثاني|ثواني|sec)").find(t)?.let { return it.groupValues[1].toIntOrNull() }
-        if (t.contains("دقيقه") || t.contains("دقيقة")) return 60
+        val half = t.contains("ونص") || t.contains("ونصف")
+        if (t.contains("نص ساعه") || t.contains("نص ساعة")) return 1800
+        if (t.contains("ساعتين")) return 7200 + if (half) 1800 else 0
+        if (t.contains("ساعه") || t.contains("ساعة")) {
+            val n = numOf(t)
+            return (if (n != null) n * 3600 else 3600) + if (half) 1800 else 0
+        }
+        if (t.contains("دقيقتين")) return 120 + if (half) 60 else 0
+        if (t.contains("دقايق") || t.contains("دقائق")) {
+            val n = numOf(t)
+            if (n != null) return n * 60 + if (half) 30 else 0
+        }
+        if (t.contains("دقيقه") || t.contains("دقيقة")) {
+            val n = numOf(t)
+            return (if (n != null) n * 60 else 60) + if (half) 30 else 0
+        }
         if (t.contains("ثاني") || t.contains("ثواني")) return numOf(t)
         return null
     }
@@ -173,14 +188,20 @@ object Router {
             }
             t.contains("امسح") || t.contains("سكان") || t.contains("scan") || t.contains("مسح") ->
                 return call("radio_scan", "seconds" to (secondsOf(t) ?: 15))
-            t.contains("ايه الجديد") || t.contains("الفرق") || t.contains("ظهر جديد") || t.contains("قارن") || t.contains("اتغير") ->
+            t.contains("ايه الجديد") || t.contains("في جديد") || t.contains("جديد من") || t.contains("الفرق") || t.contains("ظهر جديد") || t.contains("قارن") || t.contains("اتغير") ->
                 return call("radio_diff", "minutes" to (minutesOf(t) ?: 60))
+            (t.contains("في الجو") || t.contains("في الهوا") || t.contains("دلوقتي")) &&
+                !(t.contains("تاريخ") || t.contains("قبل كده") || t.contains("اتسجلت")) -> return call("radio_now")
             (t.contains("تاريخ") && (t.contains("جهاز") || t.contains("اجهز"))) || t.contains("اجهزه اتشافت") ->
                 return call("radio_device_history", "limit" to (numOf(t) ?: 20))
             ((t.contains("قبل كده") || t.contains("قديمه") || t.contains("شوفتها") || t.contains("اتسجلت") || t.contains("مسجل")) && (t.contains("جهاز") || t.contains("اجهز"))) ->
                 return call("radio_device_history", "limit" to (numOf(t) ?: 20))
             t.contains("تاريخ") || t.contains("قبل كده") || t.contains("اتسجلت") || t.contains("مسجل") ->
                 return call("radio_network_history", "limit" to (numOf(t) ?: 20))
+            (t.contains("هات") || t.contains("جيب")) && t.contains("شبك") ->
+                return call("radio_network_history", "limit" to (numOf(t) ?: 20))
+            (t.contains("هات") || t.contains("جيب")) && (t.contains("جهاز") || t.contains("اجهز")) ->
+                return call("radio_device_history", "limit" to (numOf(t) ?: 20))
             t.contains("الاجهزه") || t.contains("اجهزه") || t.contains("الموبايلات") || t.contains("موبايلات") || t.contains("مين حواليا") ->
                 return call("radio_devices", "limit" to (numOf(t) ?: 20))
             t.contains("في الجو") || t.contains("في الهوا") -> return call("radio_now")
@@ -199,6 +220,8 @@ object Router {
                         q = raw.substringAfter(w).trim()
                         for (stop in listOf("في", "على", "؟", "?")) if (q.contains(stop)) q = q.substringBefore(stop)
                         for (pre in listOf("اسمه ", "اسمها ", "اسم ")) if (q.startsWith(pre)) q = q.removePrefix(pre)
+                        if (q.startsWith("اللي ")) q = q.removePrefix("اللي ")
+                        q = q.replace(Regex("\\s+(?:متثبت|متثبته|متثبتة|موجود|موجوده)$"), "")
                         break
                     }
                 }
