@@ -49,6 +49,21 @@ object Prompt {
         return sb.toString()
     }
 
+    /**
+     * Qwen3 opens every answer with a think block. We open and close it ourselves, so the
+     * model has nothing to think in and goes straight to the tool call the grammar allows.
+     */
+    private fun assistantHead(): String =
+        if (Models.spec(Models.selected)?.noThink == true) "\n\n\n\n" else ""
+
+    /** The system prompt, decoded once and reused from a KV snapshot for every command. */
+    fun routerPrefix(): String =
+        IM_START + "system\n" + system() + IM_END + "\n" + IM_START + "user\n"
+
+    /** Everything that changes per command. */
+    fun routerRest(user: String): String =
+        user + IM_END + "\n" + IM_START + "assistant\n" + assistantHead()
+
     fun chat(system: String, user: String, assistantPrefix: String = ""): String {
         val sb = StringBuilder()
         sb.append(IM_START).append("system\n").append(system).append(IM_END).append("\n")
@@ -57,7 +72,7 @@ object Prompt {
         return sb.toString()
     }
 
-    fun router(user: String): String = chat(system(), user)
+    fun router(user: String): String = routerPrefix() + routerRest(user)
 
     fun talker(user: String, toolName: String?, toolResult: String?): String {
         val extra = StringBuilder()

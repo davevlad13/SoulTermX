@@ -88,12 +88,18 @@ object Mind {
         }
         status = "العقل بيقرا الطلب…"
         val raw = withContext(Dispatchers.Default) {
-            Engine.generate(Prompt.router(text), Prompt.grammar(), Control.active.routerMaxTokens, 0.0f)
+            Engine.generateSplit(
+                Prompt.routerPrefix(),
+                Prompt.routerRest(text),
+                Prompt.grammar(),
+                Control.active.routerMaxTokens,
+                0.0f
+            )
         }
         val call = Router.fromModel(raw)
         if (call != null && Tools.spec(call.tool) != null) {
             status = "بنفذ ${Tools.spec(call.tool)?.titleAr ?: call.tool}…"
-            return runCall(call, text)
+            return runCall(call, text, "موديل")
         }
         if (call != null && Tools.spec(call.tool) == null) {
             Diag.log("Mind", "الموديل طلب أداة مش موجودة: ${call.tool}")
@@ -115,8 +121,8 @@ object Mind {
         return if (cleaned.length < 2) "مفهمتش الطلب ده. قولي تاني بصيغة تانية، أو اكتب «مساعدة» أشوفك اللي بعرفه." else cleaned
     }
 
-    private fun runCall(call: Router.Call, original: String): String {
-        val result: ToolResult = Tools.execute(call.tool, call.args)
+    private fun runCall(call: Router.Call, original: String, via: String = "مطابقة"): String {
+        val result: ToolResult = Tools.execute(call.tool, call.args, via)
         lastTool = call.tool
         // Learn as we go: the same call repeated is what the night pass turns into a skill.
         runCatching { MindDb.bumpSkill(call.tool, call.args.toString(), result.ok) }

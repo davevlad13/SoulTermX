@@ -130,7 +130,7 @@ object Tools {
      * Run one tool. Every call lands in the action log with its arguments and result,
      * whether it worked or not, so he can always see what the mind actually did.
      */
-    fun execute(name: String, args: JSONObject): ToolResult {
+    fun execute(name: String, args: JSONObject, via: String = ""): ToolResult {
         val spec = spec(name)
         if (spec == null) {
             val r = ToolResult(false, "مفيش أداة اسمها «$name».", summary = "unknown tool")
@@ -168,7 +168,10 @@ object Tools {
             com.soultechnologies.soultermx.Diag.error("Tool", "أداة $name وقعت", t)
             ToolResult(false, "الأداة «${spec.titleAr}» وقعت: ${t.message ?: t.javaClass.simpleName}", summary = "exception")
         }
-        MindDb.addAction(name, args.toString(), result.ok, result.summary.ifBlank { result.ar.take(180) })
+        // via says who chose the call: the Arabic matcher or the model. A model call with no
+        // matching intent shows up here, in the log he can read.
+        val note = if (via.isBlank()) "" else "[$via] "
+        MindDb.addAction(name, args.toString(), result.ok, note + result.summary.ifBlank { result.ar.take(180) })
         return result
     }
 }

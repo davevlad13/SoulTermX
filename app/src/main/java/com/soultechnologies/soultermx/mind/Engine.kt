@@ -91,5 +91,27 @@ object Engine {
         out
     }
 
+    /** Generation with a cached prompt prefix: the second command on the same profile is fast. */
+    fun generateSplit(
+        prefix: String,
+        rest: String,
+        grammar: String = "",
+        maxTokens: Int = 96,
+        temp: Float = 0.0f,
+        topK: Int = 40,
+        topP: Float = 0.9f,
+    ): String = lock.withLock {
+        if (!ready || handle == 0L) return ""
+        val t0 = System.currentTimeMillis()
+        val out = runCatching {
+            LlamaCpp.nativeGenerateCached(handle, prefix, rest, grammar, maxTokens, temp, topK, topP, (System.nanoTime() and 0x7fffffff).toInt())
+        }.onFailure { Diag.error("Engine", "التوليد فشل", it) }.getOrDefault("")
+        val ms = System.currentTimeMillis() - t0
+        lastLatencyMs = ms
+        val approx = (out.length / 3).coerceAtLeast(1)
+        if (ms > 200) tokensPerSec = (approx * 1000.0 / ms.toDouble())
+        out
+    }
+
     fun tokens(text: String): Int = if (ready && handle != 0L) runCatching { LlamaCpp.nativeTokenCount(handle, text) }.getOrDefault(0) else 0
 }

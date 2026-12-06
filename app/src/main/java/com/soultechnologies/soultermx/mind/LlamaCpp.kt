@@ -20,5 +20,21 @@ object LlamaCpp {
         seed: Int,
     ): String
 
+    /**
+     * Same generation, but the constant prefix of the prompt is decoded once and reused
+     * from a snapshot, so a command only pays for its own words.
+     */
+    external fun nativeGenerateCached(
+        handle: Long,
+        prefix: String,
+        rest: String,
+        grammar: String,
+        maxTokens: Int,
+        temp: Float,
+        topK: Int,
+        topP: Float,
+        seed: Int,
+    ): String
+
     fun version(): String = runCatching { nativeVersion() }.getOrDefault("?")
 }

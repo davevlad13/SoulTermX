@@ -24,6 +24,8 @@ data class ModelSpec(
     val approxBytes: Long,
     val note: String,
     val ctx: Int,
+    /** Qwen3 thinks before it answers unless the prompt opens a closed think block. */
+    val noThink: Boolean = false,
 )
 
 object Models {
@@ -32,12 +34,22 @@ object Models {
     // for, and a standard instruct model would. Sizes are the real file sizes on disk.
     val catalog = listOf(
         ModelSpec(
+            id = "qwen3_06b_abl",
+            title = "Qwen3 0.6B Q4 - uncensored (abliterated)",
+            file = "qwen3-0.6b-abliterated.Q4_K_M.gguf",
+            url = "https://huggingface.co/mradermacher/Qwen3-0.6B-abliterated-GGUF/resolve/main/Qwen3-0.6B-abliterated.Q4_K_M.gguf",
+            approxBytes = 396_704_896L,
+            note = "Default. 397 MB on disk, about 0.45 GB of RAM loaded. One model for both routing and talking, thinking off.",
+            ctx = 2048,
+            noThink = true,
+        ),
+        ModelSpec(
             id = "qwen05_abl",
             title = "Qwen2.5 0.5B Q4 - uncensored (abliterated)",
             file = "qwen2.5-0.5b-instruct-abliterated.Q4_K_M.gguf",
             url = "https://huggingface.co/mradermacher/Qwen2.5-0.5B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-abliterated.Q4_K_M.gguf",
             approxBytes = 397_808_512L,
-            note = "Default. 398 MB on disk, about 0.45 GB of RAM loaded, the fastest option that still routes Arabic commands.",
+            note = "The fast mouth. Too small to route on its own: keep it as the second model if you want the talker smaller.",
             ctx = 2048,
         ),
         ModelSpec(
@@ -53,7 +65,11 @@ object Models {
 
     fun spec(id: String): ModelSpec? = catalog.firstOrNull { it.id == id }
 
-    var selected by mutableStateOf(Env.app.getSharedPreferences("soultermx", Context.MODE_PRIVATE).getString("model_id", "qwen05_abl") ?: "qwen05")
+    var selected by mutableStateOf(
+        Env.app.getSharedPreferences("soultermx", Context.MODE_PRIVATE).getString("model_id", "")?.takeIf { id ->
+            catalog.any { it.id == id }
+        } ?: catalog.first().id
+    )
         private set
 
     fun select(id: String) {
