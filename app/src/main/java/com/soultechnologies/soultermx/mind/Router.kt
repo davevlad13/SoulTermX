@@ -149,6 +149,11 @@ object Router {
         if (t.isBlank()) return null
         val raw = text.trim()
 
+        // A repo link is the mind's cue to walk the repo itself: clone, read, decide, run.
+        com.soultechnologies.soultermx.tools.RepoTools.findUrl(text)?.let { url ->
+            return call("repo_onboard", "url" to url)
+        }
+
         // An explicit shell line wins over everything: "$ ls -la"
         if (raw.startsWith("$")) return call("shell_run", "command" to raw.drop(1).trim())
 
