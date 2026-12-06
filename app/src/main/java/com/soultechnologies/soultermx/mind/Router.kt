@@ -37,7 +37,11 @@ object Router {
         // "أعمل إيه؟" is a question, not the verb "اعمل"
         val question = t.contains("اعمل ايه") || t.contains("عمل ايه")
         val command = !question && imperatives.any { startsWord(t, Arabic.normalize(it)) }
-        val talk = talkCues.any { t.contains(Arabic.normalize(it)) }
+        // short cues ("باي", "ولا") match at a word start only: "الموبايلات" is not a goodbye
+        val talk = talkCues.any {
+            val n = Arabic.normalize(it)
+            if (n.length <= 3) startsWord(t, n) else t.contains(n)
+        }
         return talk && !command
     }
 
@@ -125,7 +129,7 @@ object Router {
             val n = numOf(t)
             return (if (n != null) n * 3600 else 3600) + if (half) 1800 else 0
         }
-        if (t.contains("دقيقتين")) return 120 + if (half) 60 else 0
+        if (t.contains("دقيقتين")) return 120 + if (half) 30 else 0
         if (t.contains("دقايق") || t.contains("دقائق")) {
             val n = numOf(t)
             if (n != null) return n * 60 + if (half) 30 else 0
@@ -191,7 +195,8 @@ object Router {
             t.contains("ايه الجديد") || t.contains("في جديد") || t.contains("جديد من") || t.contains("الفرق") || t.contains("ظهر جديد") || t.contains("قارن") || t.contains("اتغير") ->
                 return call("radio_diff", "minutes" to (minutesOf(t) ?: 60))
             (t.contains("في الجو") || t.contains("في الهوا") || t.contains("دلوقتي")) &&
-                !(t.contains("تاريخ") || t.contains("قبل كده") || t.contains("اتسجلت")) -> return call("radio_now")
+                !(t.contains("تاريخ") || t.contains("قبل كده") || t.contains("اتسجلت") ||
+                  t.contains("جهاز") || t.contains("اجهز") || t.contains("موبايل")) -> return call("radio_now")
             (t.contains("تاريخ") && (t.contains("جهاز") || t.contains("اجهز"))) || t.contains("اجهزه اتشافت") ->
                 return call("radio_device_history", "limit" to (numOf(t) ?: 20))
             ((t.contains("قبل كده") || t.contains("قديمه") || t.contains("شوفتها") || t.contains("اتسجلت") || t.contains("مسجل")) && (t.contains("جهاز") || t.contains("اجهز"))) ->
@@ -205,7 +210,7 @@ object Router {
             t.contains("الاجهزه") || t.contains("اجهزه") || t.contains("الموبايلات") || t.contains("موبايلات") || t.contains("مين حواليا") ->
                 return call("radio_devices", "limit" to (numOf(t) ?: 20))
             t.contains("في الجو") || t.contains("في الهوا") -> return call("radio_now")
-            t.contains("اللي شايفه") || t.contains("شايف") || t.contains("حواليا دلوقتي") || t.contains("دلوقتي حواليا") || t.contains("المتاحه") || t.contains("حالا") ->
+            t.contains("اللي شايفه") || t.contains("شايف") || t.contains("حواليا دلوقتي") || t.contains("دلوقتي حواليا") || t.contains("المتاحه") || t.contains("حالا") || t.contains("حاليا") || t.contains("موجوده") ->
                 return call("radio_now")
             // "شغل ..." is a shell command, but only after the radio words had their say:
             // "اعمل مسح للشبكات" is a scan, not a shell line.
