@@ -1,5 +1,6 @@
 package com.soultechnologies.soultermx.mind
 
+import com.soultechnologies.soultermx.tools.Tools
 import org.json.JSONObject
 
 /**
@@ -22,7 +23,7 @@ object Router {
 
     // ---- what counts as a command and what counts as talk ----
     private val imperatives = listOf("امسح","نفذ","نفّذ","شغل","هات","وريني","اعرض","اقرا","اقرأ","افتح","احفظ","ضيف","راقب","صدّر","قارن","قولي","دور","خلي بالك","اعمل","فسر","جيب","بص")
-    private val talkCues = listOf("ليه","لماذا","ازاي","ازاى","ايه رأيك","رأيك","هو ده","هل ","مش فاهم","نصيحة","بتشتغل","بتفهم","انت مين","ممكن تشرح","الفرق بين","يعني ايه","ايه معنى","ولا","اسرع","افضل","احسن","ولو","طب ولو","تنصحني","باي","ضعيف","بيسخن","بتسخن","سخن")
+    private val talkCues = listOf("ليه","لماذا","ازاي","ازاى","ايه رأيك","رأيك","هو ده","هل ","مش فاهم","نصيحة","بتشتغل","بتفهم","انت مين","ممكن تشرح","الفرق بين","يعني ايه","ايه معنى","ولا","اسرع","افضل","احسن","ولو","طب ولو","تنصحني","باي","ضعيف","بيسخن","بتسخن","سخن","بطيء","بطيئه","بيأثر")
 
     private fun startsWord(t: String, w: String) = Regex("(?:^|[\\s،.؟!])" + Regex.escape(w)).containsMatchIn(t)
 
@@ -33,7 +34,9 @@ object Router {
      */
     fun noTool(text: String): Boolean {
         val t = Arabic.normalize(text)
-        val command = imperatives.any { startsWord(t, Arabic.normalize(it)) }
+        // "أعمل إيه؟" is a question, not the verb "اعمل"
+        val question = t.contains("اعمل ايه") || t.contains("عمل ايه")
+        val command = !question && imperatives.any { startsWord(t, Arabic.normalize(it)) }
         val talk = talkCues.any { t.contains(Arabic.normalize(it)) }
         return talk && !command
     }
@@ -170,17 +173,17 @@ object Router {
             }
             t.contains("امسح") || t.contains("سكان") || t.contains("scan") || t.contains("مسح") ->
                 return call("radio_scan", "seconds" to (secondsOf(t) ?: 15))
-            t.contains("ايه الجديد") || t.contains("الفرق") || t.contains("ظهر جديد") || t.contains("قارن") ->
+            t.contains("ايه الجديد") || t.contains("الفرق") || t.contains("ظهر جديد") || t.contains("قارن") || t.contains("اتغير") ->
                 return call("radio_diff", "minutes" to (minutesOf(t) ?: 60))
             (t.contains("تاريخ") && (t.contains("جهاز") || t.contains("اجهز"))) || t.contains("اجهزه اتشافت") ->
                 return call("radio_device_history", "limit" to (numOf(t) ?: 20))
-            ((t.contains("قبل كده") || t.contains("قديمه") || t.contains("شوفتها")) && (t.contains("جهاز") || t.contains("اجهز"))) ->
+            ((t.contains("قبل كده") || t.contains("قديمه") || t.contains("شوفتها") || t.contains("اتسجلت") || t.contains("مسجل")) && (t.contains("جهاز") || t.contains("اجهز"))) ->
                 return call("radio_device_history", "limit" to (numOf(t) ?: 20))
-            t.contains("تاريخ") || t.contains("قبل كده") ->
+            t.contains("تاريخ") || t.contains("قبل كده") || t.contains("اتسجلت") || t.contains("مسجل") ->
                 return call("radio_network_history", "limit" to (numOf(t) ?: 20))
             t.contains("الاجهزه") || t.contains("اجهزه") || t.contains("الموبايلات") || t.contains("موبايلات") || t.contains("مين حواليا") ->
                 return call("radio_devices", "limit" to (numOf(t) ?: 20))
-            t.contains("في الجو") -> return call("radio_now")
+            t.contains("في الجو") || t.contains("في الهوا") -> return call("radio_now")
             t.contains("اللي شايفه") || t.contains("شايف") || t.contains("حواليا دلوقتي") || t.contains("دلوقتي حواليا") || t.contains("المتاحه") || t.contains("حالا") ->
                 return call("radio_now")
             // "شغل ..." is a shell command, but only after the radio words had their say:
