@@ -12,6 +12,9 @@ data class ToolSpec(
     val desc: String,
     val params: List<Param> = emptyList(),
     val writes: Boolean = false,
+    /** Chosen by the Arabic matcher only: never offered to the model, so the measured
+     *  grammar and prompt stay exactly what the acceptance battery was scored against. */
+    val matcherOnly: Boolean = false,
 )
 
 data class ToolResult(
@@ -74,6 +77,12 @@ object Tools {
             "Write the remembered access points to a WiGLE-compatible CSV on the phone and return its path."
         ),
         ToolSpec(
+            "repo_onboard", "افتح ريبو",
+            "Take a repository link, clone it inside Debian, read the README, work out what it is and where it can run, say that decision and the tools it needs, then run its entry point and show the real error if it breaks.",
+            listOf(Param("url", "string", "لينك الريبو على GitHub أو GitLab", true)),
+            matcherOnly = true
+        ),
+        ToolSpec(
             "shell_run", "شل أندرويد",
             "Run a shell command in the app's own Linux environment on the phone and return its output.",
             listOf(Param("command", "string", "الأمر اللي يتنفذ", true)),
@@ -124,7 +133,7 @@ object Tools {
     fun spec(name: String): ToolSpec? = all.firstOrNull { it.name == name }
 
     /** Names the model is allowed to emit, after the control screen has had its say. */
-    fun enabledNames(): List<String> = all.filter { Control.toolEnabled(it.name) }.map { it.name }
+    fun enabledNames(): List<String> = all.filter { Control.toolEnabled(it.name) && !it.matcherOnly }.map { it.name }
 
     /**
      * Run one tool. Every call lands in the action log with its arguments and result,
@@ -153,6 +162,7 @@ object Tools {
                 "radio_watch" -> RadioTools.watch(args.optString("ssid", ""))
                 "radio_explain" -> RadioTools.explain(args.optString("target", ""))
                 "radio_export" -> RadioTools.export()
+                "repo_onboard" -> RepoTools.onboard(args.optString("url", ""))
                 "shell_run" -> SysTools.shell(args.optString("command", ""))
                 "debian_run" -> SysTools.debian(args.optString("command", ""))
                 "device_info" -> SysTools.deviceInfo()

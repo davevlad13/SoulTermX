@@ -28,7 +28,7 @@ object Prompt {
         // required, so the model never has to guess a signature.
         sb.append("الأدوات المتاحة كـ JSON:\n")
         for (t in Tools.all) {
-            if (!Control.toolEnabled(t.name)) continue
+            if (!Control.toolEnabled(t.name) || t.matcherOnly) continue
             sb.append("{\"name\":\"").append(t.name).append("\",\"desc\":\"").append(t.desc).append("\"")
             if (t.params.isNotEmpty()) {
                 sb.append(",\"args\":{")

@@ -75,6 +75,12 @@ object Mind {
     }
 
     private suspend fun think(text: String): String {
+        // 0) an APK installs on the phone; it does not run inside Debian. Say that plainly
+        // instead of trying to execute one.
+        if (com.soultechnologies.soultermx.tools.RepoTools.isApkLink(text)) {
+            return com.soultechnologies.soultermx.tools.RepoTools.apkLine
+        }
+
         // 1) the everyday commands, with no model at all
         val fast = Router.fast(text)
         if (fast != null) {
