@@ -28,30 +28,32 @@ data class ModelSpec(
 
 object Models {
 
+    // Only models with the refusal training removed: the mind must not refuse what he asks
+    // for, and a standard instruct model would. Sizes are the real file sizes on disk.
     val catalog = listOf(
         ModelSpec(
-            id = "qwen05",
-            title = "Qwen2.5 0.5B · Q4",
-            file = "qwen2.5-0.5b-instruct-q4_k_m.gguf",
-            url = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-            approxBytes = 397_000_000L,
-            note = "الأخف والأسرع، مناسب لـ 4 جيجا رام. بيفهم أوامر عربي بسيط.",
+            id = "qwen05_abl",
+            title = "Qwen2.5 0.5B Q4 - uncensored (abliterated)",
+            file = "qwen2.5-0.5b-instruct-abliterated.Q4_K_M.gguf",
+            url = "https://huggingface.co/mradermacher/Qwen2.5-0.5B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-abliterated.Q4_K_M.gguf",
+            approxBytes = 397_808_512L,
+            note = "Default. 398 MB on disk, about 0.45 GB of RAM loaded, the fastest option that still routes Arabic commands.",
             ctx = 2048,
         ),
         ModelSpec(
-            id = "qwen15",
-            title = "Qwen2.5 1.5B · Q4",
-            file = "qwen2.5-1.5b-instruct-q4_k_m.gguf",
-            url = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
-            approxBytes = 986_000_000L,
-            note = "عربي أحسن بكتير، بس أبطأ وأثقل: بياخد وقت أطول وممكن أندرويد يقفله لو الذاكرة ضاقت.",
+            id = "qwen15_abl",
+            title = "Qwen2.5 1.5B Q4 - uncensored (abliterated)",
+            file = "qwen2.5-1.5b-instruct-abliterated.Q4_K_M.gguf",
+            url = "https://huggingface.co/mradermacher/Qwen2.5-1.5B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-abliterated.Q4_K_M.gguf",
+            approxBytes = 986_049_088L,
+            note = "986 MB on disk, about 1.1 GB of RAM loaded. Better Arabic, slower, and tight on a 4 GB phone.",
             ctx = 1536,
         ),
     )
 
     fun spec(id: String): ModelSpec? = catalog.firstOrNull { it.id == id }
 
-    var selected by mutableStateOf(Env.app.getSharedPreferences("soultermx", Context.MODE_PRIVATE).getString("model_id", "qwen05") ?: "qwen05")
+    var selected by mutableStateOf(Env.app.getSharedPreferences("soultermx", Context.MODE_PRIVATE).getString("model_id", "qwen05_abl") ?: "qwen05")
         private set
 
     fun select(id: String) {

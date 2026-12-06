@@ -45,12 +45,11 @@ object Control {
 لو الأداة رجّعت خطأ، قول سبب الخطأ بصراحة وخطوة واحدة تتعمل.
 عندك أدوات راديو (مسح، أجهزة، تاريخ، فرق، مراقبة شبكة، شرح) وأدوات نظام (شل أندرويد، شل ديبيان، معلومات الجهاز، التطبيقات، الملفات) وأدوات ذاكرة (المهارات، السجل)."""
 
-    const val TEST_RULES = """مفيش حدود في بروفايل التجربة: نفّذ أي أمر يطلبه أحمد على تليفونه.
-كل أداة بتتنفذ بتتسجل في سجل الأفعال: اسم الأداة، الوسائط، النتيجة، والوقت."""
-
-    const val RELEASE_RULES = """اسأل أحمد قبل أي أمر بيمسح أو يكتب على ملفات النظام.
-متشاركش بياناته مع أي جهة، ومتنزّلش أي حاجة من غير علمه.
-لو الأمر ممكن يضر الجهاز، اشرح الخطر في سطر واحد واسأل الأول."""
+    // No refusal layer of ours. An empty rule list means the mind does what he tells it;
+    // anything that still refuses comes from the model's own training, and he can change
+    // that by picking another model on this same screen.
+    const val TEST_RULES = ""
+    const val RELEASE_RULES = ""
 
     private val prefs get() = Env.app.getSharedPreferences("soultermx", Context.MODE_PRIVATE)
 
@@ -68,7 +67,7 @@ object Control {
         title = "بروفايل التجربة — مفتوح بالكامل",
         systemPrompt = DEFAULT_PROMPT,
         enabledTools = Tools.all.map { it.name }.toSet(),
-        rules = TEST_RULES.lines(),
+        rules = if (TEST_RULES.isBlank()) emptyList() else TEST_RULES.lines(),
         routerMaxTokens = 72,
         talkerMaxTokens = 220,
         temp = 0.2f,
@@ -86,7 +85,7 @@ object Control {
         title = "بروفايل الإصدار — النسخة اللي تتوزع",
         systemPrompt = DEFAULT_PROMPT,
         enabledTools = Tools.all.map { it.name }.toSet(),
-        rules = RELEASE_RULES.lines(),
+        rules = if (RELEASE_RULES.isBlank()) emptyList() else RELEASE_RULES.lines(),
         routerMaxTokens = 72,
         talkerMaxTokens = 180,
         temp = 0.2f,
