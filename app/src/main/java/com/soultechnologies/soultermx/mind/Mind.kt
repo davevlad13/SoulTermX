@@ -1,0 +1,174 @@
+package com.soultechnologies.soultermx.mind
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.soultechnologies.soultermx.Diag
+import com.soultechnologies.soultermx.Env
+import com.soultechnologies.soultermx.control.Control
+import com.soultechnologies.soultermx.memory.MindDb
+import com.soultechnologies.soultermx.memory.Msg
+import com.soultechnologies.soultermx.tools.ToolResult
+import com.soultechnologies.soultermx.tools.Tools
+import com.soultechnologies.soultermx.voice.Voice
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/**
+ * The loop that makes it a mind rather than a chat: he says something, a tool runs on
+ * the phone, the result comes back, and he gets an answer in Egyptian Arabic.
+ */
+object Mind {
+
+    data class Line(val role: String, val text: String, val tool: String = "", val ts: Long = System.currentTimeMillis())
+
+    val lines = mutableStateListOf<Line>()
+    var busy by mutableStateOf(false)
+        private set
+    var status by mutableStateOf("")
+        private set
+    var lastTool by mutableStateOf("")
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var loaded = false
+
+    fun loadHistory() {
+        if (loaded) return
+        loaded = true
+        val rows = MindDb.messages(200)
+        lines.clear()
+        rows.forEach { lines.add(Line(it.role, it.text, ts = it.ts)) }
+    }
+
+    fun clearHistory() {
+        MindDb.clearMessages()
+        lines.clear()
+    }
+
+    fun ask(text: String, speak: Boolean = false) {
+        val clean = text.trim()
+        if (clean.isEmpty() || busy) return
+        append("user", clean)
+        busy = true
+        status = ""
+        scope.launch {
+            try {
+                val answer = think(clean)
+                withContext(Dispatchers.Main) {
+                    append("assistant", answer)
+                    if (speak) Voice.speak(answer)
+                }
+            } catch (t: Throwable) {
+                Diag.error("Mind", "الدورة وقعت", t)
+                withContext(Dispatchers.Main) {
+                    append("assistant", "حصلت مشكلة وأنا بنفذ: " + (t.message ?: t.javaClass.simpleName))
+                }
+            } finally {
+                withContext(Dispatchers.Main) { busy = false; status = "" }
+            }
+        }
+    }
+
+    private suspend fun think(text: String): String {
+        // 1) the everyday commands, with no model at all
+        val fast = Router.fast(text)
+        if (fast != null) {
+            status = "بنفذ ${Tools.spec(fast.tool)?.titleAr ?: fast.tool}…"
+            return runCall(fast, text)
+        }
+
+        // 2) the model reads the sentence and picks a tool
+        if (!Engine.ready) {
+            return noModelAnswer()
+        }
+        status = "العقل بيقرا الطلب…"
+        val raw = withContext(Dispatchers.Default) {
+            Engine.generate(Prompt.router(text), Prompt.grammar(), Control.active.routerMaxTokens, 0.0f)
+        }
+        val call = Router.fromModel(raw)
+        if (call != null && Tools.spec(call.tool) != null) {
+            status = "بنفذ ${Tools.spec(call.tool)?.titleAr ?: call.tool}…"
+            return runCall(call, text)
+        }
+        if (call != null && Tools.spec(call.tool) == null) {
+            Diag.log("Mind", "الموديل طلب أداة مش موجودة: ${call.tool}")
+        }
+
+        // 3) nothing to run: let it answer in words
+        status = "بيفكر…"
+        val free = withContext(Dispatchers.Default) {
+            Engine.generate(
+                Prompt.talker(text, null, null),
+                "",
+                Control.active.talkerMaxTokens,
+                Control.active.temp,
+                Control.active.topK,
+                Control.active.topP
+            )
+        }
+        val cleaned = Prompt.stripMarkers(free)
+        return if (cleaned.length < 2) "مفهمتش الطلب ده. قولي تاني بصيغة تانية، أو اكتب «مساعدة» أشوفك اللي بعرفه." else cleaned
+    }
+
+    private fun runCall(call: Router.Call, original: String): String {
+        val result: ToolResult = Tools.execute(call.tool, call.args)
+        lastTool = call.tool
+        // Learn as we go: the same call repeated is what the night pass turns into a skill.
+        runCatching { MindDb.bumpSkill(call.tool, call.args.toString(), result.ok) }
+        if (!result.ok) return result.ar
+        if (!Control.active.narrateResults || !Engine.ready) return result.ar
+
+        // The model narrates what the tool found, in his language, with the real numbers.
+        return runCatching {
+            val said = Engine.generate(
+                Prompt.talker(original, call.tool, result.ar),
+                "",
+                Control.active.talkerMaxTokens,
+                Control.active.temp,
+                Control.active.topK,
+                Control.active.topP
+            )
+            val cleaned = Prompt.stripMarkers(said)
+            // A tiny model sometimes answers with nothing useful: keep the tool's own words then.
+            if (cleaned.length < 12) result.ar else cleaned
+        }.getOrDefault(result.ar)
+    }
+
+    private fun noModelAnswer(): String {
+        val names = Tools.enabledNames()
+        val sb = StringBuilder()
+        sb.append("الموديل لسه مش محمّل، فالعقل بيرد بالأدوات بس.\n")
+        sb.append("دي حاجات شغالة دلوقتي من غير موديل:\n")
+        sb.append("• «امسح» — مسح الراديو\n")
+        sb.append("• «اللي شايفه دلوقتي» — الشبكات الحالية\n")
+        sb.append("• «الأجهزة» — الموبايلات حواليك\n")
+        sb.append("• «تاريخ» — كل اللي اتشاف قبل كده\n")
+        sb.append("• «إيه الجديد» — اللي ظهر في آخر ساعة\n")
+        sb.append("• «راقب <اسم شبكة>»\n")
+        sb.append("• «اشرح <اسم شبكة أو ماك>»\n")
+        sb.append("• «نفذ <أمر>» — شل أندرويد · «ديبيان <أمر>» — شل ديبيان\n")
+        sb.append("• «السجل» — كل أداة اتنفذت\n\n")
+        sb.append("حمّل الموديل من الإعدادات وهيبقى الكلام الحر شغال كمان.")
+        if (names.isEmpty()) sb.append("\n(كل الأدوات مقفولة في البروفايل الحالي.)")
+        return sb.toString()
+    }
+
+    fun runDirect(tool: String, args: JSONObject = JSONObject()): ToolResult = Tools.execute(tool, args)
+
+    private fun append(role: String, text: String) {
+        lines.add(Line(role, text))
+        MindDb.addMessage(role, text)
+    }
+
+    fun restore(rows: List<Msg>) {
+        lines.clear()
+        rows.forEach { lines.add(Line(it.role, it.text, ts = it.ts)) }
+    }
+
+    fun help(): String = noModelAnswer()
+}

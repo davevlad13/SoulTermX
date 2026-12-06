@@ -1,0 +1,99 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.soultechnologies.soultermx"
+    compileSdk = 34
+    ndkVersion = "26.1.10909125"
+
+    defaultConfig {
+        applicationId = "com.soultechnologies.soultermx"
+        minSdk = 26
+        // targetSdk 28 on purpose: the mind executes binaries and shell tools from app storage,
+        // which Android 10+ blocks for targetSdk >= 29. Same trick Termux and SoulTerm use.
+        targetSdk = 28
+        versionCode = 1
+        versionName = "1.0.0"
+        ndk { abiFilters += listOf("arm64-v8a") }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DANDROID_STL=c++_shared")
+                cppFlags += listOf("-O3", "-fexceptions", "-frtti")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
+    androidResources { noCompress += listOf("bin") }
+    buildFeatures { compose = true }
+    composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true          // extract .so so proot and the shell binaries can be exec'd
+            keepDebugSymbols += "**/*.so"      // never strip the proot binaries
+        }
+        resources.excludes += setOf(
+            "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/DEPENDENCIES",
+            "META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA",
+            "META-INF/versions/9/module-info.class", "module-info.class",
+        )
+    }
+
+    signingConfigs {
+        create("soul") {
+            storeFile = file("soultermx.keystore")
+            storePassword = "soultermx123"
+            keyAlias = "soultermx"
+            keyPassword = "soultermx123"
+        }
+    }
+
+    testOptions { unitTests.isReturnDefaultValues = true }
+
+    lint {
+        disable += setOf("SdCardPath", "ExpiredTargetSdkVersion", "ChromeOsAbiSupport", "GradleDependency")
+        abortOnError = false
+        warningsAsErrors = false
+        checkReleaseBuilds = false
+    }
+
+    buildTypes {
+        debug { signingConfig = signingConfigs.getByName("soul") }
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("soul")
+        }
+    }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.activity:activity-compose:1.9.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.2")
+    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    implementation("org.apache.commons:commons-compress:1.26.2")
+    implementation("org.tukaani:xz:1.9")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+}

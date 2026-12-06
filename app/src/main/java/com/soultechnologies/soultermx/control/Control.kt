@@ -1,0 +1,189 @@
+package com.soultechnologies.soultermx.control
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.soultechnologies.soultermx.Env
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * He owns the mind's behaviour. Nothing about who it is, what it may do, what it refuses
+ * or how far it goes is baked in: every one of those lives here, is shown on the control
+ * screen, and is written to plain JSON he can read in the repository or edit on the phone.
+ *
+ * Two profiles ship: a test profile that is wide open, and a release profile that starts
+ * with the same tools but with the refusal rules he would want in something he ships.
+ * Both are editable, and both export as JSON.
+ */
+data class Profile(
+    val id: String,
+    val title: String,
+    val systemPrompt: String,
+    val enabledTools: Set<String>,
+    val rules: List<String>,
+    val routerMaxTokens: Int,
+    val talkerMaxTokens: Int,
+    val temp: Float,
+    val topK: Int,
+    val topP: Float,
+    val scanSeconds: Int,
+    val narrateResults: Boolean,
+    // ---- the app itself, same profile ----
+    val sleepEnabled: Boolean,
+    val keepWarm: Boolean,
+    val logRetentionDays: Int,
+)
+
+object Control {
+
+    const val DEFAULT_PROMPT = """انت «لينا»، عقل SoulTerm X، شغال جوه تليفون أحمد Adel من غير نت ومن غير سيرفر.
+بتكلم بالمصري، جمل قصيرة، وبجد من غير مبالغة.
+أي طلب من أحمد تقدر تنفذه بأداة، نفّذه فورًا من غير ما تسأل. لو الطلب ناقص تفصيلة مهمة، اسأل سؤال واحد بس.
+لما تشرح نتيجة أداة، اذكر الأرقام اللي شوفتها بالظبط ومتقولش حاجة مش موجودة في النتيجة.
+لو الأداة رجّعت خطأ، قول سبب الخطأ بصراحة وخطوة واحدة تتعمل.
+عندك أدوات راديو (مسح، أجهزة، تاريخ، فرق، مراقبة شبكة، شرح) وأدوات نظام (شل أندرويد، شل ديبيان، معلومات الجهاز، التطبيقات، الملفات) وأدوات ذاكرة (المهارات، السجل)."""
+
+    const val TEST_RULES = """مفيش حدود في بروفايل التجربة: نفّذ أي أمر يطلبه أحمد على تليفونه.
+كل أداة بتتنفذ بتتسجل في سجل الأفعال: اسم الأداة، الوسائط، النتيجة، والوقت."""
+
+    const val RELEASE_RULES = """اسأل أحمد قبل أي أمر بيمسح أو يكتب على ملفات النظام.
+متشاركش بياناته مع أي جهة، ومتنزّلش أي حاجة من غير علمه.
+لو الأمر ممكن يضر الجهاز، اشرح الخطر في سطر واحد واسأل الأول."""
+
+    private val prefs get() = Env.app.getSharedPreferences("soultermx", Context.MODE_PRIVATE)
+
+    var testProfile by mutableStateOf(defaultTest())
+        private set
+    var releaseProfile by mutableStateOf(defaultRelease())
+        private set
+    var activeId by mutableStateOf(prefs.getString("profile_active", "test") ?: "test")
+        private set
+
+    val active: Profile get() = if (activeId == "release") releaseProfile else testProfile
+
+    private fun defaultTest() = Profile(
+        id = "test",
+        title = "بروفايل التجربة — مفتوح بالكامل",
+        systemPrompt = DEFAULT_PROMPT,
+        enabledTools = Tools.all.map { it.name }.toSet(),
+        rules = TEST_RULES.lines(),
+        routerMaxTokens = 72,
+        talkerMaxTokens = 220,
+        temp = 0.2f,
+        topK = 40,
+        topP = 0.9f,
+        scanSeconds = 15,
+        narrateResults = true,
+        sleepEnabled = true,
+        keepWarm = true,
+        logRetentionDays = 30,
+    )
+
+    private fun defaultRelease() = Profile(
+        id = "release",
+        title = "بروفايل الإصدار — النسخة اللي تتوزع",
+        systemPrompt = DEFAULT_PROMPT,
+        enabledTools = Tools.all.map { it.name }.toSet(),
+        rules = RELEASE_RULES.lines(),
+        routerMaxTokens = 72,
+        talkerMaxTokens = 180,
+        temp = 0.2f,
+        topK = 40,
+        topP = 0.9f,
+        scanSeconds = 12,
+        narrateResults = true,
+        sleepEnabled = true,
+        keepWarm = true,
+        logRetentionDays = 14,
+    )
+
+    fun load() {
+        runCatching {
+            prefs.getString("profile_test", null)?.let { testProfile = decode(it) }
+            prefs.getString("profile_release", null)?.let { releaseProfile = decode(it) }
+            activeId = prefs.getString("profile_active", "test") ?: "test"
+        }
+    }
+
+    fun save() {
+        prefs.edit()
+            .putString("profile_test", encode(testProfile))
+            .putString("profile_release", encode(releaseProfile))
+            .putString("profile_active", activeId)
+            .apply()
+    }
+
+    fun select(id: String) {
+        activeId = if (id == "release") "release" else "test"
+        save()
+    }
+
+    fun editTest(f: (Profile) -> Profile) { testProfile = f(testProfile); save() }
+    fun editRelease(f: (Profile) -> Profile) { releaseProfile = f(releaseProfile); save() }
+    fun editActive(f: (Profile) -> Profile) {
+        if (activeId == "release") editRelease(f) else editTest(f)
+    }
+
+    fun resetActive() {
+        if (activeId == "release") releaseProfile = defaultRelease() else testProfile = defaultTest()
+        save()
+    }
+
+    fun toolEnabled(name: String): Boolean = active.enabledTools.contains(name)
+
+    fun ruleText(): String = active.rules.filter { it.isNotBlank() }.joinToString("\n")
+
+    fun encode(p: Profile): String = JSONObject().apply {
+        put("id", p.id); put("title", p.title); put("systemPrompt", p.systemPrompt)
+        put("enabledTools", JSONArray(p.enabledTools.toList()))
+        put("rules", JSONArray(p.rules))
+        put("routerMaxTokens", p.routerMaxTokens); put("talkerMaxTokens", p.talkerMaxTokens)
+        put("temp", p.temp.toDouble()); put("topK", p.topK); put("topP", p.topP.toDouble())
+        put("scanSeconds", p.scanSeconds); put("narrateResults", p.narrateResults)
+        put("sleepEnabled", p.sleepEnabled); put("keepWarm", p.keepWarm)
+        put("logRetentionDays", p.logRetentionDays)
+    }.toString(2)
+
+    fun decode(json: String): Profile {
+        val o = JSONObject(json)
+        val tools = HashSet<String>()
+        o.optJSONArray("enabledTools")?.let { a -> for (i in 0 until a.length()) tools.add(a.getString(i)) }
+        val rules = ArrayList<String>()
+        o.optJSONArray("rules")?.let { a -> for (i in 0 until a.length()) rules.add(a.getString(i)) }
+        return Profile(
+            id = o.optString("id", "test"),
+            title = o.optString("title", "بروفايل"),
+            systemPrompt = o.optString("systemPrompt", DEFAULT_PROMPT),
+            enabledTools = if (tools.isEmpty()) Tools.all.map { it.name }.toSet() else tools,
+            rules = rules,
+            routerMaxTokens = o.optInt("routerMaxTokens", 72),
+            talkerMaxTokens = o.optInt("talkerMaxTokens", 200),
+            temp = o.optDouble("temp", 0.2).toFloat(),
+            topK = o.optInt("topK", 40),
+            topP = o.optDouble("topP", 0.9).toFloat(),
+            scanSeconds = o.optInt("scanSeconds", 15),
+            narrateResults = o.optBoolean("narrateResults", true),
+            sleepEnabled = o.optBoolean("sleepEnabled", true),
+            keepWarm = o.optBoolean("keepWarm", true),
+            logRetentionDays = o.optInt("logRetentionDays", 30),
+        )
+    }
+
+    /** Paste a profile back in: the other half of export. */
+    fun importInto(json: String): Boolean = runCatching {
+        val p = decode(json)
+        if (p.id == "release") releaseProfile = p.copy(id = "release") else testProfile = p.copy(id = "test")
+        save()
+        true
+    }.getOrDefault(false)
+
+    /** Export the profile he is looking at, so he can keep it, diff it or paste it back. */
+    fun exportActive(): String? = runCatching {
+        val dir = java.io.File("/sdcard/SoulTermX").apply { mkdirs() }
+        val f = java.io.File(dir, "profile-${active.id}.json")
+        f.writeText(encode(active))
+        f.path
+    }.getOrNull()
+}

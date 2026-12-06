@@ -1,0 +1,201 @@
+package com.soultechnologies.soultermx.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.soultechnologies.soultermx.Env
+import com.soultechnologies.soultermx.control.Control
+import com.soultechnologies.soultermx.memory.MindDb
+import com.soultechnologies.soultermx.mind.Engine
+import com.soultechnologies.soultermx.mind.Mind
+import com.soultechnologies.soultermx.mind.Models
+import com.soultechnologies.soultermx.sleep.Sleep
+import com.soultechnologies.soultermx.voice.Voice
+
+@Composable
+fun ChatScreen() {
+    val ctx = LocalContext.current
+    var input by remember { mutableStateOf("") }
+    var speakReplies by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val card = remember { MindDb.latestCard() }
+    var cardHidden by remember { mutableStateOf(false) }
+
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == android.app.Activity.RESULT_OK) {
+            val said = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!said.isNullOrBlank()) {
+                input = said
+                Mind.ask(said, speak = speakReplies)
+                input = ""
+            }
+        }
+    }
+
+    LaunchedEffect(Mind.lines.size, Mind.busy) {
+        if (Mind.lines.isNotEmpty()) listState.animateScrollToItem(Mind.lines.size - 1)
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        StatusChip()
+
+        if (card != null && !cardHidden && card.date == java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())) {
+            Card(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                colors = CardDefaults.cardColors(containerColor = PanelHi),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("☀ كارت الصبح", color = Amber, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(card.date, color = Dim, fontSize = 11.sp)
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { cardHidden = true }) { Text("تمام", color = Dim, fontSize = 12.sp) }
+                    }
+                    Text(card.text, color = Color(0xFFE8EDF9), fontSize = 14.sp, lineHeight = 21.sp)
+                }
+            }
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp)
+        ) {
+            if (Mind.lines.isEmpty()) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text("أنا عقل SoulTerm X", color = Mint, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "بشتغل جوه التليفون من غير نت. قولي «امسح» أشوف الواي فاي حواليك، " +
+                                    "«الأجهزة» أعدّ الموبايلات اللي حواليها، «نفذ ls» أشغّل شل أندرويد، " +
+                                    "أو اسألني أي حاجة والموديل يرد.",
+                                color = Dim, fontSize = 13.sp, lineHeight = 20.sp
+                            )
+                        }
+                    }
+                }
+            }
+            items(Mind.lines) { line ->
+                val mine = line.role == "user"
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(0.9f)
+                            .background(if (mine) PanelHi else Panel, RoundedCornerShape(14.dp))
+                            .padding(11.dp)
+                    ) {
+                        Text(line.text, color = if (mine) Color(0xFFDCE4F7) else Color(0xFFE8EDF9), fontSize = 14.sp, lineHeight = 21.sp)
+                    }
+                }
+            }
+        }
+
+        if (Mind.busy) {
+            Text(
+                Mind.status.ifBlank { "شغال…" },
+                color = Mint, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
+            )
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("اكتب أو اتكلم…", color = Dim, fontSize = 13.sp) },
+                maxLines = 4
+            )
+            Spacer(Modifier.width(6.dp))
+            Button(
+                onClick = {
+                    if (Voice.available(ctx)) runCatching { speech.launch(Voice.recognizerIntent()) }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PanelHi),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)
+            ) { Text("🎙", fontSize = 16.sp) }
+            Spacer(Modifier.width(6.dp))
+            Button(
+                onClick = {
+                    val t = input.trim()
+                    if (t.isNotEmpty()) {
+                        Mind.ask(t, speak = speakReplies)
+                        input = ""
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Mint)
+            ) { Text("ابعت", color = Ink, fontSize = 13.sp) }
+        }
+
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { speakReplies = !speakReplies }) {
+                Text(if (speakReplies) "🔊 الرد بالصوت: شغال" else "🔇 الرد بالصوت: مقفول", color = Dim, fontSize = 12.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { Mind.clearHistory() }) { Text("مسح المحادثة", color = Dim, fontSize = 12.sp) }
+        }
+    }
+}
+
+@Composable
+private fun StatusChip() {
+    val ready = Engine.ready
+    val spec = Models.spec(Models.selected)
+    val text = when {
+        ready -> "العقل: ${spec?.title ?: "موديل"} · ${"%.1f".format(Engine.tokensPerSec)} توكن/ث"
+        Models.downloading -> Models.downloadNote
+        else -> "الموديل مش محمّل — الأدوات شغالة، والكلام الحر بعد التنزيل"
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(8.dp).background(if (ready) Mint else Amber, RoundedCornerShape(4.dp)))
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = Dim, fontSize = 11.sp)
+        Spacer(Modifier.weight(1f))
+        Text(Control.active.title.take(14), color = Violet, fontSize = 10.sp)
+    }
+}

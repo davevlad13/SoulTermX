@@ -1,0 +1,287 @@
+package com.soultechnologies.soultermx.radio
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import java.security.MessageDigest
+
+/** One thing the radio saw, from either eye. */
+data class Obs(
+    val mac: String,
+    val ssid: String?,
+    val rssi: Int,
+    val channel: Int?,
+    val kind: String,          // WIFI | BLE | CELL
+    val isAp: Boolean,
+    val flock: Boolean = false,
+    val lastSeen: Long = System.currentTimeMillis(),
+    val probes: List<String> = emptyList(),
+)
+
+data class HistRow(
+    val mac: String,
+    val ssid: String?,
+    val kind: String,
+    val firstSeen: Long,
+    val lastSeen: Long,
+    val seen: Int,
+    val bestRssi: Int,
+    val lastRssi: Int,
+    val channel: Int?,
+)
+
+data class WatchHit(val ssid: String, val mac: String, val ts: Long, val rssi: Int)
+
+/**
+ * The radio remembers. Every access point and every device lands here with first seen,
+ * last seen and signal history, so the mind can narrate what changed instead of
+ * showing a list that is forgotten the moment the screen closes.
+ *
+ * Access point MACs are stored as seen (they are public infrastructure and the WiGLE
+ * export needs them). Client devices are people: only a salted hash of their address is
+ * kept, plus the vendor prefix, which is all the mind needs to say "iPhone" or "Samsung".
+ */
+object RadioMemory {
+
+    private var helper: Helper? = null
+    private var salt: String = ""
+
+    fun init(ctx: Context) {
+        if (helper != null) return
+        helper = Helper(ctx.applicationContext)
+        val prefs = ctx.getSharedPreferences("soultermx", Context.MODE_PRIVATE)
+        salt = prefs.getString("mac_salt", null) ?: run {
+            val s = java.util.UUID.randomUUID().toString()
+            prefs.edit().putString("mac_salt", s).apply()
+            s
+        }
+    }
+
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, "radio.db", null, 1) {
+        override fun onCreate(d: SQLiteDatabase) {
+            d.execSQL(
+                "CREATE TABLE nets(mac TEXT PRIMARY KEY, ssid TEXT, kind TEXT, first_seen INTEGER, last_seen INTEGER, " +
+                    "seen INTEGER, best_rssi INTEGER, last_rssi INTEGER, channel INTEGER, place TEXT)"
+            )
+            d.execSQL(
+                "CREATE TABLE devices(hash TEXT PRIMARY KEY, oui TEXT, label TEXT, kind TEXT, first_seen INTEGER, " +
+                    "last_seen INTEGER, seen INTEGER, best_rssi INTEGER, last_rssi INTEGER, probes TEXT)"
+            )
+            d.execSQL("CREATE TABLE watch(ssid TEXT PRIMARY KEY, added INTEGER)")
+            d.execSQL("CREATE TABLE sessions(id INTEGER PRIMARY KEY AUTOINCREMENT, started INTEGER, ended INTEGER, eye TEXT, nets INTEGER, devices INTEGER)")
+        }
+
+        override fun onUpgrade(d: SQLiteDatabase, old: Int, new: Int) {}
+    }
+
+    private fun db(): SQLiteDatabase? = runCatching { helper?.writableDatabase }.getOrNull()
+
+    fun hash(mac: String): String {
+        if (salt.isEmpty()) salt = "soultermx"
+        return runCatching {
+            val md = MessageDigest.getInstance("SHA-256")
+            val out = md.digest((salt + mac.lowercase()).toByteArray())
+            out.take(8).joinToString("") { "%02x".format(it) }
+        }.getOrDefault(mac.lowercase())
+    }
+
+    fun oui(mac: String): String = mac.lowercase().split(":").take(3).joinToString(":")
+
+    /** Fold a fresh sighting into the record. Called for every observation of every scan. */
+    fun record(items: List<Obs>) {
+        val d = db() ?: return
+        val now = System.currentTimeMillis()
+        runCatching {
+            d.beginTransaction()
+            for (o in items) {
+                if (o.mac.isBlank() || o.mac == "00:00:00:00:00:00" || o.mac == "ff:ff:ff:ff:ff:ff") continue
+                if (o.isAp) {
+                    val ssid = o.ssid?.takeIf { it.isNotBlank() }
+                    d.execSQL(
+                        "INSERT INTO nets(mac, ssid, kind, first_seen, last_seen, seen, best_rssi, last_rssi, channel) " +
+                            "VALUES(?,?,?,?,?,1,?,?,?) ON CONFLICT(mac) DO UPDATE SET " +
+                            "last_seen=?, seen=seen+1, last_rssi=?, best_rssi=MAX(best_rssi,?), " +
+                            "ssid=COALESCE(excluded.ssid, nets.ssid), channel=COALESCE(excluded.channel, nets.channel)",
+                        arrayOf<Any?>(o.mac, ssid, o.kind, now, now, o.rssi, o.rssi, o.channel, now, o.rssi, o.rssi)
+                    )
+                } else {
+                    val h = hash(o.mac)
+                    val probes = o.probes.joinToString("\u0001")
+                    d.execSQL(
+                        "INSERT INTO devices(hash, oui, label, kind, first_seen, last_seen, seen, best_rssi, last_rssi, probes) " +
+                            "VALUES(?,?,?,?,?,?,1,?,?,?) ON CONFLICT(hash) DO UPDATE SET " +
+                            "last_seen=?, seen=seen+1, last_rssi=?, best_rssi=MAX(best_rssi,?), " +
+                            "label=COALESCE(excluded.label, devices.label), " +
+                            "probes=CASE WHEN length(COALESCE(devices.probes,'')) > 0 THEN devices.probes ELSE excluded.probes END",
+                        arrayOf<Any?>(h, oui(o.mac), o.ssid, o.kind, now, now, o.rssi, o.rssi, probes, now, o.rssi, o.rssi)
+                    )
+                }
+            }
+            d.setTransactionSuccessful()
+        }
+        runCatching { d.endTransaction() }
+    }
+
+    fun nets(limit: Int = 300): List<HistRow> = rows("nets", "mac", limit)
+
+    fun devices(limit: Int = 300): List<HistRow> = rows("devices", "hash", limit)
+
+    private fun rows(table: String, keyCol: String, limit: Int): List<HistRow> {
+        val d = db() ?: return emptyList()
+        val out = ArrayList<HistRow>()
+        runCatching {
+            val sel = if (table == "nets")
+                "SELECT mac, ssid, kind, first_seen, last_seen, seen, best_rssi, last_rssi, channel FROM nets ORDER BY last_seen DESC LIMIT $limit"
+            else
+                "SELECT hash, label, kind, first_seen, last_seen, seen, best_rssi, last_rssi, NULL FROM devices ORDER BY last_seen DESC LIMIT $limit"
+            d.rawQuery(sel, null).use { c ->
+                while (c.moveToNext()) {
+                    out.add(
+                        HistRow(
+                            c.getString(0) ?: "", c.getString(1), c.getString(2) ?: "WIFI",
+                            c.getLong(3), c.getLong(4), c.getInt(5), c.getInt(6), c.getInt(7),
+                            if (c.isNull(8)) null else c.getInt(8)
+                        )
+                    )
+                }
+            }
+        }
+        return out
+    }
+
+    fun findNet(query: String): HistRow? {
+        val d = db() ?: return null
+        val q = "%${query.lowercase()}%"
+        var row: HistRow? = null
+        runCatching {
+            d.rawQuery(
+                "SELECT mac, ssid, kind, first_seen, last_seen, seen, best_rssi, last_rssi, channel FROM nets " +
+                    "WHERE lower(ssid) LIKE ? OR lower(mac) LIKE ? ORDER BY last_seen DESC LIMIT 1",
+                arrayOf(q, q)
+            ).use { c ->
+                if (c.moveToFirst()) {
+                    row = HistRow(c.getString(0) ?: "", c.getString(1), c.getString(2) ?: "WIFI", c.getLong(3), c.getLong(4), c.getInt(5), c.getInt(6), c.getInt(7), if (c.isNull(8)) null else c.getInt(8))
+                }
+            }
+        }
+        return row
+    }
+
+    fun countNets(): Int = count("nets")
+    fun countDevices(): Int = count("devices")
+    private fun count(t: String): Int = runCatching {
+        db()?.rawQuery("SELECT COUNT(*) FROM $t", null)?.use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+    }.getOrDefault(0) ?: 0
+
+    /** New since a moment: things seen for the first time in the window, and things that vanished. */
+    fun newSince(from: Long): Pair<List<HistRow>, List<HistRow>> {
+        val d = db() ?: return emptyList<HistRow>() to emptyList()
+        val fresh = ArrayList<HistRow>()
+        val gone = ArrayList<HistRow>()
+        runCatching {
+            d.rawQuery(
+                "SELECT mac, ssid, kind, first_seen, last_seen, seen, best_rssi, last_rssi, channel FROM nets " +
+                    "WHERE first_seen >= ? ORDER BY first_seen DESC LIMIT 100", arrayOf(from.toString())
+            ).use { c ->
+                while (c.moveToNext()) fresh.add(
+                    HistRow(c.getString(0) ?: "", c.getString(1), c.getString(2) ?: "WIFI", c.getLong(3), c.getLong(4), c.getInt(5), c.getInt(6), c.getInt(7), if (c.isNull(8)) null else c.getInt(8))
+                )
+            }
+            val quiet = System.currentTimeMillis() - 10 * 60_000L
+            d.rawQuery(
+                "SELECT mac, ssid, kind, first_seen, last_seen, seen, best_rssi, last_rssi, channel FROM nets " +
+                    "WHERE last_seen < ? AND last_seen > ? ORDER BY last_seen DESC LIMIT 100", arrayOf(quiet.toString(), from.toString())
+            ).use { c ->
+                while (c.moveToNext()) gone.add(
+                    HistRow(c.getString(0) ?: "", c.getString(1), c.getString(2) ?: "WIFI", c.getLong(3), c.getLong(4), c.getInt(5), c.getInt(6), c.getInt(7), if (c.isNull(8)) null else c.getInt(8))
+                )
+            }
+        }
+        return fresh to gone
+    }
+
+    fun watch(ssid: String) {
+        runCatching {
+            db()?.execSQL("INSERT OR IGNORE INTO watch(ssid, added) VALUES(?,?)", arrayOf<Any?>(ssid, System.currentTimeMillis()))
+        }
+    }
+
+    fun unwatch(ssid: String) { runCatching { db()?.execSQL("DELETE FROM watch WHERE ssid = ?", arrayOf<Any?>(ssid)) } }
+
+    fun watches(): List<String> {
+        val d = db() ?: return emptyList()
+        val out = ArrayList<String>()
+        runCatching {
+            d.rawQuery("SELECT ssid FROM watch ORDER BY added DESC", null).use { c ->
+                while (c.moveToNext()) out.add(c.getString(0) ?: "")
+            }
+        }
+        return out
+    }
+
+    fun watchHits(limit: Int = 50): List<WatchHit> {
+        val d = db() ?: return emptyList()
+        val out = ArrayList<WatchHit>()
+        val names = watches()
+        if (names.isEmpty()) return out
+        runCatching {
+            val placeholders = names.joinToString(",") { "?" }
+            d.rawQuery(
+                "SELECT ssid, mac, last_seen, last_rssi FROM nets WHERE lower(ssid) IN ($placeholders) ORDER BY last_seen DESC LIMIT $limit",
+                names.map { it.lowercase() }.toTypedArray()
+            ).use { c ->
+                while (c.moveToNext()) out.add(WatchHit(c.getString(0) ?: "", c.getString(1) ?: "", c.getLong(2), c.getInt(3)))
+            }
+        }
+        return out
+    }
+
+    fun startSession(eye: String): Long {
+        val d = db() ?: return 0
+        return runCatching {
+            d.insert("sessions", null, ContentValues().apply {
+                put("started", System.currentTimeMillis()); put("ended", 0L); put("eye", eye)
+                put("nets", 0); put("devices", 0)
+            })
+        }.getOrDefault(0L)
+    }
+
+    fun endSession(id: Long, nets: Int, devices: Int) {
+        runCatching {
+            db()?.execSQL(
+                "UPDATE sessions SET ended = ?, nets = ?, devices = ? WHERE id = ?",
+                arrayOf<Any?>(System.currentTimeMillis(), nets, devices, id)
+            )
+        }
+    }
+
+    /** WiGLE-compatible CSV of the access points seen. His data, his export, nothing uploaded. */
+    fun wigleCsv(): String {
+        val sb = StringBuilder()
+        sb.append("WigleWifi-1.4,appRelease=SoulTermX,model=Android,release=10,device=soultermx,display=,board=,brand=\n")
+        sb.append("MAC,SSID,AuthMode,FirstSeen,Channel,Frequency,RSSI,CurrentLatitude,CurrentLongitude,AltitudeMeters,AccuracyMeters,Type\n")
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+        for (r in nets(2000)) {
+            val ch = r.channel ?: 0
+            val freq = if (ch == 0) 0 else if (ch == 14) 2484 else 2407 + ch * 5
+            sb.append(r.mac).append(',')
+                .append((r.ssid ?: "").replace(",", " ")).append(',')
+                .append("[ESS]").append(',')
+                .append(fmt.format(java.util.Date(r.firstSeen))).append(',')
+                .append(ch).append(',')
+                .append(freq).append(',')
+                .append(r.lastRssi).append(',')
+                .append(",,").append(",,")
+                .append("WIFI\n")
+        }
+        return sb.toString()
+    }
+
+    fun clearHistory() {
+        runCatching {
+            val d = db() ?: return
+            d.execSQL("DELETE FROM nets"); d.execSQL("DELETE FROM devices"); d.execSQL("DELETE FROM sessions")
+        }
+    }
+}

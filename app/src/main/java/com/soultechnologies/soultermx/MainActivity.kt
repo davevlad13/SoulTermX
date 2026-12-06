@@ -1,0 +1,124 @@
+package com.soultechnologies.soultermx
+
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.content.ContextCompat
+import com.soultechnologies.soultermx.control.Control
+import com.soultechnologies.soultermx.mind.Engine
+import com.soultechnologies.soultermx.mind.Mind
+import com.soultechnologies.soultermx.mind.Models
+import com.soultechnologies.soultermx.ui.ChatScreen
+import com.soultechnologies.soultermx.ui.ControlScreen
+import com.soultechnologies.soultermx.ui.LogScreen
+import com.soultechnologies.soultermx.ui.RadioScreen
+import com.soultechnologies.soultermx.ui.SkillsScreen
+import com.soultechnologies.soultermx.ui.SoulTheme
+import com.soultechnologies.soultermx.voice.Voice
+
+class MainActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Voice.init()
+        Control.load()
+        Mind.loadHistory()
+        Models.select(Models.selected)
+        setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                SoulTheme { AppRoot() }
+            }
+        }
+    }
+}
+
+private val TABS = listOf(
+    "المحادثة" to "💬",
+    "الراديو" to "📡",
+    "المهارات" to "🧠",
+    "السجل" to "🧾",
+    "التحكم" to "⚙",
+)
+
+@Composable
+private fun AppRoot() {
+    var tab by remember { mutableStateOf(0) }
+    val ctx = LocalContext.current
+
+    val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+    LaunchedEffect(Unit) {
+        val wanted = listOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.READ_EXTERNAL_STORAGE,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE,
+        ).filter { ContextCompat.checkSelfPermission(ctx, it) != PackageManager.PERMISSION_GRANTED }
+        if (wanted.isNotEmpty()) perms.launch(wanted.toTypedArray())
+    }
+
+    // Warm the mind once, in the background, so the first question is not a cold start.
+    LaunchedEffect(Unit) {
+        if (!Engine.ready) {
+            val spec = Models.spec(Models.selected)
+            val file = Models.installed(spec)
+            if (file != null) {
+                MindService.start(ctx, "بحمّل العقل…")
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    Engine.load(file, spec?.ctx ?: 2048)
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        containerColor = com.soultechnologies.soultermx.ui.Ink,
+        bottomBar = {
+            NavigationBar(containerColor = com.soultechnologies.soultermx.ui.Panel) {
+                TABS.forEachIndexed { i, (label, icon) ->
+                    NavigationBarItem(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        icon = { Text(icon) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        }
+    ) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad).background(com.soultechnologies.soultermx.ui.Ink)) {
+            when (tab) {
+                0 -> ChatScreen()
+                1 -> RadioScreen()
+                2 -> SkillsScreen()
+                3 -> LogScreen()
+                else -> ControlScreen()
+            }
+        }
+    }
+}

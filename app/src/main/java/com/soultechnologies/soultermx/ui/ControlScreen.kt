@@ -1,0 +1,384 @@
+package com.soultechnologies.soultermx.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.soultechnologies.soultermx.DState
+import com.soultechnologies.soultermx.Debian
+import com.soultechnologies.soultermx.Env
+import com.soultechnologies.soultermx.MindService
+import com.soultechnologies.soultermx.control.Control
+import com.soultechnologies.soultermx.control.Profile
+import com.soultechnologies.soultermx.memory.MindDb
+import com.soultechnologies.soultermx.mind.Engine
+import com.soultechnologies.soultermx.mind.Models
+import com.soultechnologies.soultermx.radio.RadioMemory
+import com.soultechnologies.soultermx.sleep.Sleep
+import com.soultechnologies.soultermx.tools.Tools
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/**
+ * He owns the mind and the app. Two tabs, one profile: the mind tab decides who it is
+ * and what it may do, the app tab decides what exists on the phone, what runs in the
+ * background, what is kept and for how long. Both save into the same JSON he can export
+ * and paste back.
+ */
+@Composable
+fun ControlScreen() {
+    var tab by remember { mutableStateOf(0) }
+    var p: Profile by remember { mutableStateOf(Control.active) }
+    var msg by remember { mutableStateOf("") }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    fun reload() { p = Control.active }
+
+    Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = tab, containerColor = Panel, contentColor = Mint) {
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("العقل", fontSize = 13.sp) })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("التطبيق", fontSize = 13.sp) })
+        }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // ---- profile header, shared by both tabs ----
+            Section("البروفايل") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ProfileButton("التجربة — مفتوح", Control.activeId == "test") { Control.select("test"); reload() }
+                    ProfileButton("الإصدار — للتوزيع", Control.activeId == "release") { Control.select("release"); reload() }
+                }
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        msg = Control.exportActive()?.let { "اتصدّر: $it" } ?: "مقدرتش أكتب على /sdcard"
+                    }) { Text("صدّر JSON", color = Mint, fontSize = 12.sp) }
+                    TextButton(onClick = { Control.resetActive(); reload(); msg = "رجعت الافتراضي" }) {
+                        Text("رجّع الافتراضي", color = Dim, fontSize = 12.sp)
+                    }
+                }
+                if (msg.isNotBlank()) Text(msg, color = Amber, fontSize = 10.sp)
+            }
+
+            if (tab == 0) MindTab(p, ::reload) else AppTab(p, ::reload, scope, ctx, { msg = it })
+
+            Text(
+                "كل أداة بتتنفذ بتتسجل في تبويب السجل: الاسم، الوسائط، النتيجة، والوقت.",
+                color = Dim, fontSize = 10.sp, lineHeight = 15.sp
+            )
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun MindTab(p: Profile, reload: () -> Unit) {
+    Section("شخصية العقل (system prompt)") {
+        OutlinedTextField(
+            value = p.systemPrompt,
+            onValueChange = { v -> Control.editActive { it.copy(systemPrompt = v) }; reload() },
+            modifier = Modifier.fillMaxWidth().height(190.dp),
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, lineHeight = 16.sp)
+        )
+    }
+
+    Section("قواعد الرفض والأمان (سطر لكل قاعدة — سيبها فاضية لو مش عايزها)") {
+        OutlinedTextField(
+            value = p.rules.joinToString("\n"),
+            onValueChange = { v -> Control.editActive { it.copy(rules = v.lines()) }; reload() },
+            modifier = Modifier.fillMaxWidth().height(130.dp),
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, lineHeight = 16.sp)
+        )
+    }
+
+    Section("الأدوات (${p.enabledTools.size} شغالة من ${Tools.all.size})") {
+        for (t in Tools.all) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t.titleAr, color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                    Text(t.name + if (t.writes) " · بيكتب" else "", color = Dim, fontSize = 9.sp)
+                }
+                Switch(
+                    checked = p.enabledTools.contains(t.name),
+                    onCheckedChange = { on ->
+                        Control.editActive { prof ->
+                            prof.copy(enabledTools = if (on) prof.enabledTools + t.name else prof.enabledTools - t.name)
+                        }
+                        reload()
+                    }
+                )
+            }
+        }
+    }
+
+    Section("الحدود") {
+        LimitSlider("أقصى توكنز للراوتر", p.routerMaxTokens.toFloat(), 32f..200f) { v ->
+            Control.editActive { it.copy(routerMaxTokens = v.toInt()) }; reload()
+        }
+        LimitSlider("أقصى توكنز للرد", p.talkerMaxTokens.toFloat(), 64f..600f) { v ->
+            Control.editActive { it.copy(talkerMaxTokens = v.toInt()) }; reload()
+        }
+        LimitSlider("الحرارة (temp)", p.temp, 0f..1f) { v -> Control.editActive { it.copy(temp = v) }; reload() }
+        LimitSlider("top-k", p.topK.toFloat(), 1f..100f) { v -> Control.editActive { it.copy(topK = v.toInt()) }; reload() }
+        LimitSlider("مدة المسح (ثانية)", p.scanSeconds.toFloat(), 5f..60f) { v ->
+            Control.editActive { it.copy(scanSeconds = v.toInt()) }; reload()
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("العقل يشرح نتيجة الأداة بكلامه", color = Color(0xFFE8EDF9), fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Switch(checked = p.narrateResults, onCheckedChange = { on ->
+                Control.editActive { it.copy(narrateResults = on) }; reload()
+            })
+        }
+    }
+
+    Section("الموديل") {
+        for (m in Models.catalog) {
+            val installed = Models.installed(m) != null
+            val active = Models.selected == m.id
+            Column(
+                Modifier.fillMaxWidth().background(if (active) PanelHi else Panel, RoundedCornerShape(12.dp)).padding(10.dp)
+            ) {
+                Text(m.title, color = if (active) Mint else Color(0xFFE8EDF9), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text("${m.approxBytes / 1048576} ميجا · ${m.note}", color = Dim, fontSize = 10.sp, lineHeight = 15.sp)
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!installed) {
+                        Button(
+                            onClick = { Models.download(m) },
+                            enabled = !Models.downloading,
+                            colors = ButtonDefaults.buttonColors(containerColor = Mint)
+                        ) { Text("نزّل", color = Ink, fontSize = 11.sp) }
+                    } else {
+                        Button(
+                            onClick = {
+                                Models.select(m.id)
+                                Thread { Models.installed(m)?.let { Engine.load(it, m.ctx) } }.start()
+                                reload()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = if (active) PanelHi else Mint)
+                        ) { Text(if (active) "محمّل" else "حمّل", color = if (active) Mint else Ink, fontSize = 11.sp) }
+                        TextButton(onClick = { Models.delete(m) }) { Text("امسح", color = Danger, fontSize = 11.sp) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+        if (Models.downloading) {
+            LinearProgressIndicator(progress = { Models.progress }, modifier = Modifier.fillMaxWidth())
+            Text(Models.downloadNote, color = Amber, fontSize = 10.sp)
+        }
+        if (Engine.ready) Text(Engine.state, color = Mint, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun AppTab(
+    p: Profile,
+    reload: () -> Unit,
+    scope: kotlinx.coroutines.CoroutineScope,
+    ctx: android.content.Context,
+    say: (String) -> Unit,
+) {
+    var importText by remember { mutableStateOf("") }
+    var showImport by remember { mutableStateOf(false) }
+    var freeText by remember { mutableStateOf("") }
+
+    Section("الأدوات الموجودة في التطبيق") {
+        Text(
+            "دول كل الأدوات اللي الكود بيعرفها. اللي بتقفله من تبويب العقل بيتشال من قدام الموديل " +
+                "وبيرفض ينفذ لو طلبه.",
+            color = Dim, fontSize = 10.sp, lineHeight = 15.sp
+        )
+        Spacer(Modifier.height(6.dp))
+        for (t in Tools.all) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
+                Text(
+                    (if (p.enabledTools.contains(t.name)) "● " else "○ ") + t.titleAr,
+                    color = if (p.enabledTools.contains(t.name)) Mint else Dim, fontSize = 11.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(t.name, color = Dim, fontSize = 9.sp)
+            }
+        }
+    }
+
+    Section("الصلاحيات") {
+        val list = listOf(
+            Manifest.permission.ACCESS_FINE_LOCATION to "الموقع (لازم لأسماء شبكات الواي فاي والبلوتوث)",
+            Manifest.permission.RECORD_AUDIO to "الميكروفون (عشان تتكلم بدل ما تكتب)",
+            Manifest.permission.WRITE_EXTERNAL_STORAGE to "التخزين (تصدير WiGLE والبروفايل)",
+        )
+        for ((perm, label) in list) {
+            val granted = ContextCompat.checkSelfPermission(ctx, perm) == PackageManager.PERMISSION_GRANTED
+            Text((if (granted) "✔ " else "✖ ") + label, color = if (granted) Mint else Danger, fontSize = 11.sp)
+        }
+        TextButton(onClick = {
+            runCatching { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }) { Text("افتح إعدادات التطبيق", color = Mint, fontSize = 11.sp) }
+        TextButton(onClick = {
+            runCatching {
+                ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }) { Text("استثناء من توفير البطارية", color = Mint, fontSize = 11.sp) }
+    }
+
+    Section("الخلفية") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("العقل يفضل محمّل", color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                Text("سرفيس في الخلفية بيسيب الموديل في الرام", color = Dim, fontSize = 9.sp)
+            }
+            Switch(checked = p.keepWarm, onCheckedChange = { on ->
+                Control.editActive { it.copy(keepWarm = on) }
+                if (on) MindService.start(ctx, "العقل صاحي") else MindService.stop(ctx)
+                reload()
+            })
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("تلخيص الليل", color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                Text("بيشتغل والتليفون بيتشحن", color = Dim, fontSize = 9.sp)
+            }
+            Switch(checked = p.sleepEnabled, onCheckedChange = { on ->
+                Control.editActive { it.copy(sleepEnabled = on) }
+                Sleep.install(ctx)
+                reload()
+            })
+        }
+        LimitSlider("مدة الاحتفاظ بسجل الأفعال (يوم)", p.logRetentionDays.toFloat(), 1f..180f) { v ->
+            Control.editActive { it.copy(logRetentionDays = v.toInt()) }; reload()
+        }
+        TextButton(onClick = {
+            scope.launch(Dispatchers.IO) {
+                MindDb.pruneActions(Control.active.logRetentionDays)
+            }
+            say("اتنضف السجل على ${Control.active.logRetentionDays} يوم")
+        }) { Text("نضّف السجل دلوقتي", color = Dim, fontSize = 11.sp) }
+    }
+
+    Section("التخزين") {
+        val modelsMb = Env.models.listFiles()?.sumOf { it.length() }?.div(1048576L) ?: 0L
+        Text("الموديلات: $modelsMb ميجا", color = Color(0xFFE8EDF9), fontSize = 11.sp)
+        Text("شبكات في الذاكرة: ${RadioMemory.countNets()} · أجهزة: ${RadioMemory.countDevices()}", color = Dim, fontSize = 11.sp)
+        Text("أفعال في السجل: ${MindDb.actions(500).size}", color = Dim, fontSize = 11.sp)
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = {
+                RadioMemory.clearHistory()
+                say("اتمسح تاريخ الراديو")
+            }) { Text("امسح تاريخ الراديو", color = Danger, fontSize = 11.sp) }
+            TextButton(onClick = {
+                MindDb.clearMessages()
+                say("اتمسحت المحادثة")
+            }) { Text("امسح المحادثة", color = Danger, fontSize = 11.sp) }
+        }
+    }
+
+    Section("ديبيان (شل كامل)") {
+        val dstate = Debian.state
+        val txt = when (dstate) {
+            is DState.Ready -> "متثبت وجاهز"
+            is DState.Missing -> "مش متثبت — جوه الـ APK، وبياخد ~700 ميجا بعد الفك"
+            is DState.Working -> "${dstate.phase} ${(dstate.progress * 100).toInt()}% ${dstate.detail}"
+            is DState.Failed -> "فشل: ${dstate.msg}"
+        }
+        Text(txt, color = Dim, fontSize = 11.sp)
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (dstate !is DState.Ready) {
+                Button(
+                    onClick = { Debian.install() },
+                    enabled = dstate !is DState.Working,
+                    colors = ButtonDefaults.buttonColors(containerColor = Mint)
+                ) { Text("ثبّت", color = Ink, fontSize = 11.sp) }
+            } else {
+                TextButton(onClick = { Debian.remove() }) { Text("احذف", color = Danger, fontSize = 11.sp) }
+            }
+        }
+        if (Debian.lastMessage.isNotBlank()) Text(Debian.lastMessage, color = Amber, fontSize = 10.sp)
+    }
+
+    Section("استرجاع بروفايل") {
+        TextButton(onClick = { showImport = !showImport }) {
+            Text(if (showImport) "اقفل" else "الصق JSON لبروفايل", color = Mint, fontSize = 11.sp)
+        }
+        if (showImport) {
+            OutlinedTextField(
+                value = importText,
+                onValueChange = { importText = it },
+                modifier = Modifier.fillMaxWidth().height(120.dp),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 10.sp, lineHeight = 14.sp)
+            )
+            Button(
+                onClick = {
+                    say(if (Control.importInto(importText)) "البروفايل اترجع" else "الجيسون مش مقروء")
+                    reload()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Mint)
+            ) { Text("رجّعه", color = Ink, fontSize = 11.sp) }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(11.dp)) {
+        Text(title, color = Violet, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        content()
+    }
+}
+
+@Composable
+private fun ProfileButton(label: String, active: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(containerColor = if (active) Mint else PanelHi)
+    ) { Text(label, color = if (active) Ink else Color(0xFFE8EDF9), fontSize = 11.sp) }
+}
+
+@Composable
+private fun LimitSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(label, color = Color(0xFFE8EDF9), fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text(if (value % 1f == 0f) value.toInt().toString() else "%.2f".format(value), color = Mint, fontSize = 11.sp)
+        }
+        Slider(value = value, onValueChange = onChange, valueRange = range)
+    }
+}
