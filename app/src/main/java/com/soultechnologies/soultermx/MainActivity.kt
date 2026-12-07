@@ -87,16 +87,16 @@ private fun AppRoot() {
         if (wanted.isNotEmpty()) perms.launch(wanted.toTypedArray())
     }
 
-    // Warm the mind once, in the background, so the first question is not a cold start.
+    // Warm the mind once, off the main thread, so the first question is not a cold start. A
+    // bundled model is copied out of the APK on the first launch: 400 MB of writing that must
+    // never happen on the UI thread.
     LaunchedEffect(Unit) {
         if (!Engine.ready) {
             val spec = Models.spec(Models.selected)
-            val file = Models.ensure(spec)
-            if (file != null) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val file = Models.ensure(spec) ?: return@withContext
                 MindService.start(ctx, "بحمّل العقل…")
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    Engine.load(file, spec?.ctx ?: 2048)
-                }
+                Engine.load(file, spec?.ctx ?: 2048)
             }
         }
     }
