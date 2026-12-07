@@ -10,65 +10,28 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /**
- * One model on disk, downloaded once over Wi-Fi and then used offline forever.
- * Everything here is his choice: the app works without a model (the tools and the
- * Arabic templates still answer), and the model adds free speech on top.
+ * Moving model bytes onto the phone. Which model, from where, how big and with which hash all
+ * live in [ModelConfigs]; this file only downloads, verifies and keeps the file.
+ * Everything here is his choice: the app works without a model (the tools and the Arabic
+ * templates still answer), and the model adds free speech on top.
  */
-data class ModelSpec(
-    val id: String,
-    val title: String,
-    val file: String,
-    val url: String,
-    val approxBytes: Long,
-    val note: String,
-    val ctx: Int,
-    /** Qwen3 thinks before it answers unless the prompt opens a closed think block. */
-    val noThink: Boolean = false,
-)
-
 object Models {
 
-    // Only models with the refusal training removed: the mind must not refuse what he asks
-    // for, and a standard instruct model would. Sizes are the real file sizes on disk.
-    val catalog = listOf(
-        ModelSpec(
-            id = "qwen3_06b_abl",
-            title = "Qwen3 0.6B Q4 - uncensored (abliterated)",
-            file = "qwen3-0.6b-abliterated.Q4_K_M.gguf",
-            url = "https://huggingface.co/mradermacher/Qwen3-0.6B-abliterated-GGUF/resolve/main/Qwen3-0.6B-abliterated.Q4_K_M.gguf",
-            approxBytes = 396_704_896L,
-            note = "Default. 397 MB on disk, about 0.45 GB of RAM loaded. One model for both routing and talking, thinking off.",
-            ctx = 2048,
-            noThink = true,
-        ),
-        ModelSpec(
-            id = "qwen05_abl",
-            title = "Qwen2.5 0.5B Q4 - uncensored (abliterated)",
-            file = "qwen2.5-0.5b-instruct-abliterated.Q4_K_M.gguf",
-            url = "https://huggingface.co/mradermacher/Qwen2.5-0.5B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-abliterated.Q4_K_M.gguf",
-            approxBytes = 397_808_512L,
-            note = "The fast mouth. Too small to route on its own: keep it as the second model if you want the talker smaller.",
-            ctx = 2048,
-        ),
-        ModelSpec(
-            id = "qwen15_abl",
-            title = "Qwen2.5 1.5B Q4 - uncensored (abliterated)",
-            file = "qwen2.5-1.5b-instruct-abliterated.Q4_K_M.gguf",
-            url = "https://huggingface.co/mradermacher/Qwen2.5-1.5B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-abliterated.Q4_K_M.gguf",
-            approxBytes = 986_049_088L,
-            note = "986 MB on disk, about 1.1 GB of RAM loaded. Better Arabic, slower, and tight on a 4 GB phone.",
-            ctx = 1536,
-        ),
-    )
+    val catalog: List<ModelConfig> get() = ModelConfigs.catalog
 
-    fun spec(id: String): ModelSpec? = catalog.firstOrNull { it.id == id }
+    fun spec(id: String): ModelConfig? = ModelConfigs.byId(id)
+
+    /** The selected config, always a real one: an unknown id falls back to the default base. */
+    fun config(id: String = selected): ModelConfig = ModelConfigs.byId(id) ?: ModelConfigs.DEFAULT
 
     var selected by mutableStateOf(
-        Env.app.getSharedPreferences("soultermx", Context.MODE_PRIVATE).getString("model_id", "")?.takeIf { id ->
-            catalog.any { it.id == id }
-        } ?: catalog.first().id
+        Env.app.getSharedPreferences("soultermx", Context.MODE_PRIVATE)
+            .getString("model_id", "")
+            ?.takeIf { id -> ModelConfigs.byId(id) != null }
+            ?: ModelConfigs.DEFAULT.id
     )
         private set
 
@@ -77,12 +40,19 @@ object Models {
         Env.app.getSharedPreferences("soultermx", Context.MODE_PRIVATE).edit().putString("model_id", id).apply()
     }
 
-    fun fileOf(spec: ModelSpec): File = File(Env.models, spec.file)
+    fun fileOf(spec: ModelConfig): File = File(Env.models, spec.fileName)
 
-    fun installed(spec: ModelSpec? = spec(selected)): File? {
+    /**
+     * The model is installed only when the file is exactly the size the config declares.
+     * The hash is checked once, when the download finishes, so a 400 MB re-hash is not paid on
+     * every launch.
+     */
+    fun installed(spec: ModelConfig? = spec(selected)): File? {
         if (spec == null) return null
         val f = fileOf(spec)
-        return if (f.exists() && f.length() > spec.approxBytes / 2) f else null
+        if (!f.exists()) return null
+        if (spec.bytes > 0 && f.length() != spec.bytes) return null
+        return f
     }
 
     var downloading by mutableStateOf(false)
@@ -95,7 +65,7 @@ object Models {
         private set
 
     /** Resumable download: the phone keeps the bytes it already has if the connection drops. */
-    fun download(spec: ModelSpec, onDone: (File?) -> Unit = {}) {
+    fun download(spec: ModelConfig, onDone: (File?) -> Unit = {}) {
         if (downloading) return
         downloading = true
         progress = 0f
@@ -107,7 +77,7 @@ object Models {
                 val target = fileOf(spec)
                 val part = File(target.path + ".part")
                 var have = if (part.exists()) part.length() else 0L
-                if (have >= spec.approxBytes) have = 0L
+                if (spec.bytes > 0 && have >= spec.bytes) have = 0L
 
                 var url = URL(spec.url)
                 var redirects = 0
@@ -137,7 +107,8 @@ object Models {
                     return@Thread
                 }
                 if (code == 200) have = 0L     // server ignored the range: start clean
-                val total = conn.contentLengthLong.let { if (it > 0) it + have else spec.approxBytes }
+                val total = if (spec.bytes > 0) spec.bytes
+                else conn.contentLengthLong.let { if (it > 0) it + have else 0L }
                 RandomAccessFile(part, "rw").use { raf ->
                     raf.seek(have)
                     conn.inputStream.use { input ->
@@ -152,23 +123,43 @@ object Models {
                             val now = System.currentTimeMillis()
                             if (now - lastUi > 250) {
                                 lastUi = now
-                                progress = (have.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                                downloadNote = "بنزّل: ${have / 1048576} / ${total / 1048576} ميجا"
+                                if (total > 0) progress = (have.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                downloadNote = if (total > 0)
+                                    "بنزّل: ${have / 1048576} / ${total / 1048576} ميجا"
+                                else "بنزّل: ${have / 1048576} ميجا"
                             }
                         }
                     }
                 }
-                if (part.length() > spec.approxBytes / 2) {
-                    if (target.exists()) target.delete()
-                    if (part.renameTo(target)) {
-                        progress = 1f
-                        downloadNote = "الموديل جاهز"
-                        Diag.log("Model", "تم تنزيل ${spec.file} (${target.length() / 1048576} MB)")
-                        onDone(target)
+                val complete = if (spec.bytes > 0) part.length() == spec.bytes else part.length() > 0
+                if (!complete) {
+                    downloadNote = "التنزيل وقف قبل ما يخلص. اضغط تاني وهيكمل من مكانه."
+                    return@Thread
+                }
+                if (spec.sha256.isNotBlank()) {
+                    downloadNote = "بتأكد من الملف…"
+                    val got = hashOf(part)
+                    if (!got.equals(spec.sha256, ignoreCase = true)) {
+                        part.delete()
+                        progress = 0f
+                        downloadedBytes = 0L
+                        downloadNote = "الملف نزل مش مطابق للبصمة. امسحه ونزّله تاني."
+                        Diag.error(
+                            "Model",
+                            "بصمة ${spec.fileName} مش مطابقة: المتوقع ${spec.sha256} واللي نزل $got",
+                        )
                         return@Thread
                     }
                 }
-                downloadNote = "التنزيل وقف قبل ما يخلص. اضغط تاني وهيكمل من مكانه."
+                if (target.exists()) target.delete()
+                if (part.renameTo(target)) {
+                    progress = 1f
+                    downloadNote = "الموديل جاهز"
+                    Diag.log("Model", "تم تنزيل ${spec.fileName} (${target.length() / 1048576} MB)")
+                    onDone(target)
+                    return@Thread
+                }
+                downloadNote = "التنزيل خلص بس الملف ماعرفتش أنقله. امسحه ونزّله تاني."
             } catch (t: Throwable) {
                 Diag.error("Model", "فشل تنزيل الموديل", t)
                 downloadNote = "التنزيل وقف: " + (t.message ?: t.javaClass.simpleName) + " — اضغط تاني وهيكمل من مكانه."
@@ -179,8 +170,24 @@ object Models {
         }.start()
     }
 
-    fun delete(spec: ModelSpec) {
+    fun delete(spec: ModelConfig) {
         runCatching { fileOf(spec).delete() }
         runCatching { File(fileOf(spec).path + ".part").delete() }
+    }
+
+    /** sha256 of a file, streamed: a 400 MB model is hashed without loading it into memory. */
+    private fun hashOf(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { input ->
+            val buf = ByteArray(256 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        val out = StringBuilder(64)
+        for (b in md.digest()) out.append(String.format("%02x", b))
+        return out.toString()
     }
 }

@@ -11,8 +11,14 @@ import org.json.JSONArray
  */
 object Prompt {
 
-    private const val IM_START = "<|im_start|>"
-    private const val IM_END = "<|im_end|>"
+    /** The template the selected base wants. Every turn below is written through it. */
+    private val tpl get() = Templates.of(Models.config().templateId)
+
+    private fun systemTurn(body: String): String = tpl.turn("system", body)
+
+    private fun userTurn(body: String): String = tpl.turn("user", body)
+
+    private fun assistantOpen(head: String = ""): String = tpl.open("assistant", head)
 
     fun system(names: List<String> = Tools.enabledNames()): String {
         val p = Control.active
@@ -83,23 +89,17 @@ object Prompt {
      * model has nothing to think in and goes straight to the tool call the grammar allows.
      */
     private fun assistantHead(): String =
-        if (Models.spec(Models.selected)?.noThink == true) "\n\n\n\n" else ""
+        if (Models.config().noThink) "\n\n\n\n" else ""
 
     /** The system prompt, decoded once and reused from the KV snapshot for every command. */
-    fun routerPrefix(): String =
-        IM_START + "system\n" + system() + IM_END + "\n" + IM_START + "user\n"
+    fun routerPrefix(): String = systemTurn(system()) + tpl.open("user")
 
     /** Everything that changes per command. */
     fun routerRest(user: String): String =
-        user + IM_END + "\n" + IM_START + "assistant\n" + assistantHead()
+        user + tpl.turnEnd + "\n" + assistantOpen(assistantHead())
 
-    fun chat(system: String, user: String, assistantPrefix: String = ""): String {
-        val sb = StringBuilder()
-        sb.append(IM_START).append("system\n").append(system).append(IM_END).append("\n")
-        sb.append(IM_START).append("user\n").append(user).append(IM_END).append("\n")
-        sb.append(IM_START).append("assistant\n").append(assistantPrefix)
-        return sb.toString()
-    }
+    fun chat(system: String, user: String, assistantPrefix: String = ""): String =
+        systemTurn(system) + userTurn(user) + assistantOpen(assistantPrefix)
 
     fun router(user: String): String = routerPrefix() + routerRest(user)
 
@@ -157,9 +157,9 @@ object Prompt {
         return null
     }
 
-    fun stripMarkers(s: String): String = s
-        .replace(IM_END, "")
-        .replace(IM_START, "")
-        .replace(Regex("<\\|[a-z_]+\\|>"), "")
-        .trim()
+    fun stripMarkers(s: String): String {
+        var out = s.replace(Regex("<\\|[a-z_]+\\|>"), "")
+        if (tpl.roleClose.isNotBlank()) out = out.replace(tpl.roleClose, " ")
+        return out.replace(tpl.roleOpen, "").trim()
+    }
 }

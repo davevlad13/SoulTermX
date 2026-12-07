@@ -184,7 +184,7 @@ private fun StatusChip() {
     val ready = Engine.ready
     val spec = Models.spec(Models.selected)
     val text = when {
-        ready -> "العقل: ${spec?.title ?: "موديل"} · ${"%.1f".format(Engine.tokensPerSec)} توكن/ث"
+        ready -> "العقل: ${spec?.displayName ?: "موديل"} · ${"%.1f".format(Engine.tokensPerSec)} توكن/ث"
         Models.downloading -> Models.downloadNote
         else -> "الموديل مش محمّل — الأدوات شغالة، والكلام الحر بعد التنزيل"
     }

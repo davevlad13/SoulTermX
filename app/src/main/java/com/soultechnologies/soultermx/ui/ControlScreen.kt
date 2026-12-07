@@ -176,8 +176,8 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
             Column(
                 Modifier.fillMaxWidth().background(if (active) PanelHi else Panel, RoundedCornerShape(12.dp)).padding(10.dp)
             ) {
-                Text(m.title, color = if (active) Mint else Color(0xFFE8EDF9), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                Text("${m.approxBytes / 1048576} ميجا · ${m.note}", color = Dim, fontSize = 10.sp, lineHeight = 15.sp)
+                Text(m.displayName, color = if (active) Mint else Color(0xFFE8EDF9), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text("${m.bytes / 1048576} ميجا · ${m.note}", color = Dim, fontSize = 10.sp, lineHeight = 15.sp)
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!installed) {
                         Button(
