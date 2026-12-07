@@ -55,6 +55,7 @@ jobs:
             t2) gradle --no-daemon :diagtest:assembleRelease -Ptest2 ;;
             t3a) gradle --no-daemon :diagtest:assembleRelease -Pvariant=3a ;;
             t3b) gradle --no-daemon :diagtest:assembleRelease -Pvariant=3b ;;
+            mind) gradle --no-daemon assembleRelease -Pappid=com.soultechnologies.soultermind ;;
             *)  gradle --no-daemon assembleRelease ${DIAG:+-Pdiag=$DIAG} ;;
           esac
 
@@ -66,6 +67,7 @@ jobs:
           VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
           case "$DIAG" in
             t1|t2|t3a|t3b) SRC=diagtest/build/outputs/apk/release/diagtest-release.apk; NAME="SoulTermX-test-${DIAG#t}.apk" ;;
+            mind) SRC=app/build/outputs/apk/release/app-release.apk; NAME="SoulTermX-soultermind.apk" ;;
             "")    SRC=app/build/outputs/apk/release/app-release.apk; NAME="SoulTermX-${VERSION}.apk" ;;
             *)     SRC=app/build/outputs/apk/release/app-release.apk; NAME="SoulTermX-diag-$DIAG.apk" ;;
           esac

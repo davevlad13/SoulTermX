@@ -6,6 +6,8 @@ plugins {
 // Diagnostic install tests. -Pdiag=a drops the Debian rootfs; -Pdiag=b drops the native
 // libraries, the large assets and the microphone permission. Nothing else changes.
 val diag: String = providers.gradleProperty("diag").orNull.orEmpty()
+// -Pappid=... overrides the installed package name without touching the code or the namespace.
+val appIdOverride: String = providers.gradleProperty("appid").orNull.orEmpty()
 
 android {
     namespace = "com.soultechnologies.soultermx"
@@ -13,7 +15,7 @@ android {
     ndkVersion = "26.1.10909125"
 
     defaultConfig {
-        applicationId = "com.soultechnologies.soultermx"
+        applicationId = appIdOverride.ifEmpty { "com.soultechnologies.soultermx" }
         minSdk = 26
         // targetSdk 28 on purpose: the mind executes binaries and shell tools from app storage,
         // which Android 10+ blocks for targetSdk >= 29. Same trick Termux and SoulTerm use.
