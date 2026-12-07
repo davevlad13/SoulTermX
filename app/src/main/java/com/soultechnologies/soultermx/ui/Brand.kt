@@ -61,10 +61,8 @@ object BrandInk {
     val faint = Color(0xFF4E5663)
 }
 
-val BrandFace: FontFamily = FontFamily(
-    Font(R.font.ibm_plex_arabic_semibold, FontWeight.SemiBold),
-    Font(R.font.ibm_plex_arabic_bold, FontWeight.Bold),
-)
+// Diagnostic: the bundled Arabic faces are gone, so the system family stands in.
+val BrandFace: FontFamily = FontFamily.SansSerif
 
 /**
  * Ghost, gap, "SoulTerm X". LTR inside an RTL document, never mirrored, never translated.
