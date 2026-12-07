@@ -45,7 +45,17 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true          // extract .so so proot and the shell binaries can be exec'd
-            keepDebugSymbols += "**/*.so"      // never strip the proot binaries
+            // Never strip the proot and shell binaries. Everything else is stripped, which is what
+            // the NDK does by default: libsoulmind.so was carrying 46 MB of debug data into the APK
+            // and the whole download for a phone that has little space left.
+            keepDebugSymbols += listOf(
+                "**/libproot*.so",
+                "**/libtalloc*.so",
+                "**/libandroid-*.so",
+                "**/libzx.so",
+                "**/libresolv_wrapper.so",
+                "**/libsshpass.so",
+            )
         }
         resources.excludes += setOf(
             "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/DEPENDENCIES",
