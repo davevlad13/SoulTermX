@@ -26,10 +26,15 @@ enum class Lang(val code: String, val label: String) {
         /** The setting. Lazy and tolerant: a plain JVM test has no phone to ask. */
         var current: Lang
             get() = held().value
-            set(v) {
+            private set(v) {
                 held().value = v
                 runCatching { prefs.edit().putString("lang", v.code).apply() }
             }
+
+        /** Flip the setting. Writes it down so the next start comes up in the same language. */
+        fun pick(v: Lang) {
+            current = v
+        }
 
         private fun held(): MutableState<Lang> = state ?: (
             mutableStateOf(runCatching { if (prefs.getString("lang", "en") == "ar") AR else EN }.getOrDefault(EN))

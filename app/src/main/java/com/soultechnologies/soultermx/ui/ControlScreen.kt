@@ -103,10 +103,10 @@ fun ControlScreen() {
             Section("اللغة · Language") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ProfileButton("English", Lang.current == Lang.EN) {
-                        Control.followLanguage(Lang.EN); Lang.set(Lang.EN); reload()
+                        Control.followLanguage(Lang.EN); Lang.pick(Lang.EN); reload()
                     }
                     ProfileButton("عربي", Lang.current == Lang.AR) {
-                        Control.followLanguage(Lang.AR); Lang.set(Lang.AR); reload()
+                        Control.followLanguage(Lang.AR); Lang.pick(Lang.AR); reload()
                     }
                 }
                 Text(
