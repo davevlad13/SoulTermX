@@ -44,7 +44,9 @@ android {
 
     packaging {
         jniLibs {
-            useLegacyPackaging = true          // extract .so so proot and the shell binaries can be exec'd
+            // Diagnostic build: do not extract the native libraries. The installer then has no
+            // staging/extraction step, and the loader maps the .so straight out of the APK.
+            useLegacyPackaging = false
             // Never strip the proot and shell binaries. Everything else is stripped, which is what
             // the NDK does by default: libsoulmind.so was carrying 46 MB of debug data into the APK
             // and the whole download for a phone that has little space left.
@@ -70,6 +72,9 @@ android {
             storePassword = "soultermx123"
             keyAlias = "soultermx"
             keyPassword = "soultermx123"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 

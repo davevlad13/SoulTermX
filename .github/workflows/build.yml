@@ -50,6 +50,7 @@ jobs:
           VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
           cp app/build/outputs/apk/release/app-release.apk "SoulTermX-${VERSION}.apk"
           ls -la "SoulTermX-${VERSION}.apk"
+          sha256sum "SoulTermX-${VERSION}.apk"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Confirm the signing certificate
