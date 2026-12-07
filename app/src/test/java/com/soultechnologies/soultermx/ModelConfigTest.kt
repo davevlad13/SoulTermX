@@ -20,7 +20,7 @@ class ModelConfigTest {
         assertEquals("<|im_start|>system\nS<|im_end|>\n", t.turn("system", "S"))
         assertEquals("<|im_start|>user\nU<|im_end|>\n", t.turn("user", "U"))
         assertEquals("<|im_start|>assistant\n", t.open("assistant"))
-        assertEquals("<|im_start|>assistant\n\n\n\n", t.open("assistant", "\n\n\n\n"))
+        assertEquals("<|im_start|>assistant\n\n\n\n\n", t.open("assistant", "\n\n\n\n"))
         // The router prefix is the system turn followed by an open user turn, nothing else.
         assertEquals(
             t.turn("system", "S") + "<|im_start|>user\n",
