@@ -40,6 +40,7 @@ import com.soultechnologies.soultermx.ui.ControlScreen
 import com.soultechnologies.soultermx.ui.LogScreen
 import com.soultechnologies.soultermx.ui.RadioScreen
 import com.soultechnologies.soultermx.ui.SkillsScreen
+import com.soultechnologies.soultermx.ui.ToolsScreen
 import com.soultechnologies.soultermx.ui.SoulTheme
 import com.soultechnologies.soultermx.voice.Voice
 
@@ -67,6 +68,7 @@ private val TABS = listOf(
     "الراديو" to "📡",
     "المهارات" to "🧠",
     "السجل" to "🧾",
+    "الأدوات" to "🛠",
     "التحكم" to "⚙",
 )
 
@@ -124,6 +126,7 @@ private fun AppRoot() {
                     1 -> RadioScreen()
                     2 -> SkillsScreen()
                     3 -> LogScreen()
+                    4 -> ToolsScreen()
                     else -> ControlScreen()
                 }
             }

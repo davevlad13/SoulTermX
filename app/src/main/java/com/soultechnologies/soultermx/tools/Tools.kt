@@ -31,104 +31,20 @@ data class ToolResult(
  */
 object Tools {
 
-    val all: List<ToolSpec> = listOf(
+    /**
+     * The registry, generated from [ToolManifest]. Nothing here is hand-kept: add a tool to the
+     * manifest and it appears in the prompt, the grammar, the control screen and this list.
+     */
+    val all: List<ToolSpec> = ToolManifest.all.map { t ->
         ToolSpec(
-            "radio_scan", "مسح الراديو",
-            "Scan the air and return access points and devices seen. Uses the USB adapter when one is plugged in, otherwise the phone's own radio.",
-            listOf(Param("seconds", "int", "كام ثانية يسمع، من 5 لـ 60", false))
-        ),
-        ToolSpec(
-            "radio_now", "اللي شايفه دلوقتي",
-            "Return the access points and devices visible right now, freshest first."
-        ),
-        ToolSpec(
-            "radio_devices", "الأجهزة حواليك",
-            "Return the client devices around: phones, watches, earbuds, trackers. With the USB adapter these include devices that never joined any network.",
-            listOf(Param("limit", "int", "كام جهاز ترجع", false))
-        ),
-        ToolSpec(
-            "radio_network_history", "تاريخ الشبكات",
-            "Return access points remembered from earlier sessions with first seen, last seen and how often they were seen.",
-            listOf(Param("limit", "int", "كام صف ترجع", false))
-        ),
-        ToolSpec(
-            "radio_device_history", "تاريخ الأجهزة",
-            "Return devices remembered from earlier sessions with first seen, last seen and how often.",
-            listOf(Param("limit", "int", "كام صف ترجع", false))
-        ),
-        ToolSpec(
-            "radio_diff", "إيه الجديد",
-            "Compare now with a moment in the past: what appeared for the first time and what disappeared.",
-            listOf(Param("minutes", "int", "ترجع كام دقيقة لورا، الافتراضي 60", false))
-        ),
-        ToolSpec(
-            "radio_watch", "راقب شبكة",
-            "Add a network name to the watch list so the app tells him every time it shows up.",
-            listOf(Param("ssid", "string", "اسم الشبكة", true)),
-            writes = true
-        ),
-        ToolSpec(
-            "radio_explain", "اشرح شبكة أو جهاز",
-            "Explain one network or device: name, vendor, first seen, last seen, signal history, whether it looks cloned or suspicious.",
-            listOf(Param("target", "string", "اسم الشبكة أو عنوان MAC", true))
-        ),
-        ToolSpec(
-            "radio_export", "تصدير WiGLE",
-            "Write the remembered access points to a WiGLE-compatible CSV on the phone and return its path."
-        ),
-        ToolSpec(
-            "repo_onboard", "افتح ريبو",
-            "Take a repository link, clone it inside Debian, read the README, work out what it is and where it can run, say that decision and the tools it needs, then run its entry point and show the real error if it breaks.",
-            listOf(Param("url", "string", "لينك الريبو على GitHub أو GitLab", true)),
-            matcherOnly = true
-        ),
-        ToolSpec(
-            "shell_run", "شل أندرويد",
-            "Run a shell command in the app's own Linux environment on the phone and return its output.",
-            listOf(Param("command", "string", "الأمر اللي يتنفذ", true)),
-            writes = true
-        ),
-        ToolSpec(
-            "debian_run", "شل ديبيان",
-            "Run a command inside the Debian environment (bash, apt, python, nmap and the rest) and return its output.",
-            listOf(Param("command", "string", "الأمر اللي يتنفذ جوه ديبيان", true)),
-            writes = true
-        ),
-        ToolSpec(
-            "device_info", "معلومات الجهاز",
-            "Return the phone model, Android version, battery, free memory and free storage."
-        ),
-        ToolSpec(
-            "apps_list", "التطبيقات",
-            "List installed apps, optionally filtered by a text query.",
-            listOf(Param("query", "string", "كلمة بحث", false))
-        ),
-        ToolSpec(
-            "files_list", "قائمة ملفات",
-            "List a directory on the phone.",
-            listOf(Param("path", "string", "المسار، الافتراضي /sdcard", false))
-        ),
-        ToolSpec(
-            "file_read", "قراءة ملف",
-            "Read the first lines of a text file.",
-            listOf(Param("path", "string", "مسار الملف", true), Param("lines", "int", "كام سطر، الافتراضي 80", false))
-        ),
-        ToolSpec(
-            "skills_list", "المهارات",
-            "List the skills learned during the nightly pass, with how often each worked and failed."
-        ),
-        ToolSpec(
-            "skill_save", "احفظ مهارة",
-            "Save a reusable skill: a name, the tool to call and the arguments to call it with.",
-            listOf(Param("name", "string", "اسم عربي قصير للمهارة", true), Param("tool", "string", "اسم الأداة اللي تتنادى", true), Param("args", "object", "وسائط الأداة كـ JSON", false)),
-            writes = true
-        ),
-        ToolSpec(
-            "log_recent", "سجل الأفعال",
-            "Return the action log: every tool the mind called, with arguments, result and time.",
-            listOf(Param("limit", "int", "كام صف ترجع", false))
-        ),
-    )
+            name = t.name,
+            titleAr = t.titleAr,
+            desc = t.doesEn,
+            params = t.params.map { Param(it.name, it.type, it.ar, it.required) },
+            writes = t.writes,
+            matcherOnly = t.matcherOnly,
+        )
+    }
 
     fun spec(name: String): ToolSpec? = all.firstOrNull { it.name == name }
 
@@ -138,7 +54,7 @@ object Tools {
      * measured grammar and prompt exactly what the acceptance battery was scored against.
      */
     fun modelNames(enabled: (String) -> Boolean): List<String> =
-        all.filter { enabled(it.name) && !it.matcherOnly }.map { it.name }
+        ToolManifest.all.filter { enabled(it.name) && !it.matcherOnly }.map { it.name }
 
     /** Names the model is allowed to emit, after the control screen has had its say. */
     fun enabledNames(): List<String> = modelNames { Control.toolEnabled(it) }

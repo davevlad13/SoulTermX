@@ -1,6 +1,7 @@
 package com.soultechnologies.soultermx.mind
 
 import com.soultechnologies.soultermx.control.Control
+import com.soultechnologies.soultermx.tools.ToolManifest
 import com.soultechnologies.soultermx.tools.Tools
 import org.json.JSONArray
 
@@ -30,54 +31,35 @@ object Prompt {
             rules.forEach { sb.append("- ").append(it).append("\n") }
             sb.append("\n")
         }
-        // One JSON object per tool, every argument spelled out with its type and whether it is
-        // required, so the model never has to guess a signature.
+        // Generated from ToolManifest, which is also what generates the grammar below.
         sb.append("الأدوات المتاحة كـ JSON:\n")
-        for (t in Tools.all) {
-            if (t.matcherOnly || t.name !in names) continue
-            sb.append("{\"name\":\"").append(t.name).append("\",\"desc\":\"").append(t.desc).append("\"")
-            if (t.params.isNotEmpty()) {
-                sb.append(",\"args\":{")
-                t.params.forEachIndexed { i, pr ->
-                    if (i > 0) sb.append(",")
-                    sb.append("\"").append(pr.name).append("\":\"")
-                        .append(pr.type).append(if (pr.required) " required: " else " optional: ")
-                        .append(pr.desc).append("\"")
-                }
-                sb.append("}")
-            }
-            sb.append("}\n")
-        }
+        sb.append(catalogue(names))
         sb.append(TAIL)
         return sb.toString()
     }
 
-    /** Rules and worked examples. No line here asks the model to talk: the grammar only allows a call. */
+    /**
+     * The catalogue block on its own: one JSON object per tool, every argument spelled out with
+     * its type and whether it is required, and one real Egyptian-Arabic example of what should
+     * pick it. Pure, so a test can compare it with [grammar] and fail the build if they drift.
+     */
+    fun catalogue(names: List<String> = Tools.enabledNames()): String =
+        ToolManifest.forModel(names).joinToString("") { it.catalogueLine() + "\n" }
+
+    /**
+     * Rules the model reads after the catalogue. The per-tool examples are not here any more:
+     * each tool line carries its own, so an example can never point at a tool that moved.
+     */
     private val TAIL = """
 القواعد:
 - اختار أداة واحدة بس من القائمة. ممنوع تخترع أداة مش موجودة.
 - الوسائط تتبني من كلام أحمد نفسه. الأرقام تتحول لرقم، والأسماء زي ما قالها بالظبط.
 - لو الطلب مش محتاج أداة — كلام عادي، رأي، سؤال عن التطبيق، شرح مفهوم، شكوى، أو طلب ناقص مش واضح — رد {"tool":"none","args":{}}.
 - متفترضش أداة لمجرد إن فيها كلمة شبه كلمة في الطلب.
+- كل أداة ليها مثال في السطر بتاعها: لو كلامه قريب من المثال، دي هي الأداة.
+- ديبيان حاجة وشل أندرويد حاجة تانية: لو قال «ديبيان» أو طلب أداة لينكس زي apt أو python أو nmap، دي debian_run. لو قال «شل» أو «أندرويد» أو أمر أندرويد زي pm أو getprop، دي shell_run.
 
-أمثلة:
-«امسح الواي فاي حواليا» → {"tool":"radio_scan","args":{}}
-«اعمل مسح 30 ثانية» → {"tool":"radio_scan","args":{"seconds":30}}
-«اللي شايفه دلوقتي» → {"tool":"radio_now","args":{}}
-«وريني الأجهزة اللي حوالينا» → {"tool":"radio_devices","args":{}}
-«هات تاريخ الشبكات» → {"tool":"radio_network_history","args":{}}
-«قارن مع اللي كان قبل 20 دقيقة» → {"tool":"radio_diff","args":{"minutes":20}}
-«راقب شبكة اسمها Vodafone» → {"tool":"radio_watch","args":{"ssid":"Vodafone"}}
-«اشرح لي شبكة CafeNet» → {"tool":"radio_explain","args":{"target":"CafeNet"}}
-«صدّر الشبكات لملف WiGLE» → {"tool":"radio_export","args":{}}
-«نفذ ls -la في الديبيان» → {"tool":"debian_run","args":{"command":"ls -la"}}
-«شغل pwd في شل الأندرويد» → {"tool":"shell_run","args":{"command":"pwd"}}
-«قولي معلومات الجهاز» → {"tool":"device_info","args":{}}
-«فيه تطبيق اسمه واتساب؟» → {"tool":"apps_list","args":{"query":"WhatsApp"}}
-«وريني ملفات /sdcard» → {"tool":"files_list","args":{"path":"/sdcard"}}
-«اقرا /sdcard/notes.txt» → {"tool":"file_read","args":{"path":"/sdcard/notes.txt"}}
-«وريني المهارات» → {"tool":"skills_list","args":{}}
-«وريني سجل الأفعال» → {"tool":"log_recent","args":{}}
+أمثلة على الكلام اللي مش أداة:
 «صباح الخير» → {"tool":"none","args":{}}
 «ايه رأيك في الشبكات دي؟» → {"tool":"none","args":{}}
 «الواي فاي بيقطع عندي ليه؟» → {"tool":"none","args":{}}
@@ -115,11 +97,14 @@ object Prompt {
 
     /** GBNF: the router may only emit a JSON tool call with a known tool name. */
     fun grammar(names: List<String> = Tools.enabledNames()): String {
+        // Same manifest as the catalogue above, so the grammar can never allow a tool the prompt
+        // does not describe, or describe one the grammar forbids.
         // GBNF literals are syntax, not output: the quotes around the name have to be spelled
         // out, or the model emits a bare word and the call is not JSON at all.
         val quoted = "\"\\\"\""
-        val toolRule = if (names.isEmpty()) "$quoted none $quoted" else
-            (names + "none").joinToString(" | ") { "$quoted $it $quoted" }
+        val visible = ToolManifest.forModel(names).map { it.name }
+        val toolRule = if (visible.isEmpty()) "$quoted none $quoted" else
+            (visible + "none").joinToString(" | ") { "$quoted $it $quoted" }
         return """
             root ::= ws "{" ws "\"tool\"" ws ":" ws tool ws "," ws "\"args\"" ws ":" ws obj ws "}" ws
             tool ::= $toolRule
