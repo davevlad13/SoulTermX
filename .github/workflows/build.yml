@@ -57,14 +57,17 @@ jobs:
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
           "$APKSIGNER" verify --print-certs "SoulTermX-${{ steps.apk.outputs.version }}.apk" | head -5
 
-      # The APK that matters is the release asset below. The artifact is a convenience, so a
-      # full artifact quota must never stop the signed release from being published.
+      # The APK that matters is the release asset published below. Uploading a second copy as an
+      # artifact filled the account's 500 MB Actions artifact quota (GitHub Free) and then skipped
+      # the release publish. Branch builds keep a one-day artifact for debugging; main publishes
+      # the release and uploads no artifact.
       - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/main'
         continue-on-error: true
         with:
           name: SoulTermX-apk
           path: SoulTermX*.apk
-          retention-days: 3
+          retention-days: 1
 
       - name: Publish release
         if: github.ref == 'refs/heads/main'
