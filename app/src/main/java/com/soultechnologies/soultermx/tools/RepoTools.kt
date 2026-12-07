@@ -25,9 +25,11 @@ object RepoTools {
     fun findUrl(text: String): String? =
         urlRe.find(text)?.value?.trimEnd('.', '،', ',', ')', '»', '\n', ' ')
 
+    // Arabic is glued straight onto Latin words («الـAPK»), and Java counts an Arabic letter as
+    // a word character, so \b never fires there. Guard on ASCII letters instead.
     fun isApkLink(text: String): Boolean =
-        Regex("""(?i)\.apk\b""").containsMatchIn(text) ||
-            Regex("""(?i)\bapk\b""").containsMatchIn(text)
+        Regex("""(?i)\.apk(?![a-z])""").containsMatchIn(text) ||
+            Regex("""(?i)(?<![a-z])apk(?![a-z])""").containsMatchIn(text)
 
     /** The plain truth about an APK, said before any tool is considered. */
     val apkLine: String =

@@ -14,7 +14,7 @@ object Prompt {
     private const val IM_START = "<|im_start|>"
     private const val IM_END = "<|im_end|>"
 
-    fun system(): String {
+    fun system(names: List<String> = Tools.enabledNames()): String {
         val p = Control.active
         val sb = StringBuilder()
         sb.append(p.systemPrompt.trim()).append("\n\n")
@@ -28,7 +28,7 @@ object Prompt {
         // required, so the model never has to guess a signature.
         sb.append("الأدوات المتاحة كـ JSON:\n")
         for (t in Tools.all) {
-            if (!Control.toolEnabled(t.name) || t.matcherOnly) continue
+            if (t.matcherOnly || t.name !in names) continue
             sb.append("{\"name\":\"").append(t.name).append("\",\"desc\":\"").append(t.desc).append("\"")
             if (t.params.isNotEmpty()) {
                 sb.append(",\"args\":{")
@@ -114,8 +114,7 @@ object Prompt {
     }
 
     /** GBNF: the router may only emit a JSON tool call with a known tool name. */
-    fun grammar(): String {
-        val names = Tools.enabledNames()
+    fun grammar(names: List<String> = Tools.enabledNames()): String {
         // GBNF literals are syntax, not output: the quotes around the name have to be spelled
         // out, or the model emits a bare word and the call is not JSON at all.
         val quoted = "\"\\\"\""

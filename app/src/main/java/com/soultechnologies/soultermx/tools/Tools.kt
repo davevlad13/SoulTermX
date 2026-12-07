@@ -132,8 +132,16 @@ object Tools {
 
     fun spec(name: String): ToolSpec? = all.firstOrNull { it.name == name }
 
+    /**
+     * The names the model may emit, for a given idea of which tools are switched on. Pure on
+     * purpose: the rule that matcher-only tools never reach the prompt is what keeps the
+     * measured grammar and prompt exactly what the acceptance battery was scored against.
+     */
+    fun modelNames(enabled: (String) -> Boolean): List<String> =
+        all.filter { enabled(it.name) && !it.matcherOnly }.map { it.name }
+
     /** Names the model is allowed to emit, after the control screen has had its say. */
-    fun enabledNames(): List<String> = all.filter { Control.toolEnabled(it.name) && !it.matcherOnly }.map { it.name }
+    fun enabledNames(): List<String> = modelNames { Control.toolEnabled(it) }
 
     /**
      * Run one tool. Every call lands in the action log with its arguments and result,

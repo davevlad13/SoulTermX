@@ -138,10 +138,12 @@ class MindTest {
         assertEquals("https://github.com/soul-technologies/SoulTermX", call?.args?.getString("url"))
 
         // The measured grammar and prompt must not grow just because the matcher learned a new
-        // trick: repo_onboard is matcher-only, so the model never sees it.
-        assertFalse(com.soultechnologies.soultermx.tools.Tools.enabledNames().contains("repo_onboard"))
-        assertFalse(Prompt.grammar().contains("repo_onboard"))
-        assertFalse(Prompt.system().contains("repo_onboard"))
+        // trick: repo_onboard is matcher-only, so the model never sees it. Checked against the
+        // pure list the prompt is built from, because the profile behind it needs a phone.
+        assertTrue(com.soultechnologies.soultermx.tools.Tools.spec("repo_onboard")?.matcherOnly == true)
+        val modelNames = com.soultechnologies.soultermx.tools.Tools.modelNames { true }
+        assertFalse(modelNames.contains("repo_onboard"))
+        assertFalse(Prompt.grammar(modelNames).contains("repo_onboard"))
     }
 
     @Test
