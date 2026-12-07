@@ -57,6 +57,7 @@ jobs:
             t3b) gradle --no-daemon :diagtest:assembleRelease -Pvariant=3b ;;
             mind) gradle --no-daemon assembleRelease -Pappid=com.soultechnologies.soultermind ;;
             c|d|e) gradle --no-daemon assembleRelease ;;
+            icon) gradle --no-daemon assembleRelease ;;
             bc|bd|be) gradle --no-daemon assembleRelease -Pdiag=b ;;
             bf) gradle --no-daemon assembleRelease -Pdiag=b -Pstub=1 ;;
             *)  gradle --no-daemon assembleRelease ${DIAG:+-Pdiag=$DIAG} ;;
@@ -72,6 +73,7 @@ jobs:
             t1|t2|t3a|t3b) SRC=diagtest/build/outputs/apk/release/diagtest-release.apk; NAME="SoulTermX-test-${DIAG#t}.apk" ;;
             mind) SRC=app/build/outputs/apk/release/app-release.apk; NAME="SoulTermX-soultermind.apk" ;;
             c|d|e) SRC=app/build/outputs/apk/release/app-release.apk; NAME="SoulTermX-test-4$DIAG.apk" ;;
+            icon) SRC=app/build/outputs/apk/release/app-release.apk; NAME="SoulTermX-test-icon.apk" ;;
             bc|bd|be|bf) SRC=app/build/outputs/apk/release/app-release.apk; NAME="SoulTermX-test-$DIAG.apk" ;;
             "")    SRC=app/build/outputs/apk/release/app-release.apk; NAME="SoulTermX-${VERSION}.apk" ;;
             *)     SRC=app/build/outputs/apk/release/app-release.apk; NAME="SoulTermX-diag-$DIAG.apk" ;;

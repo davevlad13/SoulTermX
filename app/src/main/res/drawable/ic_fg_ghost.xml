@@ -1,23 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SoulTerm X launcher foreground. Ghost geometry copied verbatim from the SoulTerm repo
      (ic_fg.xml), scaled 0.92 about the canvas centre so the whole mark sits inside the
-     66dp safe circle. No point of the shape has been moved or redrawn. -->
+     66dp safe circle. No point of the shape has been moved or redrawn.
+
+     Flat fill on purpose: the earlier version carried an inline aapt2 resource (an
+     xmlns:aapt gradient inside the path), which compiles into a nested child resource that
+     a 2021 MIUI installer cannot parse. Nothing in this file is nested any more. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
         android:pathData="M35.6,41.12 A18.4,18.4 0 0 1 72.4,41.12 V77.0 L66.42,85.28 L60.44,77.0 L54.46,85.28 L48.48,77.0 L42.5,85.28 L35.6,77.0 Z M46.18,49.4 h7.36 v8.28 h-7.36 Z M57.22,49.4 h7.36 v8.28 h-7.36 Z"
-        android:fillType="evenOdd">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="54" android:startY="22.72"
-                android:endX="54" android:endY="85.28"
-                android:startColor="#FFA95C"
-                android:endColor="#FF6A1F" />
-        </aapt:attr>
-    </path>
+        android:fillType="evenOdd"
+        android:fillColor="#FF8A3C" />
 </vector>
