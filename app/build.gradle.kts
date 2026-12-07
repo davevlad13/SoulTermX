@@ -70,6 +70,11 @@ android {
             storePassword = "soultermx123"
             keyAlias = "soultermx"
             keyPassword = "soultermx123"
+            // All three schemes, so an installer that refuses a v2-only package has something
+            // to fall back to. Same key, same certificate.
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
