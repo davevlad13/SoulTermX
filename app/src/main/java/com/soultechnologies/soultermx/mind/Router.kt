@@ -27,6 +27,10 @@ object Router {
 
     private fun startsWord(t: String, w: String) = Regex("(?:^|[\\s،.؟!])" + Regex.escape(w)).containsMatchIn(t)
 
+    /** The cue has to be a whole word: "الاندرويد" starts with "الان" and is not the word "الان". */
+    private fun wholeWord(t: String, w: String) =
+        Regex("(?:^|[\\s،.؟!])" + Regex.escape(w) + "(?=$|[\\s،.؟!])").containsMatchIn(t)
+
     /**
      * A question, an opinion, a complaint or a request for advice about the radio is talk,
      * not a command. Firing a scan on "الواي فاي بيقطع ليه" would act on his phone for nothing,
@@ -217,7 +221,13 @@ object Router {
             t.contains("الاجهزه") || t.contains("اجهزه") || t.contains("الموبايلات") || t.contains("موبايلات") || t.contains("مين حواليا") ->
                 return call("radio_devices", "limit" to (numOf(t) ?: 20))
             t.contains("في الجو") || t.contains("في الهوا") -> return call("radio_now")
-            t.contains("اللي شايفه") || t.contains("شايف") || t.contains("حواليا دلوقتي") || t.contains("دلوقتي حواليا") || t.contains("المتاحه") || t.contains("حالا") || t.contains("حاليا") || t.contains("موجوده") || t.contains("حواليك") || t.contains("المتوفره") || t.contains("الآن") || t.contains("الان") ->
+            // The short time words match at a word start only: "الاندرويد" is not "الان", and
+            // reading "شل الأندرويد" as "what do you see right now" is exactly the kind of
+            // misroute the tools manifest test exists to catch.
+            t.contains("اللي شايفه") || t.contains("شايف") || t.contains("حواليا دلوقتي") || t.contains("دلوقتي حواليا") ||
+                t.contains("المتاحه") || wholeWord(t, "حالا") || wholeWord(t, "حاليا") ||
+                wholeWord(t, "الآن") || wholeWord(t, "الان") ||
+                t.contains("موجوده") || t.contains("حواليك") || t.contains("المتوفره") ->
                 return call("radio_now")
             // "شغل ..." is a shell command, but only after the radio words had their say:
             // "اعمل مسح للشبكات" is a scan, not a shell line.
