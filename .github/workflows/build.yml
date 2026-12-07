@@ -49,7 +49,12 @@ jobs:
       - name: Build release APK
         env:
           DIAG: ${{ inputs.diag }}
-        run: gradle --no-daemon assembleRelease ${DIAG:+-Pdiag=$DIAG}
+        run: |
+          case "$DIAG" in
+            t1) gradle --no-daemon :diagtest:assembleRelease ;;
+            t2) gradle --no-daemon :diagtest:assembleRelease -Ptest2 ;;
+            *)  gradle --no-daemon assembleRelease ${DIAG:+-Pdiag=$DIAG} ;;
+          esac
 
       - name: Name the APK after the version
         id: apk
@@ -57,8 +62,12 @@ jobs:
           DIAG: ${{ inputs.diag }}
         run: |
           VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
-          if [ -n "$DIAG" ]; then NAME="SoulTermX-diag-$DIAG.apk"; else NAME="SoulTermX-${VERSION}.apk"; fi
-          cp app/build/outputs/apk/release/app-release.apk "$NAME"
+          case "$DIAG" in
+            t1|t2) SRC=diagtest/build/outputs/apk/release/diagtest-release.apk; NAME="SoulTermX-test-${DIAG#t}.apk" ;;
+            "")    SRC=app/build/outputs/apk/release/app-release.apk; NAME="SoulTermX-${VERSION}.apk" ;;
+            *)     SRC=app/build/outputs/apk/release/app-release.apk; NAME="SoulTermX-diag-$DIAG.apk" ;;
+          esac
+          cp "$SRC" "$NAME"
           ls -la "$NAME"
           sha256sum "$NAME"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
@@ -67,7 +76,7 @@ jobs:
       - name: Confirm the signing certificate
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
-          "$APKSIGNER" verify --print-certs "SoulTermX-${{ steps.apk.outputs.version }}.apk" | head -5
+          "$APKSIGNER" verify --print-certs "${{ steps.apk.outputs.name }}" | head -5
 
       # The APK that matters is the release asset published below. Uploading a second copy as an
       # artifact filled the account's 500 MB Actions artifact quota (GitHub Free) and then skipped
@@ -87,7 +96,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DIAG: ${{ inputs.diag }}
         run: |
-          APK="SoulTermX-diag-$DIAG.apk"
+          APK="${{ steps.apk.outputs.name }}"
           if gh release view diag >/dev/null 2>&1; then
             gh release upload diag "$APK" --clobber
           else

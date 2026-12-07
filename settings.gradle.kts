@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "SoulTermX"
 include(":app")
+include(":diagtest")
