@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.soultechnologies.soultermx.Env
+import com.soultechnologies.soultermx.mind.Lang
 import com.soultechnologies.soultermx.tools.Tools
 import org.json.JSONArray
 import org.json.JSONObject
@@ -41,6 +42,10 @@ object Control {
 
     const val DEFAULT_PROMPT = """انت «لينا»، عقل SoulTerm X على تليفون أحمد، شغال من غير نت ومن غير سيرفر.
 شغلتك: تفهم طلب أحمد بالمصري، تختار أداة واحدة، تمرر الوسائط الصح، وترد بجيسون بس ومفيش كلام تاني."""
+
+    /** The same persona in English, which is the default now. [Prompt] picks by [Lang]. */
+    const val DEFAULT_PROMPT_EN = """You are "Lina", the mind of SoulTerm X on Ahmed's phone, running with no internet and no server.
+Your job: understand what Ahmed asks, choose exactly one tool, pass the right arguments, and answer with JSON only and nothing else."""
 
     // No refusal layer of ours. An empty rule list means the mind does what he tells it;
     // anything that still refuses comes from the model's own training, and he can change
@@ -113,6 +118,23 @@ object Control {
 
     fun select(id: String) {
         activeId = if (id == "release") "release" else "test"
+        save()
+    }
+
+    /**
+     * Flip the stored persona with the language switch, unless he wrote his own words in it.
+     * The prompt and the answers move together, which is what he asked for.
+     */
+    fun followLanguage(lang: Lang) {
+        val dAr = DEFAULT_PROMPT.trim()
+        val dEn = DEFAULT_PROMPT_EN.trim()
+        val wanted = if (lang == Lang.AR) DEFAULT_PROMPT else DEFAULT_PROMPT_EN
+        fun fix(p: Profile): Profile {
+            val t = p.systemPrompt.trim()
+            return if (t.isEmpty() || t == dAr || t == dEn) p.copy(systemPrompt = wanted) else p
+        }
+        testProfile = fix(testProfile)
+        releaseProfile = fix(releaseProfile)
         save()
     }
 

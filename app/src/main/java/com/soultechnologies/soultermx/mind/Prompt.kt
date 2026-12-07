@@ -21,21 +21,34 @@ object Prompt {
 
     private fun assistantOpen(head: String = ""): String = tpl.open("assistant", head)
 
-    fun system(names: List<String> = Tools.enabledNames()): String {
+    fun system(names: List<String> = Tools.enabledNames(), lang: Lang = Lang.current): String {
         val p = Control.active
+        val en = lang == Lang.EN
         val sb = StringBuilder()
-        sb.append(p.systemPrompt.trim()).append("\n\n")
+        sb.append(persona(lang)).append("\n\n")
         val rules = p.rules.filter { it.isNotBlank() }
         if (rules.isNotEmpty()) {
-            sb.append("قواعد:\n")
+            sb.append(if (en) "Rules:\n" else "قواعد:\n")
             rules.forEach { sb.append("- ").append(it).append("\n") }
             sb.append("\n")
         }
         // Generated from ToolManifest, which is also what generates the grammar below.
-        sb.append("الأدوات المتاحة كـ JSON:\n")
-        sb.append(catalogue(names))
-        sb.append(TAIL)
+        sb.append(if (en) "Available tools as JSON:\n" else "الأدوات المتاحة كـ JSON:\n")
+        sb.append(catalogue(names, lang))
+        sb.append(if (en) TAIL_EN else TAIL)
         return sb.toString()
+    }
+
+    /**
+     * Who the mind is. His own edits always win; the two shipped personas follow the language
+     * switch, so flipping to English does not leave an Arabic system prompt behind it.
+     */
+    private fun persona(lang: Lang): String {
+        val stored = Control.active.systemPrompt.trim()
+        val dAr = Control.DEFAULT_PROMPT.trim()
+        val dEn = Control.DEFAULT_PROMPT_EN.trim()
+        val untouched = stored.isEmpty() || stored == dAr || stored == dEn
+        return if (!untouched) stored else if (lang == Lang.EN) dEn else dAr
     }
 
     /**
@@ -43,8 +56,8 @@ object Prompt {
      * its type and whether it is required, and one real Egyptian-Arabic example of what should
      * pick it. Pure, so a test can compare it with [grammar] and fail the build if they drift.
      */
-    fun catalogue(names: List<String> = Tools.enabledNames()): String =
-        ToolManifest.forModel(names).joinToString("") { it.catalogueLine() + "\n" }
+    fun catalogue(names: List<String> = Tools.enabledNames(), lang: Lang = Lang.current): String =
+        ToolManifest.forModel(names).joinToString("") { it.catalogueLine(lang) + "\n" }
 
     /**
      * Rules the model reads after the catalogue. The per-tool examples are not here any more:
@@ -66,6 +79,23 @@ object Prompt {
 «انت بتشتغل من غير نت؟» → {"tool":"none","args":{}}
 """
 
+    /** The same rules in English: this is the prompt the model reads in English mode. */
+    private val TAIL_EN = """
+Rules:
+- Pick exactly one tool from the list. Never invent a tool that is not there.
+- Build the arguments from what Ahmed said. Numbers become numbers, names stay exactly as he said them.
+- If the request needs no tool - ordinary talk, an opinion, a question about the app, explaining a concept, a complaint, or an unclear half request - answer {"tool":"none","args":{}}.
+- Never assume a tool just because a word looks like a word in the request.
+- Every tool line carries its own example: if what he said is close to the example, that is the tool.
+- Debian and the Android shell are two different things: if he says Debian, or asks for a Linux tool like apt, python or nmap, that is debian_run. If he says shell or Android, or asks for an Android command like pm or getprop, that is shell_run.
+
+Things that are not a tool:
+"good morning" -> {"tool":"none","args":{}}
+"what do you think of these networks?" -> {"tool":"none","args":{}}
+"why does my wifi keep dropping?" -> {"tool":"none","args":{}}
+"do you work without internet?" -> {"tool":"none","args":{}}
+"""
+
     /**
      * Qwen3 opens every answer with a think block. We open and close it ourselves, so the
      * model has nothing to think in and goes straight to the tool call the grammar allows.
@@ -74,7 +104,7 @@ object Prompt {
         if (Models.config().noThink) "\n\n\n\n" else ""
 
     /** The system prompt, decoded once and reused from the KV snapshot for every command. */
-    fun routerPrefix(): String = systemTurn(system()) + tpl.open("user")
+    fun routerPrefix(lang: Lang = Lang.current): String = systemTurn(system(lang = lang)) + tpl.open("user")
 
     /** Everything that changes per command. */
     fun routerRest(user: String): String =
@@ -85,12 +115,21 @@ object Prompt {
 
     fun router(user: String): String = routerPrefix() + routerRest(user)
 
-    fun talker(user: String, toolName: String?, toolResult: String?): String {
+    fun talker(user: String, toolName: String?, toolResult: String?, lang: Lang = Lang.current): String {
         val extra = StringBuilder()
-        extra.append("انت بترد على أحمد بالمصري، جمل قصيرة، من غير مقدمات.\n")
-        if (toolName != null && toolResult != null) {
-            extra.append("نفّذت الأداة ").append(toolName).append(" والنتيجة:\n").append(toolResult.take(1500)).append("\n")
-            extra.append("اشرح النتيجة دي في سطرين أو تلاتة، بالأرقام اللي فيها بالظبط.\n")
+        if (lang == Lang.EN) {
+            extra.append("You are answering Ahmed in English, short sentences, no preamble.\n")
+            if (toolName != null && toolResult != null) {
+                extra.append("You ran the tool ").append(toolName).append(" and the result was:\n")
+                    .append(toolResult.take(1500)).append("\n")
+                extra.append("Explain that result in two or three sentences, with the exact numbers in it.\n")
+            }
+        } else {
+            extra.append("انت بترد على أحمد بالمصري، جمل قصيرة، من غير مقدمات.\n")
+            if (toolName != null && toolResult != null) {
+                extra.append("نفّذت الأداة ").append(toolName).append(" والنتيجة:\n").append(toolResult.take(1500)).append("\n")
+                extra.append("اشرح النتيجة دي في سطرين أو تلاتة، بالأرقام اللي فيها بالظبط.\n")
+            }
         }
         return chat(extra.toString(), user)
     }

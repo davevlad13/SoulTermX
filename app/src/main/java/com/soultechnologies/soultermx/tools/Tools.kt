@@ -1,6 +1,7 @@
 package com.soultechnologies.soultermx.tools
 
 import com.soultechnologies.soultermx.control.Control
+import com.soultechnologies.soultermx.mind.Txt
 import com.soultechnologies.soultermx.memory.MindDb
 import org.json.JSONObject
 
@@ -15,6 +16,8 @@ data class ToolSpec(
     /** Chosen by the Arabic matcher only: never offered to the model, so the measured
      *  grammar and prompt stay exactly what the acceptance battery was scored against. */
     val matcherOnly: Boolean = false,
+    /** The same tool name in English, for the running line and the reference page. */
+    val titleEn: String = "",
 )
 
 data class ToolResult(
@@ -43,6 +46,7 @@ object Tools {
             params = t.params.map { Param(it.name, it.type, it.ar, it.required) },
             writes = t.writes,
             matcherOnly = t.matcherOnly,
+            titleEn = t.titleEn,
         )
     }
 
@@ -66,12 +70,16 @@ object Tools {
     fun execute(name: String, args: JSONObject, via: String = ""): ToolResult {
         val spec = spec(name)
         if (spec == null) {
-            val r = ToolResult(false, "مفيش أداة اسمها «$name».", summary = "unknown tool")
+            val r = ToolResult(false, Txt.t("There is no tool called \"$name\".", "مفيش أداة اسمها «$name»."), summary = "unknown tool")
             MindDb.addAction(name, args.toString(), false, r.summary)
             return r
         }
         if (!Control.toolEnabled(name)) {
-            val r = ToolResult(false, "أداة «${spec.titleAr}» مقفولة في البروفايل الحالي.", summary = "tool disabled by profile")
+            val r = ToolResult(
+                false,
+                Txt.t("The tool \"${spec.titleEn}\" is switched off in the current profile.", "أداة «${spec.titleAr}» مقفولة في البروفايل الحالي."),
+                summary = "tool disabled by profile",
+            )
             MindDb.addAction(name, args.toString(), false, r.summary)
             return r
         }
@@ -105,11 +113,18 @@ object Tools {
                     SelfTools.saveSkill(args.optString("name", ""), args.optString("tool", ""), asText)
                 }
                 "log_recent" -> SelfTools.log(args.optInt("limit", 15))
-                else -> ToolResult(false, "الأداة «$name» مش موصولة.", summary = "not wired")
+                else -> ToolResult(false, Txt.t("The tool \"$name\" is not wired.", "الأداة «$name» مش موصولة."), summary = "not wired")
             }
         } catch (t: Throwable) {
             com.soultechnologies.soultermx.Diag.error("Tool", "أداة $name وقعت", t)
-            ToolResult(false, "الأداة «${spec.titleAr}» وقعت: ${t.message ?: t.javaClass.simpleName}", summary = "exception")
+            ToolResult(
+                false,
+                Txt.t(
+                    "The tool \"${spec.titleEn}\" broke: ${t.message ?: t.javaClass.simpleName}",
+                    "الأداة «${spec.titleAr}» وقعت: ${t.message ?: t.javaClass.simpleName}",
+                ),
+                summary = "exception",
+            )
         }
         // via says who chose the call: the Arabic matcher or the model. A model call with no
         // matching intent shows up here, in the log he can read.

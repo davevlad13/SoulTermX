@@ -37,6 +37,11 @@ object RepoTools {
             "لو معاك لينك APK، حمّله على الموبايل وثبّته من مدير الملفات (لازم تسمح بالتثبيت من مصدر غير معروف)، " +
             "أو قولي اسم التطبيق وأنا أدور عليه في التطبيقات المثبتة."
 
+    val apkLineEn: String =
+        "An APK is an Android installer, not a program that runs inside Debian. " +
+            "If you have an APK link, download it on the phone and install it from the file manager " +
+            "(allow installs from unknown sources), or tell me the app name and I will look for it among the installed apps."
+
     fun onboard(url: String): ToolResult {
         val name = url.trimEnd('/').substringAfterLast('/').removeSuffix(".git")
         if (name.isBlank()) return ToolResult(false, "مش لاقي اسم الريبو في اللينك: $url")

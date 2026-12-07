@@ -49,6 +49,7 @@ import com.soultechnologies.soultermx.control.Control
 import com.soultechnologies.soultermx.control.Profile
 import com.soultechnologies.soultermx.memory.MindDb
 import com.soultechnologies.soultermx.mind.Engine
+import com.soultechnologies.soultermx.mind.Lang
 import com.soultechnologies.soultermx.mind.Models
 import com.soultechnologies.soultermx.radio.RadioMemory
 import com.soultechnologies.soultermx.sleep.Sleep
@@ -96,6 +97,25 @@ fun ControlScreen() {
                     }
                 }
                 if (msg.isNotBlank()) Text(msg, color = Amber, fontSize = 10.sp)
+            }
+
+            // ---- one switch for the language the mind thinks and answers in ----
+            Section("اللغة · Language") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ProfileButton("English", Lang.current == Lang.EN) {
+                        Control.followLanguage(Lang.EN); Lang.set(Lang.EN); reload()
+                    }
+                    ProfileButton("عربي", Lang.current == Lang.AR) {
+                        Control.followLanguage(Lang.AR); Lang.set(Lang.AR); reload()
+                    }
+                }
+                Text(
+                    if (Lang.current == Lang.EN)
+                        "The prompt the model reads, the tool descriptions and the answers are English. The tools page shows both languages."
+                    else
+                        "البرومبت اللي الموديل بيقراه، ووصف الأدوات، والأجوبة كلها بالمصري. صفحة الأدوات بتعرض الاتنين.",
+                    color = Dim, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 4.dp)
+                )
             }
 
             if (tab == 0) MindTab(p, ::reload) else AppTab(p, ::reload, scope, ctx, { msg = it })

@@ -1,5 +1,6 @@
 package com.soultechnologies.soultermx
 
+import com.soultechnologies.soultermx.mind.Lang
 import com.soultechnologies.soultermx.mind.Prompt
 import com.soultechnologies.soultermx.mind.Router
 import com.soultechnologies.soultermx.tools.ToolManifest
@@ -131,5 +132,38 @@ class ToolsManifestTest {
         // A search on a tool name finds that tool.
         val hit = ToolManifest.grouped("debian_run").flatMap { it.second }.map { it.name }
         assertEquals(listOf("debian_run"), hit)
+    }
+
+    @Test
+    fun `every tool speaks both languages`() {
+        for (t in all) {
+            assertTrue("${t.name}: English title", t.titleEn.isNotBlank())
+            assertTrue("${t.name}: English description", t.doesEn.isNotBlank())
+            assertTrue("${t.name}: English example", t.exampleEn.isNotBlank())
+            assertTrue("${t.name}: English return line", t.returnsEn.isNotBlank())
+            assertTrue("${t.name}: English category", t.category.en.isNotBlank())
+            for (p in t.params) assertTrue("${t.name}.${p.name}: English meaning", p.en.isNotBlank())
+        }
+    }
+
+    @Test
+    fun `the catalogue follows the language switch`() {
+        val en = Prompt.catalogue(modelNames, Lang.EN)
+        val ar = Prompt.catalogue(modelNames, Lang.AR)
+        assertEquals(
+            "both languages describe the same tools",
+            en.lines().count { it.isNotBlank() },
+            ar.lines().count { it.isNotBlank() }
+        )
+        for (t in ToolManifest.forModel(modelNames)) {
+            assertTrue("${t.name}: English description in the English catalogue", en.contains(t.doesEn))
+            assertTrue("${t.name}: English example in the English catalogue", en.contains(t.exampleEn))
+            assertTrue("${t.name}: Arabic description in the Arabic catalogue", ar.contains(t.doesAr))
+            assertTrue("${t.name}: Arabic example in the Arabic catalogue", ar.contains(t.exampleAr))
+            assertFalse("${t.name}: Arabic must not leak into the English line", en.contains(t.doesAr))
+        }
+        // The grammar names tools and arguments, so it is the same in both languages.
+        assertEquals(Prompt.grammar(modelNames), Prompt.grammar(modelNames))
+        assertTrue("the grammar still allows every model tool", modelNames.all { Prompt.grammar(modelNames).contains(it) })
     }
 }

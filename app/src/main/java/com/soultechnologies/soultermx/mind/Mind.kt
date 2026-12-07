@@ -9,6 +9,8 @@ import com.soultechnologies.soultermx.Env
 import com.soultechnologies.soultermx.control.Control
 import com.soultechnologies.soultermx.memory.MindDb
 import com.soultechnologies.soultermx.memory.Msg
+import com.soultechnologies.soultermx.mind.Lang
+import com.soultechnologies.soultermx.mind.Txt
 import com.soultechnologies.soultermx.tools.ToolResult
 import com.soultechnologies.soultermx.tools.Tools
 import com.soultechnologies.soultermx.voice.Voice
@@ -66,7 +68,11 @@ object Mind {
             } catch (t: Throwable) {
                 Diag.error("Mind", "الدورة وقعت", t)
                 withContext(Dispatchers.Main) {
-                    append("assistant", "حصلت مشكلة وأنا بنفذ: " + (t.message ?: t.javaClass.simpleName))
+                    append(
+                        "assistant",
+                        Txt.t("Something broke while I ran it: ", "حصلت مشكلة وأنا بنفذ: ") +
+                            (t.message ?: t.javaClass.simpleName)
+                    )
                 }
             } finally {
                 withContext(Dispatchers.Main) { busy = false; status = "" }
@@ -78,20 +84,23 @@ object Mind {
         // 0) an APK installs on the phone; it does not run inside Debian. Say that plainly
         // instead of trying to execute one.
         if (com.soultechnologies.soultermx.tools.RepoTools.isApkLink(text)) {
-            return com.soultechnologies.soultermx.tools.RepoTools.apkLine
+            return Txt.t(
+                com.soultechnologies.soultermx.tools.RepoTools.apkLineEn,
+                com.soultechnologies.soultermx.tools.RepoTools.apkLine
+            )
         }
 
         // 1) the everyday commands, with no model at all
         val fast = Router.fast(text)
         if (fast != null) {
-            status = "بنفذ ${Tools.spec(fast.tool)?.titleAr ?: fast.tool}…"
+            status = runningLabel(fast.tool)
             return runCall(fast, text)
         }
 
         // 2) talk about the radio is not a command to it: answer in words, never fire a tool
         if (Router.noTool(text)) {
             if (!Engine.ready) return noModelAnswer()
-            status = "برد عليك…"
+            status = Txt.t("Answering…", "برد عليك…")
             val words = withContext(Dispatchers.Default) {
                 Engine.generate(
                     Prompt.talker(text, null, null),
@@ -103,14 +112,14 @@ object Mind {
                 )
             }
             val cleaned = Prompt.stripMarkers(words)
-            return if (cleaned.length < 2) "مفهمتش الطلب ده. قولي تاني بصيغة تانية." else cleaned
+            return if (cleaned.length < 2) Txt.t("I did not catch that. Say it again another way.", "مفهمتش الطلب ده. قولي تاني بصيغة تانية.") else cleaned
         }
 
         // 3) the model reads the sentence and picks a tool
         if (!Engine.ready) {
             return noModelAnswer()
         }
-        status = "العقل بيقرا الطلب…"
+        status = Txt.t("Reading the request…", "العقل بيقرا الطلب…")
         val raw = withContext(Dispatchers.Default) {
             Engine.generateSplit(
                 Prompt.routerPrefix(),
@@ -122,7 +131,7 @@ object Mind {
         }
         val call = Router.fromModel(raw)
         if (call != null && Tools.spec(call.tool) != null) {
-            status = "بنفذ ${Tools.spec(call.tool)?.titleAr ?: call.tool}…"
+            status = runningLabel(call.tool)
             return runCall(call, text, "موديل")
         }
         if (call != null && Tools.spec(call.tool) == null) {
@@ -130,7 +139,7 @@ object Mind {
         }
 
         // 4) nothing to run: let it answer in words
-        status = "بيفكر…"
+        status = Txt.t("Thinking…", "بيفكر…")
         val free = withContext(Dispatchers.Default) {
             Engine.generate(
                 Prompt.talker(text, null, null),
@@ -142,7 +151,10 @@ object Mind {
             )
         }
         val cleaned = Prompt.stripMarkers(free)
-        return if (cleaned.length < 2) "مفهمتش الطلب ده. قولي تاني بصيغة تانية، أو اكتب «مساعدة» أشوفك اللي بعرفه." else cleaned
+        return if (cleaned.length < 2) Txt.t(
+            "I did not catch that. Say it again, or type \"help\" to see what I can do.",
+            "مفهمتش الطلب ده. قولي تاني بصيغة تانية، أو اكتب «مساعدة» أشوفك اللي بعرفه."
+        ) else cleaned
     }
 
     private fun runCall(call: Router.Call, original: String, via: String = "مطابقة"): String {
@@ -169,9 +181,31 @@ object Mind {
         }.getOrDefault(result.ar)
     }
 
+    private fun runningLabel(tool: String): String {
+        val spec = Tools.spec(tool)
+        val title = if (Lang.current == Lang.EN) spec?.titleEn?.ifBlank { tool } ?: tool else spec?.titleAr ?: tool
+        return Txt.t("Running $title…", "بنفذ $title…")
+    }
+
     private fun noModelAnswer(): String {
         val names = Tools.enabledNames()
         val sb = StringBuilder()
+        if (Lang.current == Lang.EN) {
+            sb.append("The model is not loaded yet, so the mind answers with tools only.\n")
+            sb.append("These are the quick commands. They are still the Arabic phrases for now:\n")
+            sb.append("• «امسح» - scan the radio\n")
+            sb.append("• «اللي شايفه دلوقتي» - the networks visible now\n")
+            sb.append("• «الأجهزة» - the phones around you\n")
+            sb.append("• «تاريخ» - everything seen before\n")
+            sb.append("• «إيه الجديد» - what appeared in the last hour\n")
+            sb.append("• «راقب <network name>»\n")
+            sb.append("• «اشرح <network name or MAC>»\n")
+            sb.append("• «نفذ <command>» - Android shell · «ديبيان <command>» - Debian shell\n")
+            sb.append("• «السجل» - every tool that ran\n\n")
+            sb.append("Load the model from Settings and English works too, in your own words.")
+            if (names.isEmpty()) sb.append("\n(every tool is switched off in the current profile.)")
+            return sb.toString()
+        }
         sb.append("الموديل لسه مش محمّل، فالعقل بيرد بالأدوات بس.\n")
         sb.append("دي حاجات شغالة دلوقتي من غير موديل:\n")
         sb.append("• «امسح» — مسح الراديو\n")
