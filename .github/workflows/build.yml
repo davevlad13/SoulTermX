@@ -57,7 +57,10 @@ jobs:
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
           "$APKSIGNER" verify --print-certs "SoulTermX-${{ steps.apk.outputs.version }}.apk" | head -5
 
+      # The APK that matters is the release asset below. The artifact is a convenience, so a
+      # full artifact quota must never stop the signed release from being published.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: SoulTermX-apk
           path: SoulTermX*.apk
