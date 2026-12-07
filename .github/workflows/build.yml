@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      diag:
+        description: "Diagnostic variant (a = no Debian rootfs, b = no native libraries, no large assets, no microphone permission)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -42,16 +47,22 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest
 
       - name: Build release APK
-        run: gradle --no-daemon assembleRelease
+        env:
+          DIAG: ${{ inputs.diag }}
+        run: gradle --no-daemon assembleRelease ${DIAG:+-Pdiag=$DIAG}
 
       - name: Name the APK after the version
         id: apk
+        env:
+          DIAG: ${{ inputs.diag }}
         run: |
           VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
-          cp app/build/outputs/apk/release/app-release.apk "SoulTermX-${VERSION}.apk"
-          ls -la "SoulTermX-${VERSION}.apk"
-          sha256sum "SoulTermX-${VERSION}.apk"
+          if [ -n "$DIAG" ]; then NAME="SoulTermX-diag-$DIAG.apk"; else NAME="SoulTermX-${VERSION}.apk"; fi
+          cp app/build/outputs/apk/release/app-release.apk "$NAME"
+          ls -la "$NAME"
+          sha256sum "$NAME"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
 
       - name: Confirm the signing certificate
         run: |
@@ -69,6 +80,20 @@ jobs:
           name: SoulTermX-apk
           path: SoulTermX*.apk
           retention-days: 1
+
+      - name: Publish diagnostic build
+        if: github.event_name == 'workflow_dispatch' && inputs.diag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIAG: ${{ inputs.diag }}
+        run: |
+          APK="SoulTermX-diag-$DIAG.apk"
+          if gh release view diag >/dev/null 2>&1; then
+            gh release upload diag "$APK" --clobber
+          else
+            gh release create diag "$APK" --title "SoulTerm X diagnostic builds" \
+              --notes "Diagnostic install tests. Not a release." --prerelease --target "${GITHUB_SHA}"
+          fi
 
       - name: Publish release
         if: github.ref == 'refs/heads/main'

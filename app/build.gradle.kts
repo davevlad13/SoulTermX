@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Diagnostic install tests. -Pdiag=a drops the Debian rootfs; -Pdiag=b drops the native
+// libraries, the large assets and the microphone permission. Nothing else changes.
+val diag: String = providers.gradleProperty("diag").orNull.orEmpty()
+
 android {
     namespace = "com.soultechnologies.soultermx"
     compileSdk = 34
@@ -32,7 +36,18 @@ android {
         }
     }
 
-    androidResources { noCompress += listOf("bin") }
+    androidResources {
+        noCompress += listOf("bin")
+        when (diag) {
+            "a" -> ignoreAssetsPattern = "!debian.bin"
+            "b" -> ignoreAssetsPattern = "!debian.bin:!*.bin"
+        }
+    }
+
+    sourceSets {
+        // diag-b ships without the permissions the working app does not request either.
+        if (diag == "b") getByName("release").manifest.srcFile("src/diagb/AndroidManifest.xml")
+    }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
 
@@ -44,9 +59,8 @@ android {
 
     packaging {
         jniLibs {
-            // Diagnostic build: do not extract the native libraries. The installer then has no
-            // staging/extraction step, and the loader maps the .so straight out of the APK.
-            useLegacyPackaging = false
+            useLegacyPackaging = true
+            if (diag == "b") excludes += setOf("**/*.so")
             // Never strip the proot and shell binaries. Everything else is stripped, which is what
             // the NDK does by default: libsoulmind.so was carrying 46 MB of debug data into the APK
             // and the whole download for a phone that has little space left.
