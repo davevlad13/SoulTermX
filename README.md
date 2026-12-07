@@ -40,7 +40,7 @@ runs Gradle with the Android NDK. Locally:
 
 ```
 git clone https://github.com/ggml-org/llama.cpp.git app/src/main/cpp/llama.cpp
-cd app/src/main/cpp/llama.cpp && git checkout a0292428f74eb01d5b2c8a79ef032afdbd43a4e0 && cd -
+cd app/src/main/cpp/llama.cpp && git checkout 8b8662c3707ca0b23bfb8ff69096d34e089e8b3d && cd -
 gradle assembleRelease
 ```
 

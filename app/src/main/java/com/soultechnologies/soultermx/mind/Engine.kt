@@ -31,6 +31,21 @@ object Engine {
     private var ctx = 2048
     private val lock = ReentrantLock()
 
+    /**
+     * Where the decoded tool catalogue is kept between sessions. Reading it back is what stops
+     * the first command after a cold start from paying for the whole catalogue again.
+     */
+    private var prefixState = ""
+
+    private fun prefixStatePath(): String {
+        if (prefixState.isEmpty()) {
+            val dir = File(com.soultechnologies.soultermx.Env.files, "mind")
+            runCatching { dir.mkdirs() }
+            prefixState = File(dir, "router-prefix.bin").absolutePath
+        }
+        return prefixState
+    }
+
     fun threads(): Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
 
     fun load(file: File, nCtx: Int = 2048): Boolean = lock.withLock {
@@ -52,8 +67,16 @@ object Engine {
         loadedFile = file.path
         ready = true
         val secs = (System.currentTimeMillis() - t0) / 1000
+        // The tool catalogue is the same every session: take it back from disk if it is there.
+        val warm = runCatching {
+            LlamaCpp.nativeRestorePrefix(h, Prompt.routerPrefix(), prefixStatePath())
+        }.getOrDefault(false)
+        Diag.log(
+            "Engine",
+            if (warm) "موديل ${file.name} اتحمّل في ${secs}ث، وكتالوج الأدوات رجع من الكاش"
+            else "موديل ${file.name} اتحمّل في ${secs}ث، وكتالوج الأدوات هيتقرا مرة واحدة"
+        )
         state = "العقل جاهز · ${file.name.substringBefore("-q")} · ${threads()} خيوط · ${secs}ث"
-        Diag.log("Engine", "موديل ${file.name} اتحمّل في ${secs}ث، ${ctx} سياق، llama.cpp ${LlamaCpp.version()}")
         MindService.start(com.soultechnologies.soultermx.Env.app, "العقل جاهز")
         true
     }
@@ -91,7 +114,11 @@ object Engine {
         out
     }
 
-    /** Generation with a cached prompt prefix: the second command on the same profile is fast. */
+    /**
+     * Generation with a cached prompt prefix: the catalogue is decoded once per session and
+     * every command after it pays only for its own sentence. The talker has its own context,
+     * so answering a question no longer throws that cache away.
+     */
     fun generateSplit(
         prefix: String,
         rest: String,
@@ -104,8 +131,12 @@ object Engine {
         if (!ready || handle == 0L) return ""
         val t0 = System.currentTimeMillis()
         val out = runCatching {
-            LlamaCpp.nativeGenerateCached(handle, prefix, rest, grammar, maxTokens, temp, topK, topP, (System.nanoTime() and 0x7fffffff).toInt())
+            LlamaCpp.nativeGenerateCached(
+                handle, prefix, rest, grammar, maxTokens, temp, topK, topP,
+                (System.nanoTime() and 0x7fffffff).toInt(), prefixStatePath()
+            )
         }.onFailure { Diag.error("Engine", "التوليد فشل", it) }.getOrDefault("")
+        runCatching { Diag.log("Engine", "برومبت " + LlamaCpp.nativeStats(handle)) }
         val ms = System.currentTimeMillis() - t0
         lastLatencyMs = ms
         val approx = (out.length / 3).coerceAtLeast(1)

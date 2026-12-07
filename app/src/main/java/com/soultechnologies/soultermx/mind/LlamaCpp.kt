@@ -1,6 +1,6 @@
 package com.soultechnologies.soultermx.mind
 
-/** Thin JNI surface over llama.cpp. One model, one context, CPU only. */
+/** Thin JNI surface over llama.cpp. One model, two contexts (router and talker), CPU only. */
 object LlamaCpp {
 
     init { System.loadLibrary("soulmind") }
@@ -21,8 +21,9 @@ object LlamaCpp {
     ): String
 
     /**
-     * Same generation, but the constant prefix of the prompt is decoded once and reused
-     * from a snapshot, so a command only pays for its own words.
+     * Same generation, but the constant prefix of the prompt (the tool catalogue) is decoded
+     * once and reused from the KV cache, so a command only pays for its own words.
+     * statePath keeps that decoded prefix on disk between sessions; "" disables it.
      */
     external fun nativeGenerateCached(
         handle: Long,
@@ -34,7 +35,14 @@ object LlamaCpp {
         topK: Int,
         topP: Float,
         seed: Int,
+        statePath: String,
     ): String
+
+    /** Warm the cached catalogue from the copy on disk, right after the model loads. */
+    external fun nativeRestorePrefix(handle: Long, prefix: String, statePath: String): Boolean
+
+    /** "reused=704 decoded=12 prefix=704 talk=own" — what the last call actually paid for. */
+    external fun nativeStats(handle: Long): String
 
     fun version(): String = runCatching { nativeVersion() }.getOrDefault("?")
 }
