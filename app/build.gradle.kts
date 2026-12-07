@@ -8,8 +8,6 @@ plugins {
 val diag: String = providers.gradleProperty("diag").orNull.orEmpty()
 // -Pappid=... overrides the installed package name without touching the code or the namespace.
 val appIdOverride: String = providers.gradleProperty("appid").orNull.orEmpty()
-// -Pstub swaps the real launcher activity for a one-line stub.
-val stub: Boolean = providers.gradleProperty("stub").isPresent
 
 android {
     namespace = "com.soultechnologies.soultermx"
@@ -51,10 +49,6 @@ android {
     sourceSets {
         // diag-b ships without the permissions the working app does not request either.
         if (diag == "b") getByName("release").manifest.srcFile("src/diagb/AndroidManifest.xml")
-        if (stub) {
-            getByName("main").java.exclude("com/soultechnologies/soultermx/MainActivity.kt")
-            getByName("main").java.srcDir("src/diagstub")
-        }
     }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
