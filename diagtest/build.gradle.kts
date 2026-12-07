@@ -6,6 +6,8 @@ plugins {
 // Test-1 packages no native library at all; test-2 adds exactly one .so. Everything else,
 // including the signing key, compileSdk and AGP version, is the same as the real app.
 val test2: Boolean = providers.gradleProperty("test2").isPresent
+// 3a: our package name, SoulTerm's signing key. 3b: a different package, our key.
+val variant: String = providers.gradleProperty("variant").orNull.orEmpty()
 
 android {
     namespace = "com.soultechnologies.soultermx.diagtest"
@@ -13,7 +15,11 @@ android {
     ndkVersion = "26.1.10909125"
 
     defaultConfig {
-        applicationId = "com.soultechnologies.soultermx.diagtest"
+        applicationId = when (variant) {
+            "3a" -> "com.soultechnologies.soultermx"
+            "3b" -> "com.soultechnologies.soultermmind"
+            else -> "com.soultechnologies.soultermx.diagtest"
+        }
         minSdk = 26
         targetSdk = 28
         versionCode = 1
@@ -36,14 +42,21 @@ android {
 
     signingConfigs {
         create("soul") {
-            storeFile = file("../app/soultermx.keystore")
-            storePassword = "soultermx123"
-            keyAlias = "soultermx"
-            keyPassword = "soultermx123"
+            val old = variant == "3a"
+            storeFile = file(if (old) "keystores/soulterm.keystore" else "../app/soultermx.keystore")
+            storePassword = if (old) "soulterm123" else "soultermx123"
+            keyAlias = if (old) "soulterm" else "soultermx"
+            keyPassword = if (old) "soulterm123" else "soultermx123"
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
         }
+    }
+
+    lint {
+        abortOnError = false
+        warningsAsErrors = false
+        checkReleaseBuilds = false
     }
 
     compileOptions {
