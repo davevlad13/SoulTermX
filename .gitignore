@@ -8,3 +8,5 @@ captures/
 .externalNativeBuild/
 .cxx/
 app/src/main/cpp/llama.cpp/
+# the mind ships through a private release asset, never through git
+app/src/main/assets/*.gguf

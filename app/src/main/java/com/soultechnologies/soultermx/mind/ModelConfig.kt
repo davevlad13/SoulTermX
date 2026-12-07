@@ -3,9 +3,9 @@ package com.soultechnologies.soultermx.mind
 /**
  * The one place a base model is described.
  *
- * Nothing else in the app names a download URL, a file name, a byte size, a hash or a chat
- * template. Swapping the base is editing [ModelConfigs.DEFAULT] and nothing else: the settings
- * screen, the downloader, the hash check and the prompt all read their values from here.
+ * Nothing else in the app names a download URL, a file name, a byte size, a hash, an asset or a
+ * chat template. Swapping the base is editing one entry here: the settings screen, the
+ * downloader, the hash check, the asset copy and the prompt all read their values from it.
  */
 data class ModelConfig(
     /** Stable id kept in preferences. Changing it only resets the selected-model choice. */
@@ -14,9 +14,14 @@ data class ModelConfig(
     val displayName: String,
     /** File name under filesDir/models. Must keep the .gguf extension. */
     val fileName: String,
-    /** Direct download URL that returns the GGUF bytes (redirects are followed). */
-    val url: String,
-    /** Exact size of the file in bytes. The downloader will not accept anything else. */
+    /**
+     * When non-empty the model ships inside the APK at this assets path and is copied out to
+     * filesDir once on first run. A bundled entry needs no URL and never touches the network.
+     */
+    val assetName: String = "",
+    /** Direct download URL that returns the GGUF bytes (redirects are followed). Empty = bundled. */
+    val url: String = "",
+    /** Exact size of the file in bytes. The copy and the downloader both refuse anything else. */
     val bytes: Long,
     /** sha256 of the file. Empty disables the check; anything else is enforced. */
     val sha256: String,
@@ -82,27 +87,45 @@ object Templates {
 object ModelConfigs {
 
     /**
-     * THE BASE THE APP DOWNLOADS ON FIRST RUN.
+     * THE MIND THAT SHIPS INSIDE THE APK.
      *
-     * To swap the base, edit this block: url, fileName, bytes, sha256 and templateId all live
-     * here. Sizes and hashes below are the real ones from the publisher's LFS metadata, and the
-     * downloader enforces both.
+     * The trained one: Qwen3 0.6B merged with our own LoRA, quantised Q4_K_M. The file lives at
+     * app/src/main/assets/mind-Q4_K_M.gguf and the build refuses to produce an APK without it,
+     * so nothing downloads on first run. First launch copies it out of the APK once.
      */
-    val DEFAULT = ModelConfig(
-        id = "qwen3_06b_abl",
-        displayName = "Qwen3 0.6B Q4 - uncensored (abliterated)",
-        fileName = "qwen3-0.6b-abliterated.Q4_K_M.gguf",
-        url = "https://huggingface.co/mradermacher/Qwen3-0.6B-abliterated-GGUF/resolve/main/Qwen3-0.6B-abliterated.Q4_K_M.gguf",
-        bytes = 396_704_896L,
-        sha256 = "405ecd904c83015cabaf2f30a8ecb52b5d71711752a78a363f7abad5fa1b5c97",
+    val BUNDLED = ModelConfig(
+        id = "mind_q4",
+        displayName = "SoulTerm X mind - Qwen3 0.6B + LoRA (Q4_K_M)",
+        fileName = "mind-Q4_K_M.gguf",
+        assetName = "mind-Q4_K_M.gguf",
+        bytes = 396_704_608L,
+        sha256 = "c25715e2551e37c3b2283cefc9d5f1c5c292f3672228a1b00cc2d16dcc946df1",
         templateId = "chatml",
         ctx = 2048,
-        note = "397 ميجا على القرص، حوالي 0.45 جيجا رام وهو محمّل. موديل واحد للاختيار والكلام، والتفكير مقفول.",
+        note = "الموديل المتدرب بتاعنا، جوّه التطبيق. مفيش تنزيل ومش محتاج نت خالص.",
         noThink = true,
     )
 
-    /** Everything else the settings screen offers. Only bases with the refusal training removed. */
+    /** The base the app uses out of the box: the bundled mind, so nothing downloads. */
+    val DEFAULT: ModelConfig = BUNDLED
+
+    /**
+     * Everything else the settings screen offers, for swapping later. Sizes and hashes are the
+     * real ones from the publisher's LFS metadata, and the downloader enforces both.
+     */
     val alternatives = listOf(
+        ModelConfig(
+            id = "qwen3_06b_abl",
+            displayName = "Qwen3 0.6B Q4 - uncensored (abliterated)",
+            fileName = "qwen3-0.6b-abliterated.Q4_K_M.gguf",
+            url = "https://huggingface.co/mradermacher/Qwen3-0.6B-abliterated-GGUF/resolve/main/Qwen3-0.6B-abliterated.Q4_K_M.gguf",
+            bytes = 396_704_896L,
+            sha256 = "405ecd904c83015cabaf2f30a8ecb52b5d71711752a78a363f7abad5fa1b5c97",
+            templateId = "chatml",
+            ctx = 2048,
+            note = "397 ميجا على القرص، حوالي 0.45 جيجا رام وهو محمّل. موديل واحد للاختيار والكلام، والتفكير مقفول.",
+            noThink = true,
+        ),
         ModelConfig(
             id = "qwen05_abl",
             displayName = "Qwen2.5 0.5B Q4 - uncensored (abliterated)",
@@ -127,7 +150,7 @@ object ModelConfigs {
         ),
     )
 
-    val catalog: List<ModelConfig> = listOf(DEFAULT) + alternatives
+    val catalog: List<ModelConfig> = listOf(BUNDLED) + alternatives
 
     fun byId(id: String): ModelConfig? = catalog.firstOrNull { it.id == id }
 }

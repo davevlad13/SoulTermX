@@ -91,7 +91,7 @@ private fun AppRoot() {
     LaunchedEffect(Unit) {
         if (!Engine.ready) {
             val spec = Models.spec(Models.selected)
-            val file = Models.installed(spec)
+            val file = Models.ensure(spec)
             if (file != null) {
                 MindService.start(ctx, "بحمّل العقل…")
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

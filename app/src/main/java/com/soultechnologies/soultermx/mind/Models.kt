@@ -55,6 +55,50 @@ object Models {
         return f
     }
 
+    /**
+     * Copy a bundled model out of the APK once. The APK is signed by us, so the copy is trusted
+     * by its exact size; a short copy is thrown away instead of being loaded.
+     */
+    fun extractBundled(spec: ModelConfig): File? {
+        if (spec.assetName.isBlank()) return null
+        val target = fileOf(spec)
+        val part = File(target.path + ".part")
+        return runCatching {
+            target.parentFile?.mkdirs()
+            if (part.exists()) part.delete()
+            Env.app.assets.open(spec.assetName).use { input ->
+                part.outputStream().use { out -> input.copyTo(out, 256 * 1024) }
+            }
+            val got = part.length()
+            if (spec.bytes > 0 && got != spec.bytes) {
+                part.delete()
+                Diag.error("Model", "نسخة ${spec.assetName} من الـAPK ناقصة: $got بدل ${spec.bytes}")
+                return null
+            }
+            if (target.exists()) target.delete()
+            if (!part.renameTo(target)) {
+                part.delete()
+                return null
+            }
+            Diag.log("Model", "اتنقل ${spec.fileName} من الـAPK (${target.length() / 1048576} MB)")
+            target
+        }.getOrElse {
+            Diag.error("Model", "فك ${spec.assetName} من الـAPK فشل", it)
+            null
+        }
+    }
+
+    /**
+     * The file this phone can load right now. A bundled mind is copied out of the APK on the
+     * first call and reused from filesDir after that.
+     */
+    fun ensure(spec: ModelConfig? = spec(selected)): File? {
+        if (spec == null) return null
+        installed(spec)?.let { return it }
+        if (spec.assetName.isBlank()) return null
+        return extractBundled(spec)
+    }
+
     var downloading by mutableStateOf(false)
         private set
     var progress by mutableStateOf(0f)
@@ -67,6 +111,7 @@ object Models {
     /** Resumable download: the phone keeps the bytes it already has if the connection drops. */
     fun download(spec: ModelConfig, onDone: (File?) -> Unit = {}) {
         if (downloading) return
+        if (spec.url.isBlank()) return          // bundled: there is nothing to download
         downloading = true
         progress = 0f
         downloadedBytes = 0L

@@ -32,7 +32,7 @@ android {
         }
     }
 
-    androidResources { noCompress += listOf("bin") }
+    androidResources { noCompress += listOf("bin", "gguf") }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
 

@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish this build as. Empty publishes nothing, so the latest tag is only moved when it is named here."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -41,6 +46,21 @@ jobs:
       - name: Unit tests
         run: gradle --no-daemon testDebugUnitTest
 
+      # The mind ships inside the APK. It is stored as a private release asset rather than in git
+      # (git refuses a 400 MB blob, and LFS would put it in every clone), and the hash that the
+      # app enforces at runtime is the hash the build checks here, read from ModelConfig.kt.
+      - name: Fetch the bundled mind
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p app/src/main/assets /tmp/mind
+          gh release download mind-weights --pattern mind-Q4_K_M.gguf --dir /tmp/mind --clobber
+          EXPECTED=$(grep -m1 -oE '[0-9a-f]{64}' app/src/main/java/com/soultechnologies/soultermx/mind/ModelConfig.kt)
+          echo "expected $EXPECTED"
+          echo "$EXPECTED  /tmp/mind/mind-Q4_K_M.gguf" | sha256sum -c -
+          mv /tmp/mind/mind-Q4_K_M.gguf app/src/main/assets/mind-Q4_K_M.gguf
+          ls -l app/src/main/assets/mind-Q4_K_M.gguf
+
       - name: Build release APK
         run: gradle --no-daemon assembleRelease
 
@@ -70,16 +90,19 @@ jobs:
           path: SoulTermX*.apk
           retention-days: 1
 
-      - name: Publish release
-        if: github.ref == 'refs/heads/main'
+      # Publishing is explicit: a push to main only builds. The release a build lands in is named
+      # by the dispatch input, so nothing moves the latest tag unless it is asked for by name.
+      - name: Publish tagged build
+        if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
           APK="SoulTermX-${{ steps.apk.outputs.version }}.apk"
           NOTES=$(head -60 CHANGELOG.md 2>/dev/null || echo "SoulTerm X build from ${GITHUB_SHA}")
-          if gh release view latest >/dev/null 2>&1; then
-            gh release edit latest --title "SoulTerm X ${{ steps.apk.outputs.version }}" --notes "$NOTES"
-            gh release upload latest "$APK" --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
           else
-            gh release create latest "$APK" --title "SoulTerm X ${{ steps.apk.outputs.version }}" --notes "$NOTES" --target "${GITHUB_SHA}"
+            gh release create "$TAG" "$APK" --title "SoulTerm X ${{ steps.apk.outputs.version }} ($TAG)" \
+              --notes "$NOTES" --prerelease --target "${GITHUB_SHA}"
           fi

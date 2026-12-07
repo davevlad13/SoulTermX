@@ -52,12 +52,31 @@ class ModelConfigTest {
         assertEquals(ModelConfigs.catalog.size, ModelConfigs.catalog.map { it.id }.toSet().size)
         for (c in ModelConfigs.catalog) {
             assertTrue("${c.id}: file name", c.fileName.endsWith(".gguf"))
-            assertTrue("${c.id}: https url", c.url.startsWith("https://"))
+            if (c.assetName.isBlank()) {
+                assertTrue("${c.id}: https url", c.url.startsWith("https://"))
+            } else {
+                assertEquals("${c.id}: asset name is the file name", c.fileName, c.assetName)
+                assertTrue("${c.id}: a bundled base downloads nothing", c.url.isEmpty())
+            }
             assertTrue("${c.id}: exact size", c.bytes > 0)
             assertTrue("${c.id}: hash is 64 hex chars", Regex("^[0-9a-f]{64}$").matches(c.sha256))
             assertTrue("${c.id}: ctx", c.ctx >= 512)
             assertTrue("${c.id}: display name", c.displayName.isNotBlank())
             assertNotNull("${c.id}: template", Templates.all.firstOrNull { it.id == c.templateId })
         }
+    }
+
+    @Test
+    fun `the shipped default is the bundled mind`() {
+        val d = ModelConfigs.DEFAULT
+        assertEquals("mind_q4", d.id)
+        assertEquals("mind-Q4_K_M.gguf", d.assetName)
+        assertEquals("mind-Q4_K_M.gguf", d.fileName)
+        assertEquals(396_704_608L, d.bytes)
+        assertEquals("c25715e2551e37c3b2283cefc9d5f1c5c292f3672228a1b00cc2d16dcc946df1", d.sha256)
+        assertEquals("chatml", d.templateId)
+        assertTrue("the merged mind is a Qwen3 base, so the think block is closed for it", d.noThink)
+        // Nothing may download on first run: the default must not have a URL at all.
+        assertTrue(d.url.isEmpty())
     }
 }

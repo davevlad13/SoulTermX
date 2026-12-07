@@ -171,7 +171,10 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
 
     Section("الموديل") {
         for (m in Models.catalog) {
-            val installed = Models.installed(m) != null
+            // A bundled model is always available: it is inside the APK and gets copied out on
+            // first use, so it is never offered as a download.
+            val bundled = m.assetName.isNotBlank()
+            val installed = bundled || Models.installed(m) != null
             val active = Models.selected == m.id
             Column(
                 Modifier.fillMaxWidth().background(if (active) PanelHi else Panel, RoundedCornerShape(12.dp)).padding(10.dp)
@@ -189,12 +192,14 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
                         Button(
                             onClick = {
                                 Models.select(m.id)
-                                Thread { Models.installed(m)?.let { Engine.load(it, m.ctx) } }.start()
+                                Thread { Models.ensure(m)?.let { Engine.load(it, m.ctx) } }.start()
                                 reload()
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = if (active) PanelHi else Mint)
                         ) { Text(if (active) "محمّل" else "حمّل", color = if (active) Mint else Ink, fontSize = 11.sp) }
-                        TextButton(onClick = { Models.delete(m) }) { Text("امسح", color = Danger, fontSize = 11.sp) }
+                        if (!bundled) {
+                            TextButton(onClick = { Models.delete(m) }) { Text("امسح", color = Danger, fontSize = 11.sp) }
+                        }
                     }
                 }
             }
