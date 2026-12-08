@@ -95,7 +95,7 @@ object ModelConfigs {
      */
     val BUNDLED = ModelConfig(
         id = "mind_q4",
-        displayName = "SoulTerm X mind - Qwen3 0.6B + LoRA (Q4_K_M)",
+        displayName = "SoulTerm X mind - trained (Q4_K_M)",
         fileName = "mind-Q4_K_M.gguf",
         assetName = "mind-Q4_K_M.gguf",
         bytes = 396_704_608L,
