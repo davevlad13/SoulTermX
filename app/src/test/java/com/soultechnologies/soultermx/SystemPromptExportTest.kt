@@ -2,6 +2,7 @@ package com.soultechnologies.soultermx
 
 import com.soultechnologies.soultermx.mind.Lang
 import com.soultechnologies.soultermx.mind.Prompt
+import com.soultechnologies.soultermx.tools.CommandManifest
 import com.soultechnologies.soultermx.tools.ToolManifest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,5 +36,18 @@ class SystemPromptExportTest {
         out.parentFile?.mkdirs()
         out.writeText(prompt)
         println("EXPORTED_PROMPT " + out.absolutePath + " chars=" + prompt.length)
+
+        // The variant the trainers get next: every command in its shortest usable form.
+        val full = Prompt.system(names, Lang.EN, fullIndex = true)
+        assertTrue("the full index is missing", full.contains("- debian_run: nmap -sn <net>"))
+        for (c in CommandManifest.all) {
+            val brief = c.brief.ifBlank { c.trigger }
+            assertTrue("${c.id}: «$brief» is not in the full index", full.contains(brief))
+        }
+        assertFalse("the full English prompt must not carry Arabic", full.any { it in '\u0600'..'\u06FF' })
+        val outFull = File("build/sp_en_full.txt")
+        outFull.parentFile?.mkdirs()
+        outFull.writeText(full)
+        println("EXPORTED_PROMPT_FULL " + outFull.absolutePath + " chars=" + full.length)
     }
 }

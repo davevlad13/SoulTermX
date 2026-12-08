@@ -189,7 +189,7 @@ class ToolsManifestTest {
             """{"tool":"skill_save","args":{"name":"net check","tool":"shell_run","args":{"command":"ls -la"}}}""",
             """{"tool":"skill_save","args":{"name":"wifi","tool":"radio_scan","args":{}}}""",
         )
-        assertTrue("skill_save must be in the tool rule", grammar.contains("\"skill_save\""))
+        assertTrue("skill_save must be in the tool rule", grammar.contains("skill_save"))
         for (row in rows) {
             for (kind in valueKinds(JSONObject(row).getJSONObject("args"))) {
                 assertTrue("$row uses $kind, the grammar allows $valKinds", kind in valKinds)

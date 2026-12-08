@@ -22,7 +22,11 @@ object Prompt {
 
     private fun assistantOpen(head: String = ""): String = tpl.open("assistant", head)
 
-    fun system(names: List<String> = Tools.enabledNames(), lang: Lang = Lang.current): String {
+    fun system(
+        names: List<String> = Tools.enabledNames(),
+        lang: Lang = Lang.current,
+        fullIndex: Boolean = false,
+    ): String {
         // A plain JVM run has no phone to read his profile from: fall back to the shipped defaults
         // instead of throwing, so the exact prompt can be exported by this same code path.
         val p = runCatching { Control.active }.getOrNull()
@@ -40,7 +44,7 @@ object Prompt {
         sb.append(catalogue(names, lang))
         // The command library, compressed: the phrases that map onto real commands on this phone.
         sb.append(if (en) "Commands that work on this phone:\n" else "أوامر شغالة على التليفون ده:\n")
-        sb.append(CommandManifest.index())
+        sb.append(if (fullIndex) CommandManifest.indexFull() else CommandManifest.index())
         sb.append(if (en) TAIL_EN else TAIL)
         return sb.toString()
     }
@@ -110,7 +114,8 @@ Things that are not a tool:
         if (Models.config().noThink) "\n\n\n\n" else ""
 
     /** The system prompt, decoded once and reused from the KV snapshot for every command. */
-    fun routerPrefix(lang: Lang = Lang.current): String = systemTurn(system(lang = lang)) + tpl.open("user")
+    fun routerPrefix(lang: Lang = Lang.current, fullIndex: Boolean = false): String =
+        systemTurn(system(lang = lang, fullIndex = fullIndex)) + tpl.open("user")
 
     /** Everything that changes per command. */
     fun routerRest(user: String): String =

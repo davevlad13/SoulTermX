@@ -50,7 +50,7 @@ jobs:
       # rather than anyone copying it by hand.
       - name: Dump the English system prompt
         if: always()
-        run: cat app/build/sp_en.txt || echo "no prompt dump"
+        run: cat app/build/sp_en.txt app/build/sp_en_full.txt || echo "no prompt dump"
 
       # The mind ships inside the APK. It is stored as a private release asset rather than in git
       # (git refuses a 400 MB blob, and LFS would put it in every clone), and the hash that the

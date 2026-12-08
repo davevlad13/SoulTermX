@@ -44,6 +44,8 @@ object Engine {
         fun line(): String {
             if (genTokens <= 0 && prefillMs <= 0) return ""
             val sb = StringBuilder()
+            // The one request that pays for the prefix is a cold start, not a per-command tax.
+            if (reused == 0 && prefillMs > 500) sb.append("cold start · ")
             sb.append("prefill ").append(prefillMs).append(" ms")
             sb.append(" · gen ").append(String.format(java.util.Locale.US, "%.1f", genMs / 1000.0)).append(" s")
             if (genTokens > 0) {
