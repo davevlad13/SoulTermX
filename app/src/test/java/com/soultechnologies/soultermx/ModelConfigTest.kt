@@ -83,7 +83,7 @@ class ModelConfigTest {
         assertEquals("", d.assetName)
         assertEquals("soul-technologies", d.ghOwner)
         assertEquals("SoulTermX", d.ghRepo)
-        assertEquals("mind-Q4_K_M.gguf", d.ghAsset)
+        assertEquals("mind-v2-final-Q4_K_M.gguf", d.ghAsset)
         assertTrue("the release the weights live on", d.ghTag.isNotBlank())
         // The size and the hash are the trained mind's, and the trained mind is swapped by CI: a
         // build with mind_url rewrites this entry before the tests run. Pinning the numbers here
