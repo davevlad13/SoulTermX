@@ -35,6 +35,10 @@ on:
         description: "Name shown on the settings screen"
         required: false
         default: "SoulTerm X mind - trained (Q4_K_M)"
+      dry_run:
+        description: "true checks the file and the rewrite and stops before committing and building"
+        required: false
+        default: "false"
 
 permissions:
   contents: write
@@ -47,8 +51,17 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Fetch and check the weights
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -sSL --retry 3 --fail -o /tmp/mind-Q4_K_M.gguf "${{ inputs.url }}"
+          # A private release asset needs the token, so a github.com release url goes through gh.
+          if [[ "${{ inputs.url }}" =~ ^https://github\.com/([^/]+/[^/]+)/releases/download/([^/]+)/(.+)$ ]]; then
+            REPO="${BASH_REMATCH[1]}"; TAG="${BASH_REMATCH[2]}"; ASSET="${BASH_REMATCH[3]}"
+            gh release download "$TAG" --repo "$REPO" --pattern "$ASSET" --clobber --dir /tmp/dl
+            mv "/tmp/dl/$ASSET" /tmp/mind-Q4_K_M.gguf
+          else
+            curl -sSL --retry 3 --fail -o /tmp/mind-Q4_K_M.gguf "${{ inputs.url }}"
+          fi
           SIZE=$(stat -c%s /tmp/mind-Q4_K_M.gguf)
           SHA=$(sha256sum /tmp/mind-Q4_K_M.gguf | cut -d' ' -f1)
           head -c 4 /tmp/mind-Q4_K_M.gguf | grep -q GGUF || { echo "::error::the file at that url is not a GGUF"; exit 1; }
@@ -82,10 +95,15 @@ jobs:
           git config user.name "SoulTerm X build"
           git config user.email "build@soultechnologies.dev"
           git add app/src/main/java/com/soultechnologies/soultermx/mind/ModelConfig.kt
-          git commit -m "mind: the trained model, $SIZE bytes, sha256 $SHA"
-          git push
+          if git diff --cached --quiet; then
+            echo "the app already points at this file; nothing to commit"
+          else
+            git commit -m "mind: the trained model, $SIZE bytes, sha256 $SHA"
+            git push
+          fi
 
       - name: Build and tag it
+        if: inputs.dry_run != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run build.yml --ref toolsmanifest -f tag="${{ inputs.tag }}"
