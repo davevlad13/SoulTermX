@@ -104,5 +104,12 @@ sha256 matches `ModelConfig.kt`.
   against a fake transport.
 - **Never compiled.** The first compile of this code will be the swap build. If it fails there, it
   is my bug, not the model's.
-- If v10 ships instead of the final run, do NOT merge this branch: v10 was trained on the old
-  7,072-character prompt without these tools. v10 = main plus the ModelConfig swap only.
+- **If v10 ships, this branch must not merge, because its pin is the 7,823 prompt and v10 never
+  saw it.** v10 was trained on the old 7,072-character prompt without these two tools, so shipping
+  v10 means main as it stands plus the ModelConfig swap, and nothing from this branch.
+- Base-model licence, so nobody rebuilds a commercial plan on the wrong base: Hammer2.1-1.5b is
+  **CC BY-NC 4.0, non-commercial only**. Our training, our data, our prompt and our tools are ours,
+  but the base is not, so this build is fine for Ahmed's own use and not for selling. Hammer was
+  built from **Qwen2.5-Coder-1.5B-Instruct, Apache 2.0, no commercial restriction**: if he ever
+  wants to sell it, the fix is retraining the same data on the Qwen base. That is his decision, not
+  ours, and nothing changes until he makes it.
