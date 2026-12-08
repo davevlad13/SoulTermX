@@ -116,9 +116,24 @@ sha256 matches `ModelConfig.kt`.
 
 ## Which branch a build comes from, and what the delivery message must say
 
-- **A build must be dispatched from `toolsmanifest`, never from `main`.** `main` is at `fcb16ed` and
-  is behind everything from 8 December; a build from main would ship yesterday's app. The swap
-  dispatch uses `ref: toolsmanifest` for exactly this reason.
+- **Never from `main`.** `main` is at `fcb16ed` and is behind everything from 8 December; a build
+  from main would ship yesterday's app.
+- **The dispatch ref is the branch whose prompt pin matches the prompt the training run logged.**
+  A build cannot know which prompt its GGUF saw: `SystemPromptExportTest` only checks a branch
+  against itself, so a wrong pairing compiles green and ships silently wrong. The two pairings:
+  - **Final model, trained on the frozen 7,823-character string: `ref: remote-run-prompt`**
+    (head `7570e15`). Pins full 7,823 / sha256
+    `1507e42f10b0d46e931393f59140e93e78be6ccc4408497baf12f4f6c73efe21`, short 7,387 /
+    `7f122fc9713cfb1e6437a2fdf756c4b4d7f40da997ab90089033f3e5d352b8d4`. This is the only tree with
+    `remote_run` and `remote_result` in it, so it is also the only tree where the runner exists for
+    the model to call. No merge is needed: it is `toolsmanifest` plus five commits, so dispatching
+    the branch gives everything and leaves "do not merge" intact.
+  - **v10 (`mind-v2b-Q4_K_M.gguf`): `ref: toolsmanifest`** (head `69141ad`). Pins full 7,072 /
+    sha256 `7830a21e6ecb0c597d08f59493fc2f35c37f97fc311e10d70ad23cd3ba86fa5a`, short 6,598 /
+    `212d38139c97157128395998bdf2d07e8830906b34c82b6996853ed6d7d6d8e2`, exactly what v10 saw. The
+    app then has no runner tool at all, and the delivery message must say so.
+- **Before dispatching either one**, hash the prompt the training run dumped in its log and compare
+  it with the pin above. Match: dispatch that branch. No match: stop and report, do not dispatch.
 - The delivery message for the final build must say, in plain words, that this build fixes a string
   that promised something the app could not do: `repo_onboard` used to tell him it would send work to
   the off-phone runner, and nothing in the app could dispatch. It shipped that way in the APK he
