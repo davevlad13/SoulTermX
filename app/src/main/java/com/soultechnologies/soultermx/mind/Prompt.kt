@@ -118,8 +118,16 @@ Things that are not a tool:
      * (Qwen3) gets a closed think block prefilled so it has nothing to think in and goes straight
      * to the call the grammar allows. The exact bytes are pinned by ModelConfigTest.
      */
-    fun assistantPrefix(noThink: Boolean = Models.config().noThink): String =
-        assistantOpen(if (noThink) "" else "\n\n\n\n")
+    fun assistantPrefix(
+        templateId: String = Models.config().templateId,
+        noThink: Boolean = Models.config().noThink,
+    ): String = Templates.of(templateId).open("assistant", headBytes(noThink))
+
+    /**
+     * What a base's head adds after the role's own newline. Pure: no phone and no config, so the
+     * exact strings can be pinned by a unit test.
+     */
+    fun headBytes(noThink: Boolean): String = if (noThink) "" else "\n\n\n\n"
 
     /** The system prompt, decoded once and reused from the KV snapshot for every command. */
     fun routerPrefix(lang: Lang = MindLang.current, fullIndex: Boolean = true): String =

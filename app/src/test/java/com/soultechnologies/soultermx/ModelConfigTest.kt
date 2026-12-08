@@ -91,13 +91,22 @@ class ModelConfigTest {
         // What the training harness wrote, byte for byte: `<|im_start|>assistant\n{`.
         // Four newlines here instead of one is a different prefix from the one the model was
         // trained and scored on, which costs rows quietly, so the bytes are pinned.
-        assertEquals("<|im_start|>assistant\n", Prompt.assistantPrefix(noThink = true))
+        assertEquals(
+            "<|im_start|>assistant\n",
+            Prompt.assistantPrefix(templateId = "chatml", noThink = true),
+        )
         // A base that does think gets a closed think block prefilled instead.
-        assertEquals("<|im_start|>assistant\n\n\n\n\n", Prompt.assistantPrefix(noThink = false))
+        assertEquals(
+            "<|im_start|>assistant\n\n\n\n\n",
+            Prompt.assistantPrefix(templateId = "chatml", noThink = false),
+        )
         // And the shipped base is the first of those two.
         assertEquals(
             "<|im_start|>assistant\n",
-            Prompt.assistantPrefix(ModelConfigs.DEFAULT.noThink),
+            Prompt.assistantPrefix(
+                templateId = ModelConfigs.DEFAULT.templateId,
+                noThink = ModelConfigs.DEFAULT.noThink,
+            ),
         )
     }
 }
