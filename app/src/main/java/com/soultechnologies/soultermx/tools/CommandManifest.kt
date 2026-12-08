@@ -320,7 +320,7 @@ object CommandManifest {
      * it can map a request onto a known command instead of inventing one. Capped, because the
      * model's context is 2048 tokens and the tool catalogue already lives in it.
      */
-    fun index(maxPerTool: Int = 4, maxChars: Int = 1100): String {
+    fun index(maxPerTool: Int = 3, maxChars: Int = 1300): String {
         val sb = StringBuilder()
         for (t in ToolManifest.all) {
             val rows = byTool(t.name).take(maxPerTool)

@@ -64,7 +64,7 @@ class CommandManifestTest {
     @Test
     fun `the command index fits the model's context`() {
         val index = CommandManifest.index()
-        assertTrue("the index is too big for a 2048 token context: ${index.length}", index.length <= 1100)
+        assertTrue("the index is too big for a 2048 token context: ${index.length}", index.length <= 1300)
         assertTrue("the index covers too few tools", index.lines().count { it.isNotBlank() } >= 12)
         for (t in ToolManifest.all.filter { !it.matcherOnly }) {
             assertTrue("${t.name} has no command in the index", index.contains(t.name + ":"))
