@@ -27,6 +27,18 @@ object RemoteToken {
 
     fun baked(): String = runCatching { BuildConfig.RUNNER_TOKEN }.getOrDefault("").trim()
 
+    /**
+     * The token the model download uses: his override first, then the narrow token that can only
+     * read this one repository's releases, then the runner token as the last resort so a build with
+     * no narrow secret still fetches its own weights instead of failing at the first question.
+     */
+    fun model(): String {
+        val mine = override()
+        if (mine.isNotEmpty()) return mine
+        val narrow = runCatching { BuildConfig.GH_MODEL_TOKEN }.getOrDefault("").trim()
+        return if (narrow.isNotEmpty()) narrow else baked()
+    }
+
     fun override(): String = runCatching {
         Env.app.getSharedPreferences("soultermx", Context.MODE_PRIVATE)
             .getString(KEY, "")?.trim() ?: ""

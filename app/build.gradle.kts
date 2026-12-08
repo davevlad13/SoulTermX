@@ -22,6 +22,11 @@ android {
         // model delivery. The value never appears on a command line.
         val runnerToken: String = System.getenv("RUNNER_TOKEN") ?: ""
         buildConfigField("String", "RUNNER_TOKEN", "\"$runnerToken\"")
+        // The model download token: fine-grained, this repository only, Contents read only. Baked
+        // the same way as the runner token, and empty is fine: RemoteToken falls back to the
+        // runner token so a build with no narrow secret still fetches its own weights.
+        val modelToken: String = System.getenv("GH_MODEL_TOKEN") ?: ""
+        buildConfigField("String", "GH_MODEL_TOKEN", "\"$modelToken\"")
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {

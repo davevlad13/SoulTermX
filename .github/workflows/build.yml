@@ -145,6 +145,9 @@ jobs:
         # used instead of the build failing.
         env:
           RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          # The narrow token the model download uses: this repository only, Contents read only.
+          # Unset is fine; the app falls back to the runner token at runtime.
+          GH_MODEL_TOKEN: ${{ secrets.GH_MODEL_TOKEN }}
         run: gradle --no-daemon assembleRelease
 
       - name: Name the APK after the version

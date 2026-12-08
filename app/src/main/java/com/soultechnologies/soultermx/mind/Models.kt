@@ -6,11 +6,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.soultechnologies.soultermx.Diag
 import com.soultechnologies.soultermx.Env
+import com.soultechnologies.soultermx.runner.RemoteToken
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import org.json.JSONObject
 
 /**
  * Moving model bytes onto the phone. Which model, from where, how big and with which hash all
@@ -19,6 +22,9 @@ import java.security.MessageDigest
  * templates still answer), and the model adds free speech on top.
  */
 object Models {
+
+    private const val API_ROOT = "https://api.github.com"
+    private const val USER_AGENT = "SoulTermX/1.0 (Android)"
 
     val catalog: List<ModelConfig> get() = ModelConfigs.catalog
 
@@ -111,7 +117,7 @@ object Models {
     /** Resumable download: the phone keeps the bytes it already has if the connection drops. */
     fun download(spec: ModelConfig, onDone: (File?) -> Unit = {}) {
         if (downloading) return
-        if (spec.url.isBlank()) return          // bundled: there is nothing to download
+        if (spec.url.isBlank() && spec.ghAsset.isBlank()) return   // nothing to fetch
         downloading = true
         progress = 0f
         downloadedBytes = 0L
@@ -124,27 +130,7 @@ object Models {
                 var have = if (part.exists()) part.length() else 0L
                 if (spec.bytes > 0 && have >= spec.bytes) have = 0L
 
-                var url = URL(spec.url)
-                var redirects = 0
-                var opened: HttpURLConnection
-                while (true) {
-                    opened = (url.openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 20_000
-                        readTimeout = 30_000
-                        instanceFollowRedirects = true
-                        setRequestProperty("User-Agent", "SoulTermX/1.0 (Android)")
-                        if (have > 0) setRequestProperty("Range", "bytes=$have-")
-                    }
-                    val code = opened.responseCode
-                    if (code in 300..399) {
-                        val loc = opened.getHeaderField("Location") ?: break
-                        url = URL(url, loc)
-                        opened.disconnect()
-                        if (++redirects > 5) break
-                        continue
-                    }
-                    break
-                }
+                val opened = openSource(spec, have)
                 conn = opened
                 val code = conn.responseCode
                 if (code !in 200..299) {
@@ -214,6 +200,100 @@ object Models {
             }
         }.start()
     }
+
+    /** The connection the bytes come from, already pointed at the file, with Range set for resume. */
+    private fun openSource(spec: ModelConfig, have: Long): HttpURLConnection =
+        if (spec.ghAsset.isNotBlank()) openPrivateRelease(spec, have) else openPublic(spec.url, have)
+
+    /** A public url: plain GET, redirects followed, Range sent when the server can honour it. */
+    private fun openPublic(raw: String, have: Long): HttpURLConnection {
+        var url = URL(raw)
+        var redirects = 0
+        while (true) {
+            val opened = url.openConnection() as HttpURLConnection
+            opened.connectTimeout = 20_000
+            opened.readTimeout = 30_000
+            opened.instanceFollowRedirects = true
+            opened.setRequestProperty("User-Agent", USER_AGENT)
+            if (have > 0) opened.setRequestProperty("Range", "bytes=$have-")
+            val code = opened.responseCode
+            if (code in 300..399) {
+                val loc = opened.getHeaderField("Location")
+                opened.disconnect()
+                if (loc == null || ++redirects > 5) throw IOException("too many redirects")
+                url = URL(url, loc)
+                continue
+            }
+            return opened
+        }
+    }
+
+    /**
+     * Our own private release, in two hops. The API answers 302 to a signed storage url, and the
+     * token goes to api.github.com and nowhere else: the signed url carries its own authority, so
+     * sending a credential to it because it arrived in a Location header would be a leak.
+     *
+     * The signed url lives minutes, so every attempt asks for a fresh one and then sends the Range
+     * header to that, which is what keeps a dropped download resumable.
+     */
+    private fun openPrivateRelease(spec: ModelConfig, have: Long): HttpURLConnection {
+        val id = assetId(spec) ?: throw IOException("asset ${spec.ghAsset} is not on ${spec.ghTag}")
+        val request = apiRequest(
+            "$API_ROOT/repos/${spec.ghOwner}/${spec.ghRepo}/releases/assets/$id",
+            "application/octet-stream",
+        )
+        val code = request.responseCode
+        val loc = request.getHeaderField("Location")
+        request.disconnect()
+        if (code !in 300..399) throw IOException("github answered $code, not a redirect to the file")
+        if (loc == null) throw IOException("github sent no redirect")
+        val signed = URL(loc)
+        val host = signed.host ?: ""
+        if (!host.endsWith(".githubusercontent.com")) throw IOException("refused host $host")
+        return (signed.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20_000
+            readTimeout = 30_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("Accept-Encoding", "identity")
+            if (have > 0) setRequestProperty("Range", "bytes=$have-")
+        }
+    }
+
+    /** The asset id for the tag and file name in the config, resolved fresh so a re-upload is fine. */
+    private fun assetId(spec: ModelConfig): Long? {
+        val request = apiRequest(
+            "$API_ROOT/repos/${spec.ghOwner}/${spec.ghRepo}/releases/tags/${spec.ghTag}",
+            "application/vnd.github+json",
+        )
+        try {
+            if (request.responseCode !in 200..299) return null
+            val body = request.inputStream.bufferedReader().use { it.readText() }
+            val assets = JSONObject(body).optJSONArray("assets") ?: return null
+            for (i in 0 until assets.length()) {
+                val asset = assets.getJSONObject(i)
+                if (asset.optString("name") == spec.ghAsset) {
+                    val id = asset.optLong("id", 0L)
+                    return if (id > 0L) id else null
+                }
+            }
+            return null
+        } finally {
+            runCatching { request.disconnect() }
+        }
+    }
+
+    /** An api.github.com request. The only place the token is attached to anything. */
+    private fun apiRequest(url: String, accept: String): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20_000
+            readTimeout = 30_000
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("Accept", accept)
+            val token = RemoteToken.model()
+            if (token.isNotEmpty()) setRequestProperty("Authorization", "Bearer $token")
+        }
 
     fun delete(spec: ModelConfig) {
         runCatching { fileOf(spec).delete() }

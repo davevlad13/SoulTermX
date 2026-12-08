@@ -24,6 +24,10 @@ def main():
                          "download: the app fetches them once on first run, which needs a url the "
                          "phone can reach without a token.")
     ap.add_argument("--url", default="", help="the download url, required when --delivery download")
+    ap.add_argument("--gh-owner", default="", help="owner of the private repo the weights live on")
+    ap.add_argument("--gh-repo", default="", help="repo name, without the owner")
+    ap.add_argument("--gh-tag", default="", help="release tag that carries the weight file")
+    ap.add_argument("--gh-asset", default="", help="asset file name on that release")
     ap.add_argument("--display", default="SoulTerm X mind - trained (Q4_K_M)")
     a = ap.parse_args()
 
@@ -33,8 +37,19 @@ def main():
         sys.exit("size looks wrong for a quantised model: %d" % a.size)
     if a.template not in ("chatml", "llama3"):
         sys.exit("unknown template %r" % a.template)
-    if a.delivery == "download" and not a.url.startswith("http"):
-        sys.exit("--delivery download needs --url with an http(s) url the phone can reach")
+    if a.delivery == "download" and not a.url.startswith("http") and not a.gh_asset:
+        sys.exit("--delivery download needs --url, or --gh-owner/--gh-repo/--gh-tag/--gh-asset")
+    gh = {}
+    if a.gh_asset:
+        pairs = {
+            "ghOwner": a.gh_owner,
+            "ghRepo": a.gh_repo,
+            "ghTag": a.gh_tag,
+            "ghAsset": a.gh_asset,
+        }
+        if not all(pairs.values()):
+            sys.exit("--gh-asset needs all four: owner, repo, tag and asset")
+        gh = pairs
 
     s = open(PATH).read()
     start = s.index("    val BUNDLED = ModelConfig(")
@@ -67,12 +82,29 @@ def main():
             return sub(r'url = "[^"]*"', 'url = "%s"' % value, text)
         return sub(r'(assetName = "[^"]*"),?', r'\1,\n        url = "%s",' % value, text)
 
+    GH_FIELDS = ("ghOwner", "ghRepo", "ghTag", "ghAsset")
+    def set_gh(text, values):
+        """The private-release descriptor, written only when the weights come from GitHub.
+
+        A public url needs none of it and a bundled entry needs nothing at all, so the four lines
+        are removed first and added back only for a private download. A round trip therefore
+        leaves the file byte-identical instead of accumulating empty fields.
+        """
+        for f in GH_FIELDS:
+            text = re.sub(r'\n        %s = "[^"]*",' % f, "", text, count=1)
+        if not values:
+            return text
+        lines = "".join('\n        %s = "%s",' % (f, values[f]) for f in GH_FIELDS)
+        return sub(r'(assetName = "[^"]*",)', r'\1' + lines, text)
+
     if a.delivery == "bundled":
         block = sub(r'assetName = "[^"]*"', 'assetName = "mind-Q4_K_M.gguf"', block)
         block = set_url(block, "")
+        block = set_gh(block, {})
     else:
         block = sub(r'assetName = "[^"]*"', 'assetName = ""', block)
         block = set_url(block, a.url.replace('"', ""))
+        block = set_gh(block, gh)
 
     open(PATH, "w").write(s[:start] + block + s[end:])
     print(block)
