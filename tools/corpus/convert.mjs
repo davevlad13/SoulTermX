@@ -60,6 +60,27 @@ tools.forEach((t, i) => {
 
 fs.writeFileSync(path.join(out, "index.json"), JSON.stringify(index));
 
+// search.json is what the app matches his words against on every request, so it stays small:
+// the tool id, the program names it covers, and one flat keyword string built from the English
+// manual records (names, synopses, program names) plus the Arabic title and the first words of
+// the Arabic description. No example text, no option text: the detail file has those.
+const words = (s, max) => (s || "").toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}+._-]*/gu) || [];
+const search = tools.map((t, i) => {
+  const seen = new Set();
+  const add = (list) => { for (const w of list) if (w.length > 1 && seen.size < 160) seen.add(w); };
+  add(words(t.id));
+  for (const rec of t.m || []) {
+    add(words(rec.b, 4));
+    add(words(rec.n));
+    add(words(rec.y));
+  }
+  add(words(t.a));
+  add(words((t.w || "").slice(0, 220)));
+  const progs = [...new Set((t.m || []).map(r => r.b).filter(Boolean))].slice(0, 8);
+  return { i, id: t.id, p: progs, k: [...seen].join(" ").slice(0, 700) };
+});
+fs.writeFileSync(path.join(out, "search.json"), JSON.stringify(search));
+
 console.log(JSON.stringify({
   tools: tools.length,
   examples,
@@ -68,4 +89,5 @@ console.log(JSON.stringify({
   distinctPrograms: programs.size,
   rawFilesMatched: rawWritten,
   rawFilesUnmatched: [...rawById.keys()],
+  searchBytes: fs.statSync(path.join(out, "search.json")).size,
 }, null, 1));

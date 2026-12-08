@@ -1,0 +1,144 @@
+package com.soultechnologies.soultermx.corpus
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Finds the library tools that fit what he said, so the model can see their real example commands.
+ *
+ * The hits go into the USER turn, never into the system prompt: the prefix stays byte-identical, so
+ * the prefix cache survives and the two fine-tunes still see exactly the prompt they trained on.
+ * Nothing is added when nothing matches, and no tool is added to the catalogue.
+ */
+object Retrieval {
+
+    data class Idx(val i: Int, val id: String, val programs: List<String>, val keywords: String)
+
+    @Volatile
+    private var cached: List<Idx>? = null
+
+    fun index(ctx: Context): List<Idx> {
+        cached?.let { return it }
+        val text = ctx.assets.open("corpus/search.json").use { it.readBytes().toString(Charsets.UTF_8) }
+        val list = parse(JSONArray(text))
+        cached = list
+        return list
+    }
+
+    fun parse(arr: JSONArray): List<Idx> {
+        val out = ArrayList<Idx>(arr.length())
+        for (k in 0 until arr.length()) {
+            val o = arr.getJSONObject(k)
+            val programs = ArrayList<String>()
+            val p = o.optJSONArray("p")
+            if (p != null) for (j in 0 until p.length()) programs.add(p.optString(j))
+            out.add(Idx(o.optInt("i"), o.optString("id"), programs, o.optString("k")))
+        }
+        return out
+    }
+
+    /** The block to append to his sentence, or null when nothing in the library fits. */
+    fun augment(ctx: Context, text: String, maxTools: Int = 3, maxExamples: Int = 2): String? {
+        val hits = score(index(ctx), text, maxTools)
+        if (hits.isEmpty()) return null
+        return block(hits, text) { i -> Corpus.entry(ctx, i) }?.let { it.take(700) }
+    }
+
+    private val stop = setOf(
+        "the", "and", "for", "you", "your", "with", "that", "this", "from", "have", "want", "need",
+        "can", "could", "would", "please", "run", "make", "give", "show", "tell", "how", "what",
+        "why", "when", "where", "which", "does", "did", "get", "got", "let", "now", "use", "using",
+        "one", "two", "any", "all", "some", "out", "into", "about", "then", "than", "there", "here",
+        "في", "من", "على", "عن", "إلى", "الى", "ده", "دي", "دا", "أن", "ان", "إن", "اللي", "التي",
+        "الذي", "مع", "أو", "او", "لو", "كان", "كانت", "عايز", "عاوز", "محتاج", "اعمل", "أعمل",
+        "قولي", "قول", "وريني", "إيه", "ايه", "ازاي", "إزاي", "ليه", "امتى", "فين", "كل", "بعد",
+        "قبل", "بس", "يعني", "هو", "هي", "أنا", "انا", "عندي", "عند",
+    )
+
+    /** Phrases that name an action rather than a program, mapped to the tools that do that job. */
+    private val cues: List<Pair<String, List<String>>> = listOf(
+        "ping sweep" to listOf("nmap", "arp-scan", "fping"),
+        "network scan" to listOf("nmap", "arp-scan"),
+        "scan my network" to listOf("nmap"),
+        "scan the network" to listOf("nmap"),
+        "who is on my" to listOf("nmap", "arp-scan"),
+        "devices on my network" to listOf("nmap", "arp-scan"),
+        "port scan" to listOf("nmap"),
+        "open ports" to listOf("nmap"),
+        "dns lookup" to listOf("dig", "nslookup", "host"),
+        "resolve a name" to listOf("dig", "nslookup"),
+        "disk space" to listOf("df", "du"),
+        "free space" to listOf("df"),
+        "running processes" to listOf("ps", "top"),
+        "kill a process" to listOf("kill", "pkill"),
+        "decompile" to listOf("apktool", "jadx"),
+        "take apart an apk" to listOf("apktool", "jadx"),
+        "hash a file" to listOf("sha256sum", "md5sum", "openssl"),
+        "download a file" to listOf("curl", "wget"),
+        "extract an archive" to listOf("tar", "unzip"),
+        "network traffic" to listOf("tcpdump"),
+        "امسح الشبكة" to listOf("nmap", "arp-scan"),
+        "البورتات المفتوحة" to listOf("nmap"),
+        "المساحة الفاضية" to listOf("df"),
+        "نزل ملف" to listOf("curl", "wget"),
+    )
+
+    private fun words(text: String): List<String> =
+        Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}+._-]*").findAll(text.lowercase()).map { it.value }
+            .filter { it.length > 1 && it !in stop }.toList()
+
+    /** Exact name hits first, then an action phrase, then how much of his wording the tool covers. */
+    fun score(index: List<Idx>, text: String, maxTools: Int = 3): List<Idx> {
+        val tokens = words(text)
+        if (tokens.isEmpty()) return emptyList()
+        val tokenSet = tokens.toSet()
+        val lower = text.lowercase()
+        val cueHits = HashMap<String, Int>()
+        for ((phrase, ids) in cues) {
+            if (!lower.contains(phrase)) continue
+            for (id in ids) cueHits[id] = (cueHits[id] ?: 0) + 60
+        }
+        val scored = ArrayList<Pair<Idx, Int>>()
+        for (row in index) {
+            var score = 0
+            if (row.id in tokenSet) score += 100
+            if (row.programs.any { it in tokenSet }) score += 90
+            score += cueHits[row.id] ?: 0
+            if (score < 60) {
+                val kw = row.keywords.split(" ").toHashSet()
+                val overlap = tokens.count { it.length >= 3 && it in kw }
+                score += 8 * overlap
+            }
+            if (score >= 24) scored.add(row to score)
+        }
+        return scored.sortedByDescending { it.second }.take(maxTools).map { it.first }
+    }
+
+    /**
+     * The examples that fit his sentence, labelled with the tool they belong to. Real commands out
+     * of the corpus, nothing written for this: an example whose command shares a word with his
+     * sentence wins, otherwise the first ones are as good as any.
+     */
+    fun block(hits: List<Idx>, text: String, entry: (Int) -> JSONObject?, maxExamples: Int = 2): String? {
+        val tokens = words(text)
+        val sb = StringBuilder("Library:\n")
+        var any = false
+        for (hit in hits) {
+            val e = entry(hit.i) ?: continue
+            val examples = e.optJSONArray("e") ?: continue
+            val picked = ArrayList<String>()
+            for (k in 0 until examples.length()) {
+                val cmd = examples.optJSONObject(k)?.optString("c").orEmpty().trim()
+                if (cmd.isBlank()) continue
+                val fits = tokens.any { t -> t.length >= 3 && cmd.lowercase().contains(t) }
+                if (fits) picked.add(0, cmd) else picked.add(cmd)
+            }
+            for (cmd in picked.take(maxExamples)) {
+                sb.append(hit.id).append(": ").append(cmd).append('\n')
+                any = true
+            }
+        }
+        return if (any) sb.toString().trimEnd() else null
+    }
+}

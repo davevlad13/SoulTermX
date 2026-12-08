@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.soultechnologies.soultermx.Diag
 import com.soultechnologies.soultermx.Env
 import com.soultechnologies.soultermx.control.Control
+import com.soultechnologies.soultermx.corpus.Retrieval
 import com.soultechnologies.soultermx.memory.MindDb
 import com.soultechnologies.soultermx.memory.Msg
 import com.soultechnologies.soultermx.mind.Lang
@@ -106,13 +107,18 @@ object Mind {
             return runCall(fast, text)
         }
 
+        // 1b) the library rides in the user turn: the tools whose real commands fit his sentence,
+        // as a short block of examples. The system prompt is not touched, so the prefix cache and
+        // the fine-tunes see exactly what they saw before. Nothing is added when nothing matches.
+        val guided = runCatching { Retrieval.augment(Env.app, text) }.getOrNull() ?: text
+
         // 2) talk about the radio is not a command to it: answer in words, never fire a tool
         if (Router.noTool(text)) {
             if (!Engine.ready) return noModelAnswer()
             status = Txt.t("Answering…", "برد عليك…")
             val words = withContext(Dispatchers.Default) {
                 Engine.generate(
-                    Prompt.talker(text, null, null),
+                    Prompt.talker(guided, null, null),
                     "",
                     Control.active.talkerMaxTokens,
                     Control.active.temp,
@@ -132,7 +138,7 @@ object Mind {
         val raw = withContext(Dispatchers.Default) {
             Engine.generateSplit(
                 Prompt.routerPrefix(),
-                Prompt.routerRest(text),
+                Prompt.routerRest(guided),
                 Prompt.grammar(),
                 Control.active.routerMaxTokens,
                 0.0f
@@ -141,7 +147,7 @@ object Mind {
         val call = Router.fromModel(raw)
         if (call != null && Tools.spec(call.tool) != null) {
             status = runningLabel(call.tool)
-            return runCall(call, text, "موديل")
+            return runCall(call, guided, "موديل")
         }
         if (call != null && Tools.spec(call.tool) == null) {
             Diag.log("Mind", "الموديل طلب أداة مش موجودة: ${call.tool}")
@@ -151,7 +157,7 @@ object Mind {
         status = Txt.t("Thinking…", "بيفكر…")
         val free = withContext(Dispatchers.Default) {
             Engine.generate(
-                Prompt.talker(text, null, null),
+                Prompt.talker(guided, null, null),
                 "",
                 Control.active.talkerMaxTokens,
                 Control.active.temp,
