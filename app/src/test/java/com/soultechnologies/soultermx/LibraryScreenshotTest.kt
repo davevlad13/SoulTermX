@@ -2,9 +2,10 @@ package com.soultechnologies.soultermx
 
 import android.app.Application
 import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
+import android.graphics.Canvas
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -18,14 +19,16 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.io.FileOutputStream
 
 /**
  * Draws the tools library and writes the pixels to a file, so the screen can be looked at in CI.
  *
- * This is a real render: Robolectric's native graphics mode runs the same Compose code the phone
- * runs and produces a bitmap. It is not the phone, and it proves layout and text, not touch feel.
+ * The bitmap comes from drawing the window's view tree onto a Canvas rather than from
+ * captureToImage: under Robolectric the compose capture waits for a redraw that never arrives, and
+ * times out. Drawing the view tree is the same code path the phone uses to paint the frame.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -39,7 +42,7 @@ import java.io.FileOutputStream
 class LibraryScreenshotTest {
 
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val out = File("build/screens")
 
@@ -49,13 +52,23 @@ class LibraryScreenshotTest {
         Env.app = ApplicationProvider.getApplicationContext()
     }
 
-    private fun write(name: String) {
+    private fun shot(name: String) {
+        compose.waitForIdle()
+        ShadowLooper.idleMainLooper()
+        val view: View = compose.activity.window.decorView
+        if (view.width == 0 || view.height == 0) {
+            val w = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+            val h = View.MeasureSpec.makeMeasureSpec(2280, View.MeasureSpec.EXACTLY)
+            view.measure(w, h)
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        }
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
         out.mkdirs()
-        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
         FileOutputStream(File(out, "$name.png")).use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
-        println("wrote ${File(out, "$name.png").absolutePath}")
+        println("wrote ${File(out, "$name.png").absolutePath} ${bitmap.width}x${bitmap.height}")
     }
 
     @Test
@@ -73,16 +86,14 @@ class LibraryScreenshotTest {
         compose.setContent { CorpusScreen() }
         compose.waitForIdle()
         println("TREE library:\n" + compose.onRoot().printToString(maxDepth = 6))
-        write("library")
+        shot("library")
 
         // One chip from each filter row, so the filtered state is in the pictures too.
         compose.onNodeWithText("أحمر").performClick()
-        compose.waitForIdle()
-        write("library-red")
+        shot("library-red")
 
         compose.onNodeWithText("شغال دلوقتي").performClick()
-        compose.waitForIdle()
         println("TREE filtered:\n" + compose.onRoot().printToString(maxDepth = 6))
-        write("library-red-runnable")
+        shot("library-red-runnable")
     }
 }
