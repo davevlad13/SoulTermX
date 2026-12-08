@@ -90,6 +90,8 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // The screenshot test reads the corpus assets, so the unit test JVM needs them.
+        unitTests.isIncludeAndroidResources = true
         // The 342-tool library makes the corpus tests read the whole index, and the default test
         // JVM died with OutOfMemoryError on the first run that did so. 2 GB is for the test JVM
         // only; the app on the phone is untouched.
@@ -132,4 +134,13 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+
+    // Renders the library screen on the JVM so the picture can be looked at without an emulator.
+    // Robolectric draws with the real graphics stack; the emulator route needs KVM, and the CI
+    // runners here do not have a usable /dev/kvm.
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
