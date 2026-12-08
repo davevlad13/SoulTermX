@@ -180,6 +180,11 @@ object Router {
         // An explicit shell line wins over everything: "$ ls -la"
         if (raw.startsWith("$")) return call("shell_run", "command" to raw.drop(1).trim())
 
+        // English goes to the English cues and never walks the Arabic chain, which is tuned for
+        // Arabic wording and has a few Latin words in it (scan, debian, csv) that would otherwise
+        // catch an English sentence on the way past.
+        if (raw.none { it in '\u0600'..'\u06FF' }) return enFast(raw)
+
         // Saving a skill is a command about a command: it must never run the inner call.
         skillSave(text)?.let { return it }
 
