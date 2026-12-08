@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -134,6 +135,34 @@ fun ChatScreen() {
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        Mind.pending?.let { p ->
+            val (ar, en) = com.soultechnologies.soultermx.tools.CommandSafety.label(p.verdict)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = PanelHi),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            ) {
+                Column(Modifier.padding(11.dp)) {
+                    Text("هينفّذ أمر · " + ar, color = Mint, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        p.command.ifBlank { p.tool },
+                        color = Color(0xFFDCE4F7), fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace, lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = { Mind.approve(true) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Mint),
+                        ) { Text("نفّذ", color = Color(0xFF06070A), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(onClick = { Mind.approve(false) }) { Text("إلغاء", color = Dim, fontSize = 12.sp) }
                     }
                 }
             }

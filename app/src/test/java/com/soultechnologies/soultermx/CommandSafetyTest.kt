@@ -1,0 +1,92 @@
+package com.soultechnologies.soultermx
+
+import com.soultechnologies.soultermx.tools.CommandSafety
+import com.soultechnologies.soultermx.tools.Verdict
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * The tap before a command runs. Looking and asking stays instant; anything that writes, deletes,
+ * installs or leaves the phone waits for one tap, and a program the classifier has never seen waits
+ * too, because a list can only ever be a best guess.
+ */
+class CommandSafetyTest {
+
+    private fun v(cmd: String) = CommandSafety.classify(cmd)
+
+    @Test
+    fun lookingAroundIsReadOnly() {
+        assertEquals(Verdict.READ_ONLY, v("ls -la /sdcard"))
+        assertEquals(Verdict.READ_ONLY, v("cat /proc/cpuinfo"))
+        assertEquals(Verdict.READ_ONLY, v("grep -rn wifi /sdcard/logs"))
+        assertEquals(Verdict.READ_ONLY, v("nmap -sT -Pn -n --unprivileged 192.168.1.0/24"))
+        assertEquals(Verdict.READ_ONLY, v("arp-scan --interface=wlan0 --localnet"))
+        assertEquals(Verdict.READ_ONLY, v("ping -c 2 8.8.8.8"))
+        assertEquals(Verdict.READ_ONLY, v("df -h"))
+        assertEquals(Verdict.READ_ONLY, v("pm list packages"))
+        assertEquals(Verdict.READ_ONLY, v("settings get global airplane_mode_on"))
+        assertEquals(Verdict.READ_ONLY, v("adb devices"))
+        assertEquals(Verdict.READ_ONLY, v("git status"))
+        assertEquals(Verdict.READ_ONLY, v("find /sdcard -name *.jpg"))
+        assertEquals(Verdict.READ_ONLY, v("tcpdump -i any -c 5"))
+        assertEquals(Verdict.READ_ONLY, v("ls | grep apk"))
+        assertEquals(Verdict.READ_ONLY, v("cat /sdcard/a.txt | wc -l"))
+    }
+
+    @Test
+    fun writingAndDeletingWaits() {
+        assertEquals(Verdict.CHANGES, v("rm -rf /sdcard/tmp"))
+        assertEquals(Verdict.CHANGES, v("mv /sdcard/a /sdcard/b"))
+        assertEquals(Verdict.CHANGES, v("cp -r /sdcard/a /sdcard/b"))
+        assertEquals(Verdict.CHANGES, v("echo hi > /sdcard/a.txt"))
+        assertEquals(Verdict.CHANGES, v("echo hi >> /sdcard/a.txt"))
+        assertEquals(Verdict.CHANGES, v("sed -i s/a/b/ /sdcard/f"))
+        assertEquals(Verdict.CHANGES, v("find /sdcard -name *.tmp -delete"))
+        assertEquals(Verdict.CHANGES, v("tcpdump -w /sdcard/x.pcap"))
+        assertEquals(Verdict.CHANGES, v("apt install nmap"))
+        assertEquals(Verdict.CHANGES, v("python3 /sdcard/x.py"))
+        assertEquals(Verdict.CHANGES, v("pm install /sdcard/x.apk"))
+        assertEquals(Verdict.CHANGES, v("settings put global x 1"))
+        assertEquals(Verdict.CHANGES, v("git commit -m x"))
+        assertEquals(Verdict.CHANGES, v("nmap 192.168.1.1 && rm /sdcard/x"))
+        assertEquals(Verdict.CHANGES, v("\$(rm -rf /sdcard/x)"))
+    }
+
+    @Test
+    fun sendingOffThePhoneWaits() {
+        assertEquals(Verdict.SENDS, v("curl https://example.com"))
+        assertEquals(Verdict.SENDS, v("curl -X POST -d @/sdcard/f https://example.com"))
+        assertEquals(Verdict.SENDS, v("wget https://example.com/a.zip"))
+        assertEquals(Verdict.SENDS, v("ssh ahmed@192.168.1.5"))
+        assertEquals(Verdict.SENDS, v("nc 192.168.1.5 4444"))
+        assertEquals(Verdict.SENDS, v("adb push /sdcard/a /sdcard/b"))
+        assertEquals(Verdict.SENDS, v("git push origin main"))
+        assertEquals(Verdict.SENDS, v("scp /sdcard/a user@host:/tmp"))
+    }
+
+    @Test
+    fun somethingItHasNeverSeenAsks() {
+        assertEquals(Verdict.UNKNOWN, v("totallymysterytool --go"))
+        assertEquals(Verdict.UNKNOWN, v("frobnicate /sdcard"))
+        assertEquals(Verdict.UNKNOWN, v("ls && weirdthing --x"))
+    }
+
+    @Test
+    fun theWorstPartOfTheLineDecides() {
+        // A read followed by a write is a write, however it is joined.
+        assertEquals(Verdict.CHANGES, v("ls ; rm x"))
+        assertEquals(Verdict.CHANGES, v("ls && rm x"))
+        assertEquals(Verdict.CHANGES, v("ls || rm x"))
+        assertEquals(Verdict.SENDS, v("rm x ; curl https://example.com"))
+        assertEquals(Verdict.UNKNOWN, v("ls ; frobnicate"))
+    }
+
+    @Test
+    fun theToolItselfDecidesForToolsThatAreNotShellCommands() {
+        assertEquals(Verdict.CHANGES, CommandSafety.forCall("shell_run", JSONObject().put("command", "rm /sdcard/x")))
+        assertEquals(Verdict.READ_ONLY, CommandSafety.forCall("shell_run", JSONObject().put("command", "ls /sdcard")))
+        assertEquals(Verdict.READ_ONLY, CommandSafety.forCall("device_info", JSONObject()))
+        assertEquals(Verdict.READ_ONLY, CommandSafety.forCall("radio_scan", JSONObject().put("seconds", 5)))
+    }
+}

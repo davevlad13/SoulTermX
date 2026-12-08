@@ -12,14 +12,18 @@ import com.soultechnologies.soultermx.memory.MindDb
 import com.soultechnologies.soultermx.memory.Msg
 import com.soultechnologies.soultermx.mind.Lang
 import com.soultechnologies.soultermx.mind.Txt
+import com.soultechnologies.soultermx.tools.CommandSafety
 import com.soultechnologies.soultermx.tools.ToolResult
+import com.soultechnologies.soultermx.tools.Verdict
 import com.soultechnologies.soultermx.tools.Tools
 import com.soultechnologies.soultermx.voice.Voice
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
@@ -88,6 +92,21 @@ object Mind {
                 withContext(Dispatchers.Main) { busy = false; status = "" }
             }
         }
+    }
+
+    /** A command waiting for one tap: what the model picked, and what kind of thing it is. */
+    data class Pending(val tool: String, val command: String, val verdict: Verdict)
+
+    var pending by mutableStateOf<Pending?>(null)
+        private set
+
+    private var gate: CompletableDeferred<Boolean>? = null
+
+    /** He tapped. Run it, or drop it and say so in the log. */
+    fun approve(run: Boolean) {
+        gate?.complete(run)
+        gate = null
+        pending = null
     }
 
     private suspend fun think(text: String): String {
@@ -172,7 +191,26 @@ object Mind {
         ) else cleaned
     }
 
-    private fun runCall(call: Router.Call, original: String, via: String = "مطابقة"): String {
+    private suspend fun askToRun(tool: String, command: String, verdict: Verdict): Boolean {
+        val d = CompletableDeferred<Boolean>()
+        gate = d
+        pending = Pending(tool, command, verdict)
+        status = Txt.t("Waiting for your ok…", "مستني موافقتك…")
+        val answer = withTimeoutOrNull(180_000) { d.await() } ?: false
+        gate = null
+        pending = null
+        status = ""
+        return answer
+    }
+
+    private suspend fun runCall(call: Router.Call, original: String, via: String = "مطابقة"): String {
+        // Anything that is not a plain read gets one tap first. Not a refusal: nothing is blocked,
+        // and he can always say yes. A command the classifier has never seen counts as not a read.
+        val verdict = runCatching { CommandSafety.forCall(call.tool, call.args) }.getOrDefault(Verdict.READ_ONLY)
+        if (verdict != Verdict.READ_ONLY && !askToRun(call.tool, call.args.optString("command"), verdict)) {
+            MindDb.addAction(call.tool, call.args.toString(), false, "cancelled before running")
+            return Txt.t("Cancelled, nothing ran.", "لغيت، محصلش تنفيذ.")
+        }
         val result: ToolResult = Tools.execute(call.tool, call.args, via)
         lastTool = call.tool
         // Learn as we go: the same call repeated is what the night pass turns into a skill.
