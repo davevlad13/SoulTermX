@@ -140,6 +140,11 @@ jobs:
           ls -l app/src/main/assets/mind-Q4_K_M.gguf
 
       - name: Build release APK
+        # The runner token is baked into BuildConfig from this environment variable, never from a
+        # command line. Empty when the secret is unset, and the app then says so when the tool is
+        # used instead of the build failing.
+        env:
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
         run: gradle --no-daemon assembleRelease
 
       - name: Name the APK after the version

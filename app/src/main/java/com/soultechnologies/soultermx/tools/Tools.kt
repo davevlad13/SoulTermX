@@ -113,6 +113,10 @@ object Tools {
                     SelfTools.saveSkill(args.optString("name", ""), args.optString("tool", ""), asText)
                 }
                 "log_recent" -> SelfTools.log(args.optInt("limit", 15))
+                // Off-phone Docker work. Both ask for a tap like everything else, and neither
+                // returns an empty result: a job that is still running comes back as its job id.
+                "remote_run" -> com.soultechnologies.soultermx.runner.RemoteRunner.run(args)
+                "remote_result" -> com.soultechnologies.soultermx.runner.RemoteRunner.result(args)
                 else -> ToolResult(false, Txt.t("The tool \"$name\" is not wired.", "الأداة «$name» مش موصولة."), summary = "not wired")
             }
         } catch (t: Throwable) {

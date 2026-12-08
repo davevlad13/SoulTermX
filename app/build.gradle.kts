@@ -16,6 +16,12 @@ android {
         targetSdk = 28
         versionCode = 1
         versionName = "1.0.0"
+        // Baked at build time from the RUNNER_TOKEN environment variable, which CI fills from a
+        // repository secret. Empty in every local build and in the repo, and empty is fine: the
+        // app says so at the moment the runner is used, because a missing token must never block a
+        // model delivery. The value never appears on a command line.
+        val runnerToken: String = System.getenv("RUNNER_TOKEN") ?: ""
+        buildConfigField("String", "RUNNER_TOKEN", "\"$runnerToken\"")
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {
@@ -33,7 +39,11 @@ android {
     }
 
     androidResources { noCompress += listOf("bin", "gguf") }
-    buildFeatures { compose = true }
+    // BuildConfig carries the runner token so a build can ship it without him pasting anything.
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
 
     compileOptions {
