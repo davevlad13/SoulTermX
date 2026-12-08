@@ -290,6 +290,21 @@ object CommandManifest {
             "Clone a repo inside Debian, read it, and run its entry point.",
             """{"url":"https://github.com/owner/repo"}""", Safety.CHANGES,
             "open the repo from a github link", brief = "clone <repo url>"),
+        // ---- the off-phone runner ----
+        // Two real commands, in the order the full index reads: the general shape first, then the
+        // one everybody actually wants. The index line is "docker <command> | build the docker
+        // image", which is what the trained prompt was measured with.
+        CommandDef("runner-docker-run", "remote_run", "containers", "Run a container on the runner", "شغّل حاوية على الـrunner",
+            "Run one command inside a Docker container on the off-phone runner.",
+            """{"command":"docker run --rm ubuntu:24.04 uname -a"}""", Safety.CHANGES,
+            "run a docker command on the runner",
+            "Needs the off-phone runner, and dispatching to it is not available in this build yet.", brief = "docker <command>"),
+        CommandDef("runner-docker-build", "remote_run", "containers", "Build a Docker image on the runner", "ابني صورة Docker على الـrunner",
+            "Build a Docker image from a repo on the off-phone runner.",
+            """{"command":"docker build -t app ."}""", Safety.CHANGES,
+            "build the docker image on the runner",
+            "Needs the off-phone runner, and dispatching to it is not available in this build yet.", brief = "build the docker image"),
+
     )
 
     fun byTool(tool: String): List<CommandDef> = all.filter { it.tool == tool }

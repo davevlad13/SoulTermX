@@ -40,6 +40,7 @@ Commands that work on this phone:
 - skills_list: list skills
 - skill_save: save skill <name> <tool> {args}
 - log_recent: last 20 actions
+- remote_run: docker <command> | build the docker image
 
 Rules:
 - Pick exactly one tool from the list. Never invent a tool that is not there.
