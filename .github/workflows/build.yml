@@ -29,6 +29,10 @@ on:
         description: "Settings-screen name for the swapped model (only used with mind_url)"
         required: false
         default: "SoulTerm X mind - trained (Q4_K_M)"
+      mind_delivery:
+        description: "bundled (weights inside the APK, the app's behaviour today) or download (fetched once on first run; needs a url the phone can reach)"
+        required: false
+        default: "bundled"
 
 permissions:
   contents: write
@@ -71,7 +75,8 @@ jobs:
           echo "the trained mind is $SIZE bytes, sha256 $SHA"
           python3 tools/swap-mind.py --size "$SIZE" --sha "$SHA" \
             --template "${{ inputs.mind_template }}" --ctx "${{ inputs.mind_ctx }}" \
-            --nothink "${{ inputs.mind_nothink }}" --display "${{ inputs.mind_display }}"
+            --nothink "${{ inputs.mind_nothink }}" --display "${{ inputs.mind_display }}" \
+            --delivery "${{ inputs.mind_delivery }}"
           git --no-pager diff --stat
           gh release view mind-weights >/dev/null 2>&1 || \
             gh release create mind-weights --title "mind weights" --prerelease \
@@ -122,6 +127,7 @@ jobs:
       # (git refuses a 400 MB blob, and LFS would put it in every clone), and the hash that the
       # app enforces at runtime is the hash the build checks here, read from ModelConfig.kt.
       - name: Fetch the bundled mind
+        if: inputs.mind_delivery != 'download'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

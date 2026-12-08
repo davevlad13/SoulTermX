@@ -19,6 +19,11 @@ def main():
     ap.add_argument("--template", default="chatml")
     ap.add_argument("--ctx", default="4096")
     ap.add_argument("--nothink", default="true")
+    ap.add_argument("--delivery", default="bundled", choices=["bundled", "download"],
+                    help="bundled: the weights travel inside the APK (the app's behaviour today). "
+                         "download: the app fetches them once on first run, which needs a url the "
+                         "phone can reach without a token.")
+    ap.add_argument("--url", default="", help="the download url, required when --delivery download")
     ap.add_argument("--display", default="SoulTerm X mind - trained (Q4_K_M)")
     a = ap.parse_args()
 
@@ -28,6 +33,8 @@ def main():
         sys.exit("size looks wrong for a quantised model: %d" % a.size)
     if a.template not in ("chatml", "llama3"):
         sys.exit("unknown template %r" % a.template)
+    if a.delivery == "download" and not a.url.startswith("http"):
+        sys.exit("--delivery download needs --url with an http(s) url the phone can reach")
 
     s = open(PATH).read()
     start = s.index("    val BUNDLED = ModelConfig(")
@@ -47,6 +54,25 @@ def main():
     block = sub(r'templateId = "[a-z0-9]*"', 'templateId = "%s"' % a.template, block)
     block = sub(r'\n        ctx = [0-9]+', '\n        ctx = %s' % a.ctx, block)
     block = sub(r'noThink = (true|false)', 'noThink = %s' % ("true" if a.nothink.lower() == "true" else "false"), block)
+    def set_url(text, value):
+        """The url field may be absent, because the data class defaults it to empty.
+
+        Bundled is the default shape: no url line at all. Download adds one. Switching back removes
+        it, so a round trip leaves the file byte-identical instead of accumulating an empty field.
+        """
+        present = re.search(r'\n        url = "[^"]*"', text) is not None
+        if not value:
+            return re.sub(r'\n        url = "[^"]*",', "", text, count=1) if present else text
+        if present:
+            return sub(r'url = "[^"]*"', 'url = "%s"' % value, text)
+        return sub(r'(assetName = "[^"]*"),?', r'\1,\n        url = "%s",' % value, text)
+
+    if a.delivery == "bundled":
+        block = sub(r'assetName = "[^"]*"', 'assetName = "mind-Q4_K_M.gguf"', block)
+        block = set_url(block, "")
+    else:
+        block = sub(r'assetName = "[^"]*"', 'assetName = ""', block)
+        block = set_url(block, a.url.replace('"', ""))
 
     open(PATH, "w").write(s[:start] + block + s[end:])
     print(block)

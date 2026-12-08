@@ -1,0 +1,42 @@
+# Where this work stopped
+
+Last updated: 2026-12-08, 1:40pm (Africa/Cairo), by the build agent.
+
+## Shipped and installable now
+
+- Release `gate-test-ar-ui` (prerelease, private): `SoulTermX-1.0.0.apk`, 451,902,170 bytes,
+  sha256 `cfc9f5025f26c27d5b2b470a063e49590808ea1b115c2be3cc9b55704fe66692`, built from `88d2d2a`.
+  Arabic interface, every command asks for a tap, English mind with the frozen prompt.
+- Earlier: `gate-test-3a22057` (the pre-Arabic-interface build), `mind1` (pre-gate), `latest` (no mind
+  inside), `mind-weights` (the GGUF), `diag` (old test APKs). Do not move or delete any of them.
+
+## Waiting on
+
+**The trained English model.** The moment it exists, one dispatch turns it into the installable APK:
+see `docs/swap-mind.md`. Nothing else about the app needs to change for it.
+
+Still unproven: the tap on his phone. He will install once, when the final model is in, and that
+install is what proves the card appears and that nothing runs without it.
+
+Deferred by him, do not ask: bundle the weights in the APK or ship them as a first-run download.
+Both are one input (`mind_delivery`), default is bundled. Put the real numbers to him when the file
+size is known.
+
+## Invariants, do not break
+
+- The prompt bytes are frozen: two fine-tunes train on `build/sp_en_full.txt` (7,072 chars,
+  sha256 `7830a21e...`). `SystemPromptExportTest` pins both shipped prompts by hash.
+- The interface is Arabic, the mind is English, and they are separate: `Lang` is the interface
+  (Arabic, fixed), `MindLang` is the mind (English, no switch). No prompt-side code reads `Lang`.
+- Every command the mind picks shows the card and waits for a tap, reads included. Nothing is
+  refused. `CommandSafety.mustAsk` is the single place that decides.
+- The repo stays private, nothing is published anywhere public, `main` is not merged to, no tag is
+  moved except by a dispatch that names it.
+- The APK artifact upload is red on the 500 MB Actions quota by design; the release asset is the
+  delivery route.
+
+## How the build runs
+
+`gh workflow run build.yml --ref toolsmanifest -f tag=<tag>` publishes; `-f tag=` empty only builds.
+The build fetches the GGUF from the private `mind-weights` release and refuses to build unless its
+sha256 matches `ModelConfig.kt`.
