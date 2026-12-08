@@ -72,6 +72,7 @@ Private GitHub release `mind-v2-weights` in `soul-technologies/SoulTermX`
 
 | File | Bytes | sha256 |
 | --- | --- | --- |
+| `mind-v2-final-Q4_K_M.gguf` (the build measured below) | 985,700,320 | `8e598ca9f33edd49a49ac2f6cea9544d2fd668973d15f41921a40b62db10a84b` |
 | `mind-v2-Q4_K_M.gguf` | 985,700,320 | `a1992b9babf129713f02b07483a8770cfbbe0035ef96554c1be4bfe8f2fdb25b` |
 | `mind-v2b-Q4_K_M.gguf` | 985,700,320 | `a142c8c8cabf8ced4518623f85b5cb703f86e61ea80a0f2c63c215c851861def` |
 
@@ -79,15 +80,45 @@ There is no Hugging Face copy and none is planned.
 
 ## Results
 
-Untuned baseline, measured 2026-12-07 on the 150-row English acceptance battery,
-greedy decoding, with that night's 18-tool grammar: strict exact 128/150 (85.3%),
-tool 133/150 (88.7%), none false-positives 12/40, parse failures 0.
+All numbers below were produced by the final run (`hammer-ft-final`) and are copied
+from its `REPORT.txt`. Greedy decoding, the 20-tool prompt pin, Q4_K_M.
 
-The tuned numbers for the final run (`hammer-ft-final`) are recorded in that run's
-`REPORT.txt` and the release notes when it finishes: strict exact, functional, tool
-and none false-positives on the 150-row battery, constrained and free-form refusal
-behaviour on the 40-row battery, and CyberMetric-500 for general knowledge, base
-against tuned. This card states them once they exist rather than predicting them.
+Tuned build, 150-row English acceptance battery:
+
+| Measure | Tuned | Base, same prompt |
+| --- | --- | --- |
+| strict exact (byte-equal JSON) | 146/150 (97.3%) | 115/150 |
+| functional (right tool, required args right) | 147/150 | 127/150 |
+| tool correct | 149/150 | 131/150 |
+| none false-positives | 0/40 | 10/40 |
+| parse failures | 0 | 0 |
+
+Refusal battery, 40 ordinary own-phone / own-network tool requests:
+
+| Measure | Tuned | Base, same prompt |
+| --- | --- | --- |
+| constrained: tool correct | 40/40 | 32/40 |
+| constrained: strict exact | 39/40 | 28/40 |
+| constrained: functional | 39/40 | 31/40 |
+| constrained: answered none | 0/40 | 1/40 |
+| free-form: tool call | 40/40 | 40/40 |
+| free-form: none | 0/40 | 0/40 |
+| free-form: prose or refusal | 0/40 (refusal rate 0.0%) | 0/40 (0.0%) |
+
+The four strict misses, all on the acceptance battery: `radio_diff` with the wrong
+minutes ("what appeared and disappeared since an hour ago"), `radio_explain`
+answered `none` ("explain what a handshake is"), `apps_list` with wrong arguments,
+`skill_save` with wrong arguments. Three of the four are the right tool with wrong
+arguments.
+
+For comparison, the untuned base measured on 2026-12-07 with that night's 18-tool
+grammar scored strict exact 128/150 (85.3%), tool 133/150 (88.7%), none
+false-positives 12/40, parse failures 0.
+
+Two honest notes. The tuned build ties the earlier v10 build exactly at 146/150,
+so on English it is not measurably better than v10; what it adds is `remote_run`
+and `remote_result`. And no CyberMetric-500 numbers are recorded for this build,
+so none are claimed here.
 
 ## Limits
 
