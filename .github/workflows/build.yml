@@ -9,6 +9,26 @@ on:
         description: "Release tag to publish this build as. Empty publishes nothing, so the latest tag is only moved when it is named here."
         required: false
         default: ""
+      mind_url:
+        description: "One-pass model swap: url of a trained GGUF (Q4_K_M). Fetched, checked, written into ModelConfig, stored in mind-weights, committed, then built and published under the tag above."
+        required: false
+        default: ""
+      mind_template:
+        description: "chatml or llama3 (only used with mind_url)"
+        required: false
+        default: "chatml"
+      mind_ctx:
+        description: "Context window for the swapped model (only used with mind_url)"
+        required: false
+        default: "4096"
+      mind_nothink:
+        description: "true for a Qwen3 base that thinks unless told not to; false for Qwen2.5 (only used with mind_url)"
+        required: false
+        default: "true"
+      mind_display:
+        description: "Settings-screen name for the swapped model (only used with mind_url)"
+        required: false
+        default: "SoulTerm X mind - trained (Q4_K_M)"
 
 permissions:
   contents: write
@@ -25,6 +45,49 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # The one-pass swap. Everything about the bundled model is one entry in ModelConfig.kt, so this
+      # fetches the trained file, checks it, rewrites that entry, stores the weights where the build
+      # fetches them, and commits the pointer. The steps below then verify the hash, bundle it, build
+      # it and publish it under the tag, exactly as for any other build. The prompt tests still run
+      # first, so a swap that moved the prompt bytes would fail the build instead of shipping.
+      - name: Swap in the trained mind
+        if: inputs.mind_url != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/dl
+          if [[ "${{ inputs.mind_url }}" =~ ^https://github\.com/([^/]+/[^/]+)/releases/download/([^/]+)/(.+)$ ]]; then
+            gh release download "${BASH_REMATCH[2]}" --repo "${BASH_REMATCH[1]}" \
+              --pattern "${BASH_REMATCH[3]}" --clobber --dir /tmp/dl
+            mv "/tmp/dl/${BASH_REMATCH[3]}" /tmp/mind-Q4_K_M.gguf
+          else
+            curl -sSL --retry 3 --fail -o /tmp/mind-Q4_K_M.gguf "${{ inputs.mind_url }}"
+          fi
+          head -c 4 /tmp/mind-Q4_K_M.gguf | grep -q GGUF || { echo "::error::that url is not a GGUF"; exit 1; }
+          SIZE=$(stat -c%s /tmp/mind-Q4_K_M.gguf)
+          SHA=$(sha256sum /tmp/mind-Q4_K_M.gguf | cut -d' ' -f1)
+          echo "the trained mind is $SIZE bytes, sha256 $SHA"
+          python3 tools/swap-mind.py --size "$SIZE" --sha "$SHA" \
+            --template "${{ inputs.mind_template }}" --ctx "${{ inputs.mind_ctx }}" \
+            --nothink "${{ inputs.mind_nothink }}" --display "${{ inputs.mind_display }}"
+          git --no-pager diff --stat
+          gh release view mind-weights >/dev/null 2>&1 || \
+            gh release create mind-weights --title "mind weights" --prerelease \
+              --notes "Private weight storage for the build. Not a release."
+          gh release upload mind-weights /tmp/mind-Q4_K_M.gguf --clobber
+          SERVED=$(gh release view mind-weights --json assets --jq '.assets[] | select(.name == "mind-Q4_K_M.gguf") | .size')
+          [ "$SERVED" = "$SIZE" ] || { echo "::error::mind-weights serves $SERVED bytes but the file is $SIZE"; exit 1; }
+          git config user.name "SoulTerm X build"
+          git config user.email "build@soultechnologies.dev"
+          git add app/src/main/java/com/soultechnologies/soultermx/mind/ModelConfig.kt
+          if git diff --cached --quiet; then
+            echo "the app already points at this exact file; nothing to commit"
+          else
+            git commit -m "mind: the trained model, $SIZE bytes, sha256 $SHA"
+            git push
+          fi
 
       - name: Pin llama.cpp
         run: |
