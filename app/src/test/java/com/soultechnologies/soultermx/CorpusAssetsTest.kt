@@ -119,7 +119,10 @@ class CorpusAssetsTest {
 
     @Test
     fun theCorpusDidNotTouchTheModelFacingManifests() {
-        assertEquals(19, ToolManifest.all.size)
-        assertEquals(60, CommandManifest.all.size)
+        // The point is that the library adds nothing to what the model sees. These are this
+        // branch's counts: the 19 tools and 60 commands it had before, plus the runner's
+        // remote_run and remote_result and its three curated runner commands.
+        assertEquals(21, ToolManifest.all.size)
+        assertEquals(63, CommandManifest.all.size)
     }
 }
