@@ -129,15 +129,12 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
                 if (p.routerMaxTokens < TRAINED_ROUTER_TOKENS) p.copy(routerMaxTokens = TRAINED_ROUTER_TOKENS) else p
             testProfile = lift(testProfile)
             releaseProfile = lift(releaseProfile)
-            // One-time move to the shipped defaults: the free-form budget the numbers were measured
-            // at, and the release profile active. His own edits win after this, because the marker
-            // stops it running again.
-            if (!prefs.getBoolean("shipped_defaults_v2", false)) {
-                testProfile = testProfile.copy(talkerMaxTokens = TRAINED_TALKER_TOKENS)
-                releaseProfile = releaseProfile.copy(talkerMaxTokens = TRAINED_TALKER_TOKENS)
-                activeId = "release"
-                prefs.edit().putBoolean("shipped_defaults_v2", true).apply()
-            }
+            // The free-form budget is deliberately NOT pulled down to TRAINED_TALKER_TOKENS here.
+            // pinEnglishPrompt() saves both profiles at startup, so a stored 220 or 180 cannot be
+            // told apart from a value he set on the control screen himself, and silently changing a
+            // setting of his is worse than keeping a slower one. Fresh installs get the scored
+            // value; from here on the slider records that he chose one, so a later migration can
+            // tell the two apart.
         }
     }
 
@@ -176,6 +173,18 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
 
     fun editTest(f: (Profile) -> Profile) { testProfile = f(testProfile); save() }
     fun editRelease(f: (Profile) -> Profile) { releaseProfile = f(releaseProfile); save() }
+    /**
+     * The free-form budget slider writes through here, so the fact that he picked a value is
+     * recorded separately from the value. A later migration may change a default; it may never
+     * change a number he chose, and this is what makes that distinction possible.
+     */
+    fun setTalkerTokens(v: Int) {
+        editActive { it.copy(talkerMaxTokens = v) }
+        prefs.edit().putBoolean("talker_tokens_chosen", true).apply()
+    }
+
+    fun talkerTokensChosen(): Boolean = prefs.getBoolean("talker_tokens_chosen", false)
+
     fun editActive(f: (Profile) -> Profile) {
         if (activeId == "release") editRelease(f) else editTest(f)
     }

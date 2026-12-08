@@ -164,7 +164,7 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
             Control.editActive { it.copy(routerMaxTokens = v.toInt()) }; reload()
         }
         LimitSlider("أقصى توكنز للرد", p.talkerMaxTokens.toFloat(), 64f..600f) { v ->
-            Control.editActive { it.copy(talkerMaxTokens = v.toInt()) }; reload()
+            Control.setTalkerTokens(v.toInt()); reload()
         }
         LimitSlider("الحرارة (temp)", p.temp, 0f..1f) { v -> Control.editActive { it.copy(temp = v) }; reload() }
         LimitSlider("أعلى k", p.topK.toFloat(), 1f..100f) { v -> Control.editActive { it.copy(topK = v.toInt()) }; reload() }

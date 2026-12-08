@@ -68,5 +68,8 @@ sha256 matches `ModelConfig.kt`.
 - Fixed for the swap to be possible at all: `ModelConfigTest` no longer pins the old bytes and hash
   (a real swap would have failed the unit tests), and the assistant head is one newline then the
   brace (`Prompt.assistantPrefix`, pinned by a test) instead of the four-newline Qwen3 block.
-- Shipped defaults: `Control.TRAINED_TALKER_TOKENS = 140` in both profiles, release profile active,
-  with a one-time `shipped_defaults_v2` migration so an install from an older build lands on them.
+- Shipped defaults: `Control.TRAINED_TALKER_TOKENS = 140` in both profiles and the release profile
+  active, for fresh installs. A stored budget is NOT pulled down on an existing install: the app
+  saves both profiles at startup, so a stored 220 cannot be told apart from a value he chose, and
+  his own setting wins. The slider now records that he chose one (`talker_tokens_chosen`) so a
+  later migration can tell the difference.
