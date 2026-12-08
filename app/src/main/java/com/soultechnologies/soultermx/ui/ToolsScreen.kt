@@ -91,7 +91,7 @@ private fun ToolsTab() {
                         Text(category.ar, color = Dim, fontSize = 9.sp)
                     }
                 }
-                items(tools, key = { it.name }) { t -> ToolCard(t, lang) }
+                items(tools, key = { it.name }) { t -> ToolCard(t, Lang.current) }
             }
         }
     }
