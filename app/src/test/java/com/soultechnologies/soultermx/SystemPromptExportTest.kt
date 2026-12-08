@@ -44,7 +44,9 @@ class SystemPromptExportTest {
         assertTrue("the full index is missing", full.contains("- debian_run: nmap -sn <net>"))
         assertFalse("a matcher-only tool must never reach the model", full.contains("repo_onboard"))
         assertFalse("no placeholder url in the prompt", full.contains("owner/repo"))
-        for (c in CommandManifest.all) {
+        // Only the commands of the tools the catalogue offers: a matcher-only tool is not the
+        // model's business and must not appear in its index.
+        for (c in CommandManifest.all.filter { it.tool in names }) {
             val brief = c.brief.ifBlank { c.trigger }
             assertTrue("${c.id}: «$brief» is not in the full index", full.contains(brief))
         }
