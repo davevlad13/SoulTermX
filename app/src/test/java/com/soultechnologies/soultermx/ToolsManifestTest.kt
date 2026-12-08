@@ -110,6 +110,19 @@ class ToolsManifestTest {
     }
 
     @Test
+    fun `a sentence that names the runner or docker never lands on the phone shell`() {
+        // The matcher used to look at the opening verb first, so a Docker build meant for the
+        // off-phone runner was routed to shell_run and would have run on the phone.
+        assertEquals("remote_run", Router.fast("شغّل docker build على الـrunner")?.tool)
+        assertEquals("remote_run", Router.fast("شغل docker ps")?.tool)
+        assertEquals("remote_run", Router.fast("نفذ على الـرانر uname -a")?.tool)
+        assertEquals("remote_run", Router.fast("شغل دوكر compose up")?.tool)
+        // and with no runner named, the phone shell keeps its own commands
+        assertEquals("shell_run", Router.fast("شغل pm list packages")?.tool)
+        assertEquals("debian_run", Router.fast("شغل python3 --version جوه ديبيان")?.tool)
+    }
+
+    @Test
     fun `the two shells stay apart`() {
         assertEquals("debian_run", Router.fast("نفذ ls -la في الديبيان")?.tool)
         assertEquals("debian_run", Router.fast("شغل python3 --version جوه ديبيان")?.tool)
