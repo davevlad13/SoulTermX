@@ -31,7 +31,7 @@ object CommandSafety {
         "tree", "lsblk", "lsof", "getprop", "dumpsys", "logcat", "netstat", "ss", "ifconfig",
         "ip", "iw", "iwlist", "nmcli", "ping", "ping6", "traceroute", "traceroute6", "mtr",
         "dig", "nslookup", "host", "whois", "nmap", "masscan", "arp-scan", "arping", "hping3",
-        "fping", "tcpdump", "ncdu", "hcitool", "lsusb", "blkid", "getevent", "find",
+        "fping", "tcpdump", "ncdu", "hcitool", "lsusb", "blkid", "getevent", "find", "pm", "settings",
     )
 
     /** Programs that write, delete, install, or otherwise change the phone. */
@@ -40,7 +40,7 @@ object CommandSafety {
         "mkfs", "mount", "umount", "truncate", "tee", "apt", "apt-get", "dpkg", "pip", "pip3",
         "npm", "yarn", "tar", "unzip", "zip", "gzip", "gunzip", "xz", "7z", "apktool", "jadx",
         "d2j-dex2jar", "dex2jar", "kill", "pkill", "killall", "reboot", "shutdown", "svc", "su",
-        "sudo", "am", "pm", "settings", "setprop", "wm", "input", "python", "python3", "perl",
+        "sudo", "am", "setprop", "wm", "input", "python", "python3", "perl",
         "ruby", "node", "sh", "bash", "dash", "zsh", "eval", "source", "exec", "crontab",
         "systemctl", "service", "iptables", "nft", "tc",
     )
