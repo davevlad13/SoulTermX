@@ -155,12 +155,18 @@ object Mind {
         }
         status = Txt.t("Reading the request…", "العقل بيقرا الطلب…")
         val raw = withContext(Dispatchers.Default) {
+            // Greedy, and deliberately not the profile's temperature: soulmind.cpp takes the pure
+            // greedy sampler whenever temp <= 0.01 and never looks at top_k or top_p, and the chain
+            // carries no repeat penalty, which is exactly how the model was trained and scored
+            // (temperature 0, top_k 1, repeat_penalty 1.0, seed irrelevant once greedy).
             Engine.generateSplit(
                 Prompt.routerPrefix(),
                 Prompt.routerRest(guided),
                 Prompt.grammar(),
                 Control.active.routerMaxTokens,
-                0.0f
+                0.0f,
+                1,
+                1.0f
             )
         }
         val call = Router.fromModel(raw)

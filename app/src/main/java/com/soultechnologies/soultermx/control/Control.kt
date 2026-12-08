@@ -64,13 +64,22 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
 
     val active: Profile get() = if (activeId == "release") releaseProfile else testProfile
 
+    /**
+     * The token budget the router was trained and scored with: 96 constrained tokens, greedy.
+     *
+     * The reported accuracy was produced at that budget, so the app routes with it too. A smaller
+     * cap truncates a long tool call into invalid JSON and a larger one only costs time; neither
+     * would reproduce the measured numbers.
+     */
+    const val TRAINED_ROUTER_TOKENS = 96
+
     private fun defaultTest() = Profile(
         id = "test",
         title = "بروفايل التجربة — مفتوح بالكامل",
         systemPrompt = DEFAULT_PROMPT,
         enabledTools = Tools.all.map { it.name }.toSet(),
         rules = if (TEST_RULES.isBlank()) emptyList() else TEST_RULES.lines(),
-        routerMaxTokens = 72,
+        routerMaxTokens = TRAINED_ROUTER_TOKENS,
         talkerMaxTokens = 220,
         temp = 0.2f,
         topK = 40,
@@ -88,7 +97,7 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
         systemPrompt = DEFAULT_PROMPT,
         enabledTools = Tools.all.map { it.name }.toSet(),
         rules = if (RELEASE_RULES.isBlank()) emptyList() else RELEASE_RULES.lines(),
-        routerMaxTokens = 72,
+        routerMaxTokens = TRAINED_ROUTER_TOKENS,
         talkerMaxTokens = 180,
         temp = 0.2f,
         topK = 40,
@@ -105,6 +114,11 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
             prefs.getString("profile_test", null)?.let { testProfile = decode(it) }
             prefs.getString("profile_release", null)?.let { releaseProfile = decode(it) }
             activeId = prefs.getString("profile_active", "test") ?: "test"
+            // An older build saved 72 here. The trained model was scored at 96, so lift it.
+            fun lift(p: Profile) =
+                if (p.routerMaxTokens < TRAINED_ROUTER_TOKENS) p.copy(routerMaxTokens = TRAINED_ROUTER_TOKENS) else p
+            testProfile = lift(testProfile)
+            releaseProfile = lift(releaseProfile)
         }
     }
 
@@ -179,7 +193,7 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
             systemPrompt = o.optString("systemPrompt", DEFAULT_PROMPT),
             enabledTools = if (tools.isEmpty()) Tools.all.map { it.name }.toSet() else tools,
             rules = rules,
-            routerMaxTokens = o.optInt("routerMaxTokens", 72),
+            routerMaxTokens = o.optInt("routerMaxTokens", TRAINED_ROUTER_TOKENS),
             talkerMaxTokens = o.optInt("talkerMaxTokens", 200),
             temp = o.optDouble("temp", 0.2).toFloat(),
             topK = o.optInt("topK", 40),

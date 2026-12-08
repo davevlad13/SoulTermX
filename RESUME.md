@@ -22,6 +22,18 @@ Deferred by him, do not ask: bundle the weights in the APK or ship them as a fir
 Both are one input (`mind_delivery`), default is bundled. Put the real numbers to him when the file
 size is known.
 
+## The hand-off from the training side (recorded 1:41pm)
+
+ChatML written into the GGUF by convert_hf_to_gguf.py; no think block (closed, harmless); context
+4096; trained on the full shipping prompt, 7,072 characters, sha256 `7830a21e...`, not the short
+index; scored at temperature 0, greedy, top_k 1, repeat_penalty 1.0, 96 constrained / 140 free-form
+tokens. The weights will arrive as a private release asset under a new tag `mind-v2-weights`, which
+is additive; `latest`, `mind1`, `mind-weights`, `diag` and the gate-test tags stay untouched.
+
+The swap clobbers the `mind-Q4_K_M.gguf` asset in `mind-weights`, because that is where the build
+fetches from. The 0.6B weights currently there stay recoverable from the APK inside the
+`gate-test-3a22057` and `gate-test-ar-ui` releases if they are ever needed again.
+
 ## Invariants, do not break
 
 - The prompt bytes are frozen: two fine-tunes train on `build/sp_en_full.txt` (7,072 chars,

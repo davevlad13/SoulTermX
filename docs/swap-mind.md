@@ -51,6 +51,20 @@ downloads with the build token, or any public direct link.
 5. **Any sampling the training assumed** (temperature, top-p, top-k), if it differs from the app's
    defaults.
 
+## Sampling: the phone must route the way the model was scored
+
+The training side scores every number at **temperature 0**: greedy, top_k 1, repeat_penalty 1.0,
+seed irrelevant once greedy, 96 constrained tokens for a routed call and 140 for free-form.
+
+The app already routes that way and this is why: `Mind.runCall` calls the router with temperature
+`0.0f`, and `soulmind.cpp` takes `llama_sampler_init_greedy()` whenever `temp <= 0.01`, so top_k and
+top_p are never consulted and the chain carries no repeat penalty. The profile's temperature (0.2)
+reaches only the talker, which writes prose, never a tool call. The router budget is
+`Control.TRAINED_ROUTER_TOKENS = 96`, the value the model was scored at, and a stored profile from an
+older build is lifted to it on load.
+
+If any of that changes, the reported accuracy no longer describes the phone.
+
 ## Delivery: bundled or download
 
 `mind_delivery=bundled` (the default, and what the app does today) puts the weights inside the APK
