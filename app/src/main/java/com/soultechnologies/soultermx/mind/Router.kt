@@ -188,6 +188,14 @@ object Router {
         // Saving a skill is a command about a command: it must never run the inner call.
         skillSave(text)?.let { return it }
 
+        // Asking about a job he already started is remote_result, never a fresh dispatch: "اتأكد من
+        // شغل الـdocker اللي بدأته" is a question about a running job, not a new build.
+        val asksAboutAResult = t.contains("اتأكد") || t.contains("النتيجه") || t.contains("النتيجة") ||
+            t.contains("بدأته") || t.contains("لسه شغال")
+        if (asksAboutAResult && (t.contains("docker") || t.contains("دوكر") || t.contains("runner") || t.contains("رانر"))) {
+            return call("remote_result")
+        }
+
         // He named the off-phone runner or Docker: that is the target even when the sentence opens
         // with the same verb as a phone shell command. Without this, "شغّل docker build على
         // الـrunner" fell through to shell_run and tried to build the image on the phone.
