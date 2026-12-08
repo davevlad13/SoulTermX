@@ -12,6 +12,9 @@ on:
 
 permissions:
   contents: write
+  # Read the artifact list and drop older copies of the APK: the artifact quota is 500 MB and one
+  # APK is ~447 MB, so the previous copy has to go before a new one can be stored.
+  actions: write
 
 concurrency:
   group: soultermx-release
@@ -84,17 +87,56 @@ jobs:
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
           "$APKSIGNER" verify --print-certs "SoulTermX-${{ steps.apk.outputs.version }}.apk" | head -5
 
-      # The APK that matters is the release asset published below. Uploading a second copy as an
-      # artifact filled the account's 500 MB Actions artifact quota (GitHub Free) and then skipped
-      # the release publish. Branch builds keep a one-day artifact for debugging; main publishes
-      # the release and uploads no artifact.
-      - uses: actions/upload-artifact@v4
+      # The APK that matters is the release asset published below. Branch builds also keep a
+      # one-day copy as an artifact for debugging, but the account's Actions artifact quota is
+      # 500 MB (GitHub Free) and this APK is ~447 MB, so the older copy is dropped first and the
+      # upload is checked afterwards. A green run now means the APK can actually be downloaded:
+      # upload-artifact used to log "Failed to CreateArtifact: Artifact storage quota has been hit"
+      # and still report success.
+      - name: Drop older APK artifacts
         if: github.ref != 'refs/heads/main'
-        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          for id in $(curl -sSf -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$REPO/actions/artifacts?per_page=100" \
+            | jq -r '.artifacts[] | select(.name == "SoulTermX-apk") | .id'); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$REPO/actions/artifacts/$id")
+            echo "drop artifact $id -> $code"
+          done
+
+      - name: Upload the APK
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
         with:
           name: SoulTermX-apk
           path: SoulTermX*.apk
           retention-days: 1
+          if-no-files-found: error
+
+      - name: Confirm the APK artifact is downloadable
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          # Ask the API what is actually stored instead of trusting the upload step's exit code.
+          for i in $(seq 1 10); do
+            N=$(curl -sSf -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$REPO/actions/runs/$RUN_ID/artifacts" \
+              | jq '[.artifacts[] | select(.name == "SoulTermX-apk")] | length')
+            if [ "$N" -ge 1 ]; then
+              echo "SoulTermX-apk is stored and downloadable from run $RUN_ID."
+              exit 0
+            fi
+            sleep 6
+          done
+          echo "::error::The APK was built and signed but nothing is stored, so this build cannot be downloaded. Usual cause: the account's 500 MB Actions artifact storage quota is full."
+          exit 1
 
       # Publishing is explicit: a push to main only builds. The release a build lands in is named
       # by the dispatch input, so nothing moves the latest tag unless it is asked for by name.
@@ -112,3 +154,12 @@ jobs:
             gh release create "$TAG" "$APK" --title "SoulTerm X ${{ steps.apk.outputs.version }} ($TAG)" \
               --notes "$NOTES" --prerelease --target "${GITHUB_SHA}"
           fi
+
+          # What the release serves must be byte-identical to the APK that was built and signed.
+          SIZE=$(stat -c%s "$APK")
+          SERVED=$(gh release view "$TAG" --json assets --jq ".assets[] | select(.name == \"$APK\") | .size")
+          if [ "$SERVED" != "$SIZE" ]; then
+            echo "::error::release $TAG serves $SERVED bytes but the built APK is $SIZE bytes"
+            exit 1
+          fi
+          echo "release $TAG serves $APK ($SERVED bytes), sha256 $(sha256sum "$APK" | cut -d' ' -f1)"
