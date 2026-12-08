@@ -68,6 +68,11 @@ data class ToolDef(
     val exampleEn: String = "",
     /** What has to exist for it to work, in English. */
     val needsEn: String = "",
+    /**
+     * English phrases that should pick this tool with no model at all. They live here, next to
+     * the tool, so the English matcher and the command library's trigger phrases have one home.
+     */
+    val enCues: List<String> = emptyList(),
 ) {
     /** The one line the model sees for this tool: name, what it does, its arguments, an example. */
     fun catalogueLine(lang: Lang = Lang.current): String {
@@ -104,6 +109,7 @@ object ToolManifest {
         ToolDef(
             name = "radio_scan",
             category = ToolCategory.RADIO,
+            enCues = listOf("scan the wifi", "wifi scan", "scan the air", "sweep the air", "scan for networks"),
             titleAr = "مسح الراديو",
             titleEn = "Scan the radio",
             doesAr = "يمسح الجو حوالين التليفون ويرجّع الشبكات والأجهزة اللي شافها. بيستخدم كارت الـUSB لو موصول، وإلا راديو التليفون.",
@@ -122,6 +128,7 @@ object ToolManifest {
         ToolDef(
             name = "radio_now",
             category = ToolCategory.RADIO,
+            enCues = listOf("what do you see", "visible now", "see right now", "showing right now"),
             titleAr = "اللي شايفه دلوقتي",
             titleEn = "What I see right now",
             doesAr = "يرجّع الشبكات والأجهزة الظاهرة دلوقتي من غير مسح جديد، الأحدث الأول.",
@@ -134,6 +141,7 @@ object ToolManifest {
         ToolDef(
             name = "radio_devices",
             category = ToolCategory.RADIO,
+            enCues = listOf("devices around", "phones around", "nearby devices", "devices nearby", "who is around"),
             titleAr = "الأجهزة حواليك",
             titleEn = "Devices around you",
             doesAr = "يرجّع الأجهزة اللي حواليه: موبايلات، ساعات، إيربودز، تراكرز. بالكارت بيشوف كمان الأجهزة اللي مش متصلة بأي شبكة.",
@@ -150,6 +158,7 @@ object ToolManifest {
         ToolDef(
             name = "radio_network_history",
             category = ToolCategory.RADIO,
+            enCues = listOf("network history", "history of the networks", "networks seen before"),
             titleAr = "تاريخ الشبكات",
             titleEn = "Network history",
             doesAr = "يرجّع الشبكات المتسجلة من المسحات القديمة: أول مرة، آخر مرة، وعدد المرات.",
@@ -166,6 +175,7 @@ object ToolManifest {
         ToolDef(
             name = "radio_device_history",
             category = ToolCategory.RADIO,
+            enCues = listOf("device history", "history of the devices", "devices seen before"),
             titleAr = "تاريخ الأجهزة",
             titleEn = "Device history",
             doesAr = "يرجّع الأجهزة المتسجلة من المسحات القديمة بنفس تفاصيل الشبكات.",
@@ -182,6 +192,7 @@ object ToolManifest {
         ToolDef(
             name = "radio_diff",
             category = ToolCategory.RADIO,
+            enCues = listOf("what is new", "what changed", "compare with", "since an hour ago"),
             titleAr = "إيه الجديد",
             titleEn = "What is new",
             doesAr = "يقارن دلوقتي بلحظة قبل كده: إيه اللي ظهر جديد وإيه اللي اختفى.",
@@ -198,6 +209,7 @@ object ToolManifest {
         ToolDef(
             name = "radio_watch",
             category = ToolCategory.RADIO,
+            enCues = listOf("watch the network", "watch network", "alert me when", "keep an eye on the network"),
             titleAr = "راقب شبكة",
             titleEn = "Watch a network",
             doesAr = "يضيف اسم شبكة لقائمة المراقبة، والتطبيق ينبّهه كل مرة تظهر.",
@@ -215,6 +227,7 @@ object ToolManifest {
         ToolDef(
             name = "radio_explain",
             category = ToolCategory.RADIO,
+            enCues = listOf("explain the network", "explain network", "tell me about the network", "explain the device"),
             titleAr = "اشرح شبكة أو جهاز",
             titleEn = "Explain a network or device",
             doesAr = "يشرح شبكة أو جهاز: الاسم، الشركة، أول وآخر ظهور، تاريخ الإشارة، وهل فيه حاجة مريبة.",
@@ -231,6 +244,7 @@ object ToolManifest {
         ToolDef(
             name = "radio_export",
             category = ToolCategory.RADIO,
+            enCues = listOf("export the networks", "export to wigle", "wigle file", "export to csv"),
             titleAr = "تصدير WiGLE",
             titleEn = "Export WiGLE",
             doesAr = "يكتب الشبكات المتسجلة في ملف CSV متوافق مع WiGLE على التليفون ويرجّع مساره.",
@@ -246,6 +260,7 @@ object ToolManifest {
         ToolDef(
             name = "debian_run",
             category = ToolCategory.DEBIAN,
+            enCues = listOf("in debian", "debian", "inside linux", "apt-get", "python3", "nmap", "tcpdump", "openssl s_client", "dig", "curl", "ssh ", "netcat", "nc -", "arpscan", "whois", "iw dev"),
             titleAr = "شل ديبيان",
             titleEn = "Debian shell",
             doesAr = "ينفّذ أمر جوه ديبيان الكاملة اللي جوه التطبيق: bash وapt وpython وnmap وكل أدوات لينكس، ويرجّع المخرجات.",
@@ -265,6 +280,7 @@ object ToolManifest {
         ToolDef(
             name = "shell_run",
             category = ToolCategory.SYSTEM,
+            enCues = listOf("android shell", "in the shell", "phone shell", "getprop", "pm list", "pm path", "dumpsys", "logcat", "/proc/net", "toybox", "ip neigh", "ip route", "netstat", "settings get", "wm size", "df -h", "am start", "ps -A", "ip addr"),
             titleAr = "شل أندرويد",
             titleEn = "Android shell",
             doesAr = "ينفّذ أمر في شل أندرويد نفسه (/system/bin/sh) على التليفون: أوامر أندرويد زي ls وcat وpm وgetprop. مش ديبيان، فمفيش bash ولا apt ولا python.",
@@ -284,6 +300,7 @@ object ToolManifest {
         ToolDef(
             name = "device_info",
             category = ToolCategory.SYSTEM,
+            enCues = listOf("device info", "battery", "free memory", "free storage", "phone model", "how much space"),
             titleAr = "معلومات الجهاز",
             titleEn = "Device info",
             doesAr = "يرجّع موديل التليفون، نسخة أندرويد، البطارية، الرام الفاضية، والتخزين الفاضي.",
@@ -296,6 +313,7 @@ object ToolManifest {
         ToolDef(
             name = "apps_list",
             category = ToolCategory.SYSTEM,
+            enCues = listOf("installed apps", "list apps", "is there an app", "which apps", "app called"),
             titleAr = "التطبيقات",
             titleEn = "Apps",
             doesAr = "يسرد التطبيقات المتثبتة، ولو فيه كلمة بحث يفلتر بيها.",
@@ -312,6 +330,7 @@ object ToolManifest {
         ToolDef(
             name = "files_list",
             category = ToolCategory.FILES,
+            enCues = listOf("list files", "files in", "what is in the folder", "list the folder"),
             titleAr = "قائمة ملفات",
             titleEn = "List files",
             doesAr = "يعرض محتويات مجلد على التليفون بأحجامها.",
@@ -328,6 +347,7 @@ object ToolManifest {
         ToolDef(
             name = "file_read",
             category = ToolCategory.FILES,
+            enCues = listOf("read the file", "read file", "show me the file", "cat the file", "open the file"),
             titleAr = "قراءة ملف",
             titleEn = "Read a file",
             doesAr = "يقرا أول سطور ملف نصي ويعرضها.",
@@ -347,6 +367,7 @@ object ToolManifest {
         ToolDef(
             name = "skills_list",
             category = ToolCategory.SELF,
+            enCues = listOf("the skills", "what did you learn", "learned skills"),
             titleAr = "المهارات",
             titleEn = "Skills",
             doesAr = "يعرض المهارات اللي اتعلمها في تلخيص الليل، وكل واحدة نجحت كام مرة وفشلت كام.",
@@ -359,6 +380,7 @@ object ToolManifest {
         ToolDef(
             name = "skill_save",
             category = ToolCategory.SELF,
+            enCues = listOf("save a skill", "save this as a skill", "remember this as a skill"),
             titleAr = "احفظ مهارة",
             titleEn = "Save a skill",
             doesAr = "يحفظ مهارة قابلة لإعادة الاستخدام: اسم، والأداة اللي تتنادى، والوسائط.",
@@ -378,6 +400,7 @@ object ToolManifest {
         ToolDef(
             name = "log_recent",
             category = ToolCategory.SELF,
+            enCues = listOf("action log", "what did you run", "what have you done", "recent actions"),
             titleAr = "سجل الأفعال",
             titleEn = "Action log",
             doesAr = "يرجّع سجل الأفعال: كل أداة نادها العقل بوسائطها ونتيجتها ووقتها.",
@@ -396,6 +419,7 @@ object ToolManifest {
         ToolDef(
             name = "repo_onboard",
             category = ToolCategory.REPO,
+            enCues = listOf("open the repo", "clone the repo", "github.com/", "gitlab.com/"),
             titleAr = "افتح ريبو",
             titleEn = "Open a repo",
             doesAr = "ياخد لينك ريبو، ينسخه جوه ديبيان، يقرا README، يقرر يشغله فين، ويشغّل نقطة البداية ويوريه الخطأ الحقيقي.",

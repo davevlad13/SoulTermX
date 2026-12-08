@@ -1,6 +1,7 @@
 package com.soultechnologies.soultermx.mind
 
 import com.soultechnologies.soultermx.control.Control
+import com.soultechnologies.soultermx.tools.CommandManifest
 import com.soultechnologies.soultermx.tools.ToolManifest
 import com.soultechnologies.soultermx.tools.Tools
 import org.json.JSONArray
@@ -35,6 +36,9 @@ object Prompt {
         // Generated from ToolManifest, which is also what generates the grammar below.
         sb.append(if (en) "Available tools as JSON:\n" else "الأدوات المتاحة كـ JSON:\n")
         sb.append(catalogue(names, lang))
+        // The command library, compressed: the phrases that map onto real commands on this phone.
+        sb.append(if (en) "Commands that work on this phone:\n" else "أوامر شغالة على التليفون ده:\n")
+        sb.append(CommandManifest.index())
         sb.append(if (en) TAIL_EN else TAIL)
         return sb.toString()
     }

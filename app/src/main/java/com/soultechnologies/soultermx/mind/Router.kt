@@ -1,5 +1,6 @@
 package com.soultechnologies.soultermx.mind
 
+import com.soultechnologies.soultermx.tools.ToolManifest
 import com.soultechnologies.soultermx.tools.Tools
 import org.json.JSONObject
 
@@ -24,6 +25,24 @@ object Router {
     // ---- what counts as a command and what counts as talk ----
     private val imperatives = listOf("امسح","نفذ","نفّذ","شغل","هات","وريني","اعرض","اقرا","اقرأ","افتح","احفظ","ضيف","راقب","صدّر","قارن","قولي","دور","خلي بالك","اعمل","فسر","جيب","بص")
     private val talkCues = listOf("ليه","لماذا","ازاي","ازاى","ايه رأيك","رأيك","هو ده","هل ","مش فاهم","نصيحة","بتشتغل","بتفهم","انت مين","ممكن تشرح","الفرق بين","يعني ايه","ايه معنى","ولا","اسرع","افضل","احسن","ولو","طب ولو","تنصحني","باي","ضعيف","بيسخن","بتسخن","سخن","بطيء","بطيئه","بيأثر","بيقطع","كل شويه","بيشوف","انصحك","انصحني","وحشه","سيئه","سيء","مش شغال","بيفصل","بيهنج","زفت","تعبان","اعمل ايه","اعمل إيه","واقع","واقف","فاصل","مقطوع","مش راضي","بيعلق","بتقطع","بتفصل","بتعلق","مش موجود","مش لاقي","مش متاح","بيسخن","بتسخن","ايه يعني","ينفع","تقيل","نصيح")
+
+    /**
+     * English, with no model: the cues come from ToolManifest, so a tool's English words live
+     * next to the tool and the command library's trigger phrases are checked against the same
+     * list. The longest matching cue wins, which keeps "scan the wifi" (radio_scan) apart from
+     * "nmap" (debian_run) when a sentence contains both ideas.
+     */
+    fun enFast(raw: String): Call? {
+        val t = raw.lowercase()
+        var best: Pair<String, Int>? = null
+        for (tool in ToolManifest.all) {
+            for (cue in tool.enCues) {
+                if (cue.isBlank() || !t.contains(cue.lowercase())) continue
+                if (best == null || cue.length > best!!.second) best = tool.name to cue.length
+            }
+        }
+        return best?.let { Call(it.first, JSONObject()) }
+    }
 
     private fun startsWord(t: String, w: String) = Regex("(?:^|[\\s،.؟!])" + Regex.escape(w)).containsMatchIn(t)
 
@@ -255,7 +274,7 @@ object Router {
                 return call("skills_list")
             t.contains("السجل") || t.contains("سجل الافعال") || t.contains("عملت ايه") ->
                 return call("log_recent", "limit" to (numOf(t) ?: 15))
-            else -> return null
+            else -> return enFast(raw)
         }
     }
 

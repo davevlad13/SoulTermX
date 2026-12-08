@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +40,18 @@ import com.soultechnologies.soultermx.tools.ToolManifest
  */
 @Composable
 fun ToolsScreen() {
+    var sub by remember { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = sub, containerColor = Panel, contentColor = Mint) {
+            Tab(selected = sub == 0, onClick = { sub = 0 }, text = { Text("Tools · الأدوات", fontSize = 12.sp) })
+            Tab(selected = sub == 1, onClick = { sub = 1 }, text = { Text("Commands · الأوامر", fontSize = 12.sp) })
+        }
+        if (sub == 0) ToolsTab() else CommandsScreen()
+    }
+}
+
+@Composable
+private fun ToolsTab() {
     var query by remember { mutableStateOf("") }
     val lang = Lang.current
     val groups = remember(query) { ToolManifest.grouped(query) }
