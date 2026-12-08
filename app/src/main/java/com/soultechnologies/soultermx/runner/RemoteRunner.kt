@@ -128,7 +128,7 @@ object RemoteRunner {
                 "dispatch rejected ${reply.code}",
             )
         }
-        return read(job, tok)
+        return read(job, tok, RUN_WINDOW_MS)
     }
 
     fun result(args: JSONObject): ToolResult {
@@ -142,36 +142,95 @@ object RemoteRunner {
         }
         val tok = token().trim()
         if (tok.isEmpty()) return noToken()
-        return read(job, tok)
+        return read(job, tok, RESULT_WINDOW_MS)
     }
 
-    /** Read the published result file once. */
-    private fun read(job: String, tok: String): ToolResult {
+    /**
+     * Read the result file until it appears or the window closes.
+     *
+     * A 404 is the normal answer while the container runs, so it is not an error. A 5xx is treated
+     * the same way: the file may still be written. Everything else that is not a result is a
+     * sentence for the mind.
+     */
+    private fun read(job: String, tok: String, windowMs: Long): ToolResult {
+        val start = now()
+        while (true) {
+            val reply = try {
+                transport.send(
+                    "GET",
+                    "$API/repos/$OWNER_REPO/contents/results/$job.json?ref=results",
+                    headers(tok),
+                    null,
+                )
+            } catch (e: IOException) {
+                return noNetwork()
+            }
+            when {
+                reply.code == 200 -> return parse(job, reply.body)
+                reply.code == 404 -> Unit
+                reply.code == 401 -> return refused()
+                reply.code == 403 && reply.headers["x-ratelimit-remaining"] == "0" -> return limited()
+                reply.code in 500..599 -> Unit
+                else -> return ToolResult(
+                    false,
+                    Txt.t(
+                        "GitHub answered HTTP ${reply.code} for the result of job $job.",
+                        "GitHub رد بكود ${reply.code} على نتيجة الشغل $job.",
+                    ),
+                    JSONObject().put("job_id", job).put("http", reply.code),
+                    "result http ${reply.code}",
+                )
+            }
+            if (now() - start + POLL_MS > windowMs) return outOfTime(job, tok, start)
+            sleep(POLL_MS)
+        }
+    }
+
+    /**
+     * Out of patience, and there are two different truths here.
+     *
+     * Either the job is still running, which is normal for a Docker build, or the workflow itself
+     * ended without publishing anything, which is a real failure and must not be reported as
+     * "still running" forever. The runs list tells them apart, and it is asked once, at the end.
+     */
+    private fun outOfTime(job: String, tok: String, since: Long): ToolResult {
         val reply = try {
             transport.send(
                 "GET",
-                "$API/repos/$OWNER_REPO/contents/results/$job.json?ref=results",
+                "$API/repos/$OWNER_REPO/actions/workflows/$WORKFLOW/runs?event=workflow_dispatch&per_page=5",
                 headers(tok),
                 null,
             )
         } catch (e: IOException) {
-            return noNetwork()
+            return stillRunning(job)
         }
-        return when {
-            reply.code == 200 -> parse(job, reply.body)
-            reply.code == 404 -> stillRunning(job)
-            reply.code == 401 -> refused()
-            reply.code == 403 && reply.headers["x-ratelimit-remaining"] == "0" -> limited()
-            else -> ToolResult(
-                false,
-                Txt.t(
-                    "GitHub answered HTTP ${reply.code} for the result of job $job.",
-                    "GitHub رد بكود ${reply.code} على نتيجة الشغل $job.",
-                ),
-                JSONObject().put("job_id", job).put("http", reply.code),
-                "result http ${reply.code}",
-            )
+        if (reply.code != 200) return stillRunning(job)
+        val runs = runCatching { JSONObject(reply.body).optJSONArray("workflow_runs") }.getOrNull()
+            ?: return stillRunning(job)
+        var newest: JSONObject? = null
+        for (i in 0 until runs.length()) {
+            val run = runs.optJSONObject(i) ?: continue
+            val created = runCatching {
+                java.time.Instant.parse(run.optString("created_at")).toEpochMilli()
+            }.getOrNull() ?: continue
+            if (created >= since) {
+                newest = run
+                break
+            }
         }
+        val run = newest ?: return stillRunning(job)
+        if (run.optString("status") != "completed") return stillRunning(job)
+        if (run.optString("conclusion") == "success") return stillRunning(job)
+        val url = run.optString("html_url", "")
+        return ToolResult(
+            false,
+            Txt.t(
+                "The run behind job $job ended without publishing a result (${run.optString("conclusion")}). $url",
+                "الشغل $job خلص على الـrunner من غير ما ينشر نتيجة (${run.optString("conclusion")}). $url",
+            ),
+            JSONObject().put("job_id", job).put("run_url", url),
+            "run failed without a result",
+        )
     }
 
     private fun parse(job: String, body: String): ToolResult {

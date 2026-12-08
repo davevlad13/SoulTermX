@@ -168,4 +168,41 @@ class RemoteRunnerTest {
         assertEquals("no dispatch on a check", 1, fake.calls.size)
         assertEquals("GET", fake.calls[0].first)
     }
+
+    @Test
+    fun `a job still running after the window hands back its id, not a hang`() {
+        var clock = 0L
+        RemoteRunner.now = { clock }
+        RemoteRunner.sleep = { clock += 30_000L }
+        val fake = Fake(Reply(204, ""), Reply(404, "{}"), Reply(404, "{}"), Reply(404, "{}"), Reply(200, """{"workflow_runs":[]}"""))
+        RemoteRunner.transport = fake
+        val r = RemoteRunner.run(JSONObject().put("command", "docker build ."))
+        assertTrue(r.summary.startsWith("still running"))
+        assertTrue(r.data.optString("job_id").isNotEmpty())
+    }
+
+    @Test
+    fun `a transient server error is waited out, not reported as a failure`() {
+        val done = """{"exit_code":0,"timed_out":false,"stdout":"ok","stderr":""}"""
+        var clock = 0L
+        RemoteRunner.now = { clock }
+        RemoteRunner.sleep = { clock += 1_000L }
+        RemoteRunner.transport = Fake(Reply(204, ""), Reply(500, "{}"), resultFile(done))
+        val r = RemoteRunner.run(JSONObject().put("command", "make"))
+        assertTrue(r.ok)
+    }
+
+    @Test
+    fun `a run that dies without publishing is a failure, not still running`() {
+        var clock = 0L
+        RemoteRunner.now = { clock }
+        RemoteRunner.sleep = { clock += 30_000L }
+        val runs = """{"workflow_runs":[{"status":"completed","conclusion":"failure","created_at":"1970-01-01T00:00:01Z","html_url":"https://github.com/x/runs/1"}]}"""
+        RemoteRunner.transport = Fake(
+            Reply(204, ""), Reply(404, "{}"), Reply(404, "{}"), Reply(404, "{}"), Reply(200, runs),
+        )
+        val r = RemoteRunner.run(JSONObject().put("command", "docker build ."))
+        assertEquals("run failed without a result", r.summary)
+        assertTrue(r.ar.contains("https://github.com/x/runs/1"))
+    }
 }
