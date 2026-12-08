@@ -73,3 +73,23 @@ sha256 matches `ModelConfig.kt`.
   saves both profiles at startup, so a stored 220 cannot be told apart from a value he chose, and
   his own setting wins. The slider now records that he chose one (`talker_tokens_chosen`) so a
   later migration can tell the difference.
+
+## The runner tools and the frozen prompt (Dec 8, ~4:15pm)
+
+- Branch `remote-run-prompt` (head 890a3a2) carries the next training prompt: `remote_run` and
+  `remote_result` in the manifest, their library entries, their index lines, the honest
+  "not available in this build yet" caveats, and the pins moved to the new strings.
+  **Full index 7,823 chars, sha256 `1507e42f10b0d46e931393f59140e93e78be6ccc4408497baf12f4f6c73efe21`**
+  (short index 7,387, `7f122fc9...`). Exact bytes in `docs/prompt-remote-run.txt` on that branch.
+- Main and `toolsmanifest` still pin the OLD prompt on purpose: the branch must not be merged or
+  built until a model trained on the new bytes exists, so a mistaken build fails instead of
+  shipping a mismatch.
+- Neither runner tool has an executor case, so neither can run. The dispatcher (two commits:
+  dispatch, then polling and failure paths) is planned but not written; the token is to be baked
+  in at build time from a repository secret with a Keystore override on the control screen.
+- Baselines: v2 = `mind-v2-Q4_K_M.gguf`, asset 850558924, sha256 `a1992b9b...`, 96.0% strict exact.
+  v10 = `mind-v2b-Q4_K_M.gguf`, asset 850748997, sha256
+  `a142c8c8cabf8ced4518623f85b5cb703f86e61ea80a0f2c63c215c851861def`, 97.3%, 0/40 false positives,
+  the fallback if the final run does not beat it. Both on the private tag `mind-v2-weights`.
+- The final model is trained on the 7,823-char prompt; when it lands the swap is one dispatch of
+  build.yml with `mind_url` and `tag=mind-v2`, then delivery is Ahmed's call.
