@@ -18,6 +18,15 @@ case "$TAG" in
   latest|mind1|mind-weights|diag) echo "refusing reserved tag: $TAG" >&2; exit 2 ;;
 esac
 
+# The corpus ships Debian manual pages, so the notices have to be in place before anything is
+# published. This is a release gate on purpose: it is the one check that must not be skipped when
+# the app stops being private.
+[ -f THIRD-PARTY-NOTICES.md ] || { echo "refusing: THIRD-PARTY-NOTICES.md is missing" >&2; exit 2; }
+grep -q "tools corpus" THIRD-PARTY-NOTICES.md \
+  || { echo "refusing: THIRD-PARTY-NOTICES.md does not cover the tools corpus" >&2; exit 2; }
+grep -q "manual pages" THIRD-PARTY-NOTICES.md \
+  || { echo "refusing: THIRD-PARTY-NOTICES.md does not name the manual pages" >&2; exit 2; }
+
 if [ -z "${GH_TOKEN:-}" ]; then
   [ -r "$VAULT" ] || { echo "no GH_TOKEN and no vault file at $VAULT" >&2; exit 2; }
   GH_TOKEN=$(cat "$VAULT")

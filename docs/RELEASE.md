@@ -30,6 +30,9 @@ Rules the script enforces:
 
 - refuses `latest`, `mind1`, `mind-weights`, `diag` (reserved)
 - refuses if local `HEAD` is not pushed
+- refuses unless `THIRD-PARTY-NOTICES.md` exists and still covers the tools corpus and its manual
+  pages, because those pages belong to the Debian packages they came from. The corpus is private
+  today; the moment it is handed to anyone else, that file has to be right first
 - fails if the run is not green, if the asset size differs from the built APK, or if the APK
   artifact was not stored (the workflow now fails on that instead of reporting success)
 
