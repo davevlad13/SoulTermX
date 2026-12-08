@@ -12,8 +12,9 @@ on:
     branches: [library-run]
     paths:
       - '.github/workflows/screen.yml'
-      - '.github/scripts/library-shot.py'
-      - 'app/src/main/java/com/soultechnologies/soultermx/ui/CorpusScreen.kt'
+      - 'app/src/main/**'
+      - 'app/src/test/java/com/soultechnologies/soultermx/LibraryScreenshotTest.kt'
+      - 'app/build.gradle.kts'
   workflow_dispatch:
     inputs:
       ref:
