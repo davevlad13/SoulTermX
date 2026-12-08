@@ -30,10 +30,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -44,7 +47,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.delay
 
 /**
- * The brand layer: the SoulTerm lockup, the splash and the start-screen header.
+ * The brand layer: the SoulTerm X lockup, the splash and the start-screen header.
  *
  * The mark is the SoulTerm ghost cropped to its painted box (res/drawable/ic_ghost_mark.xml,
  * ratio 0.580). Its height is set and the width follows, always. The name is IBM Plex Sans
@@ -64,7 +67,7 @@ val BrandFace: FontFamily = FontFamily(
 )
 
 /**
- * Ghost, gap, "SoulTerm". LTR inside an RTL document, never mirrored, never translated.
+ * Ghost, gap, "SoulTerm X". LTR inside an RTL document, never mirrored, never translated.
  */
 @Composable
 fun BrandLockup(
@@ -84,8 +87,10 @@ fun BrandLockup(
                 modifier = Modifier.height(markHeight),
             )
             Text(
-                text = "SoulTerm",
-                color = BrandInk.textHi,
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = BrandInk.textHi)) { append("SoulTerm ") }
+                    withStyle(SpanStyle(color = BrandInk.ember, fontWeight = FontWeight.Bold)) { append("X") }
+                },
                 fontFamily = BrandFace,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = nameSize,

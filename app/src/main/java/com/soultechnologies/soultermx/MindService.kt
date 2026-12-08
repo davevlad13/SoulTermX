@@ -25,7 +25,7 @@ class MindService : Service() {
         super.onCreate()
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "عقل SoulTerm", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL, "عقل SoulTerm X", NotificationManager.IMPORTANCE_LOW)
         )
         startForeground(NOTIF_ID, build("العقل صاحي"))
         runCatching {
@@ -56,7 +56,7 @@ class MindService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, CHANNEL)
-            .setContentTitle("SoulTerm")
+            .setContentTitle("SoulTerm X")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true)
