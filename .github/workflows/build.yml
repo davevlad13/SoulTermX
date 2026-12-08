@@ -22,7 +22,7 @@ on:
         required: false
         default: "4096"
       mind_nothink:
-        description: "true for a Qwen3 base that thinks unless told not to; false for Qwen2.5 (only used with mind_url)"
+        description: "Written straight into ModelConfig.noThink. true for a model with no think block (Qwen2.5 and the Hammer base we ship), false only for a Qwen3 base that thinks. Only used with mind_url."
         required: false
         default: "true"
       mind_display:
