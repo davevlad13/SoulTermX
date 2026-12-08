@@ -140,8 +140,12 @@ jobs:
 
       # Publishing is explicit: a push to main only builds. The release a build lands in is named
       # by the dispatch input, so nothing moves the latest tag unless it is asked for by name.
+      # The release asset is the delivery route. The account's Actions artifact quota (500 MB) cannot
+      # hold a 447 MB APK, so a tagged run still publishes when the artifact upload above goes red;
+      # the run stays red so nothing pretends the artifact exists, and the publish step proves what
+      # the release actually serves. It only publishes when the APK was really built and signed.
       - name: Publish tagged build
-        if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.tag != '' && steps.apk.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
