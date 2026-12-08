@@ -8,7 +8,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.printToString
+import androidx.test.core.app.ApplicationProvider
 import com.soultechnologies.soultermx.ui.CorpusScreen
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,6 +36,12 @@ class LibraryScreenshotTest {
 
     private val out = File("build/screens")
 
+    /** The app object is set by SoulApp on a device; the screen reads paths through it. */
+    @Before
+    fun setUp() {
+        Env.init(ApplicationProvider.getApplicationContext())
+    }
+
     private fun write(name: String) {
         out.mkdirs()
         val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
@@ -45,6 +53,16 @@ class LibraryScreenshotTest {
 
     @Test
     fun theLibraryScreenRenders() {
+        try {
+            render()
+        } catch (t: Throwable) {
+            // The CI log only prints the top frame; this puts the whole stack in the log.
+            t.printStackTrace(System.out)
+            throw t
+        }
+    }
+
+    private fun render() {
         compose.setContent { CorpusScreen() }
         compose.waitForIdle()
         println("TREE library:\n" + compose.onRoot().printToString(maxDepth = 6))

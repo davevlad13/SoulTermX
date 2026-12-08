@@ -99,7 +99,10 @@ android {
             it.maxHeapSize = "2g"
             // Name the test in the log as it starts: the corpus tests died with OutOfMemoryError
             // and the default report says only "Test worker", which is no use in CI.
-            it.testLogging { events("started", "failed") }
+            it.testLogging {
+                events("started", "failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
         }
     }
 
