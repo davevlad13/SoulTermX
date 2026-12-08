@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -89,10 +91,12 @@ class LibraryScreenshotTest {
         shot("library")
 
         // One chip from each filter row, so the filtered state is in the pictures too.
-        compose.onNodeWithText("أحمر").performClick()
+        // The word also appears as a badge on every red tool row, so take the chip itself: it is
+        // the first match, the one at the top of the screen.
+        compose.onAllNodesWithText("أحمر").onFirst().performClick()
         shot("library-red")
 
-        compose.onNodeWithText("شغال دلوقتي").performClick()
+        compose.onAllNodesWithText("شغال دلوقتي").onFirst().performClick()
         println("TREE filtered:\n" + compose.onRoot().printToString(maxDepth = 6))
         shot("library-red-runnable")
     }

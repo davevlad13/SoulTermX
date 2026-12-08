@@ -56,11 +56,14 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest --tests "*LibraryScreenshotTest*"
 
       - name: Keep the pictures on the private release
+        # Even when the render test fails, keep whatever it managed to draw: a half-finished run
+        # still tells you what the screen looks like.
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -l app/build/screens/
           gh release view screens >/dev/null 2>&1 || \
             gh release create screens --title "rendered screens" --prerelease --notes "rendered screens"
-          gh release upload screens app/build/screens/*.png --clobber
+          gh release upload screens app/build/screens/*.png --clobber || true
           gh release view screens --json assets --jq '.assets[] | "\(.name) \(.size)"'
