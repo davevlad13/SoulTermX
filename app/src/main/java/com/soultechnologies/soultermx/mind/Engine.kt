@@ -105,6 +105,25 @@ object Engine {
         turnDecoded += stats.decoded
     }
 
+    private var handle = 0L
+    private var ctx = 2048
+    private val lock = ReentrantLock()
+
+    /**
+     * Where the decoded tool catalogue is kept between sessions. Reading it back is what stops
+     * the first command after a cold start from paying for the whole catalogue again.
+     */
+    private var prefixState = ""
+
+    private fun prefixStatePath(): String {
+        if (prefixState.isEmpty()) {
+            val dir = File(com.soultechnologies.soultermx.Env.files, "mind")
+            runCatching { dir.mkdirs() }
+            prefixState = File(dir, "router-prefix.bin").absolutePath
+        }
+        return prefixState
+    }
+
     fun threads(): Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
 
     fun load(file: File, nCtx: Int = 2048): Boolean = lock.withLock {
