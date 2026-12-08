@@ -111,11 +111,15 @@ Things that are not a tool:
 """
 
     /**
-     * Qwen3 opens every answer with a think block. We open and close it ourselves, so the
-     * model has nothing to think in and goes straight to the tool call the grammar allows.
+     * The bytes between the assistant role and the call, and nothing else.
+     *
+     * A base with no think block at all (Qwen2.5) gets one newline and then the brace, which is
+     * exactly what the training harness wrote: `<|im_start|>assistant\n{`. A base that does think
+     * (Qwen3) gets a closed think block prefilled so it has nothing to think in and goes straight
+     * to the call the grammar allows. The exact bytes are pinned by ModelConfigTest.
      */
-    private fun assistantHead(): String =
-        if (Models.config().noThink) "\n\n\n\n" else ""
+    fun assistantPrefix(noThink: Boolean = Models.config().noThink): String =
+        assistantOpen(if (noThink) "" else "\n\n\n\n")
 
     /** The system prompt, decoded once and reused from the KV snapshot for every command. */
     fun routerPrefix(lang: Lang = MindLang.current, fullIndex: Boolean = true): String =
@@ -123,7 +127,7 @@ Things that are not a tool:
 
     /** Everything that changes per command. */
     fun routerRest(user: String): String =
-        user + tpl.turnEnd + "\n" + assistantOpen(assistantHead())
+        user + tpl.turnEnd + "\n" + assistantPrefix()
 
     fun chat(system: String, user: String, assistantPrefix: String = ""): String =
         systemTurn(system) + userTurn(user) + assistantOpen(assistantPrefix)

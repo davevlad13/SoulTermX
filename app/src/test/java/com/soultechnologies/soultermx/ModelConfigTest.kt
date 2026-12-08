@@ -1,6 +1,7 @@
 package com.soultechnologies.soultermx
 
 import com.soultechnologies.soultermx.mind.ModelConfigs
+import com.soultechnologies.soultermx.mind.Prompt
 import com.soultechnologies.soultermx.mind.Templates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -80,8 +81,23 @@ class ModelConfigTest {
         assertTrue("the bundled mind is a real quantised file", d.bytes > 100_000_000L)
         assertTrue("the bundled mind carries a hash", Regex("^[0-9a-f]{64}$").matches(d.sha256))
         assertEquals("chatml", d.templateId)
-        assertTrue("the bundled mind has nothing to think in, so the think block is closed for it", d.noThink)
+        assertTrue("the bundled mind has no think block, so the head is a single newline", d.noThink)
         // Nothing may download on first run: the default must not have a URL at all.
         assertTrue(d.url.isEmpty())
+    }
+
+    @Test
+    fun `the assistant head is one newline and then the brace`() {
+        // What the training harness wrote, byte for byte: `<|im_start|>assistant\n{`.
+        // Four newlines here instead of one is a different prefix from the one the model was
+        // trained and scored on, which costs rows quietly, so the bytes are pinned.
+        assertEquals("<|im_start|>assistant\n", Prompt.assistantPrefix(noThink = true))
+        // A base that does think gets a closed think block prefilled instead.
+        assertEquals("<|im_start|>assistant\n\n\n\n\n", Prompt.assistantPrefix(noThink = false))
+        // And the shipped base is the first of those two.
+        assertEquals(
+            "<|im_start|>assistant\n",
+            Prompt.assistantPrefix(ModelConfigs.DEFAULT.noThink),
+        )
     }
 }

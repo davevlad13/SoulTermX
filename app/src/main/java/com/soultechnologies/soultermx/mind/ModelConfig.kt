@@ -31,7 +31,11 @@ data class ModelConfig(
     val ctx: Int,
     /** One line of Arabic-facing detail under the name on the settings screen. */
     val note: String,
-    /** True when the base thinks before answering unless the prompt opens a closed think block. */
+    /**
+     * True when the base has no think block at all, so the assistant head is a single newline and
+     * then the brace. False when it does think (Qwen3) and the prompt has to open a closed think
+     * block to keep it quiet. See [Prompt.assistantPrefix]: the exact bytes are pinned by a test.
+     */
     val noThink: Boolean = false,
 )
 
@@ -105,6 +109,7 @@ object ModelConfigs {
         // derived in C++ as min(ctx, 1024), so this number does not double the cache.
         ctx = 4096,
         note = "الموديل المتدرب بتاعنا، جوّه التطبيق. مفيش تنزيل ومش محتاج نت خالص.",
+        // Qwen2.5: no think block anywhere, so the head is one newline and then the call.
         noThink = true,
     )
 
@@ -126,7 +131,8 @@ object ModelConfigs {
             templateId = "chatml",
             ctx = 4096,
             note = "397 ميجا على القرص، حوالي 0.45 جيجا رام وهو محمّل. موديل واحد للاختيار والكلام، والتفكير مقفول.",
-            noThink = true,
+            // Abliterated Qwen3 still thinks, so the prompt opens a closed block for it.
+            noThink = false,
         ),
         ModelConfig(
             id = "qwen05_abl",
