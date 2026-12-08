@@ -45,9 +45,9 @@ object Engine {
             if (genTokens <= 0 && prefillMs <= 0) return ""
             val sb = StringBuilder()
             sb.append("prefill ").append(prefillMs).append(" ms")
-            sb.append(" · gen ").append(String.format("%.1f", genMs / 1000.0)).append(" s")
+            sb.append(" · gen ").append(String.format(java.util.Locale.US, "%.1f", genMs / 1000.0)).append(" s")
             if (genTokens > 0) {
-                sb.append(" · ").append(String.format("%.1f", tokensPerSec)).append(" tok/s")
+                sb.append(" · ").append(String.format(java.util.Locale.US, "%.1f", tokensPerSec)).append(" tok/s")
                 sb.append(" · ").append(genTokens).append(" tok")
             }
             if (reused > 0) sb.append(" · cached ").append(reused)
