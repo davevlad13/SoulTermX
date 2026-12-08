@@ -88,7 +88,13 @@ android {
         }
     }
 
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        // The 342-tool library makes the corpus tests read the whole index, and the default test
+        // JVM died with OutOfMemoryError on the first run that did so. 2 GB is for the test JVM
+        // only; the app on the phone is untouched.
+        unitTests.all { it.maxHeapSize = "2g" }
+    }
 
     lint {
         disable += setOf("SdCardPath", "ExpiredTargetSdkVersion", "ChromeOsAbiSupport", "GradleDependency")
