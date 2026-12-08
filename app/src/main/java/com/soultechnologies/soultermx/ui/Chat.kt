@@ -103,7 +103,7 @@ fun ChatScreen() {
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.padding(14.dp)) {
-                            Text("أنا عقل SoulTerm X", color = Mint, fontWeight = FontWeight.Bold)
+                            Text("أنا عقل SoulTerm", color = Mint, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 "بشتغل جوه التليفون من غير نت. قولي «امسح» أشوف الواي فاي حواليك، " +
