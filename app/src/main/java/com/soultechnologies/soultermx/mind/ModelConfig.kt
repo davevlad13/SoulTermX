@@ -101,7 +101,9 @@ object ModelConfigs {
         bytes = 396_704_608L,
         sha256 = "c25715e2551e37c3b2283cefc9d5f1c5c292f3672228a1b00cc2d16dcc946df1",
         templateId = "chatml",
-        ctx = 2048,
+        // The router window: the full command index plus his sentence. The answer context is
+        // derived in C++ as min(ctx, 1024), so this number does not double the cache.
+        ctx = 4096,
         note = "الموديل المتدرب بتاعنا، جوّه التطبيق. مفيش تنزيل ومش محتاج نت خالص.",
         noThink = true,
     )
@@ -122,7 +124,7 @@ object ModelConfigs {
             bytes = 396_704_896L,
             sha256 = "405ecd904c83015cabaf2f30a8ecb52b5d71711752a78a363f7abad5fa1b5c97",
             templateId = "chatml",
-            ctx = 2048,
+            ctx = 4096,
             note = "397 ميجا على القرص، حوالي 0.45 جيجا رام وهو محمّل. موديل واحد للاختيار والكلام، والتفكير مقفول.",
             noThink = true,
         ),
@@ -134,7 +136,7 @@ object ModelConfigs {
             bytes = 397_808_512L,
             sha256 = "eddb18fbeee320a9eca35cefc88efdb938d9ebe106922f3d91e261f3cbc1c9f6",
             templateId = "chatml",
-            ctx = 2048,
+            ctx = 4096,
             note = "البوق السريع. صغير أوي إنه يختار الأداة لوحده: سيبه موديل تاني لو عايز الكلام أرخص.",
         ),
         ModelConfig(
@@ -145,7 +147,7 @@ object ModelConfigs {
             bytes = 986_049_088L,
             sha256 = "59aa9f44bde5349dbe292d7024d197db605f422b8baf65f3246a59abbde4e8e9",
             templateId = "chatml",
-            ctx = 1536,
+            ctx = 4096,
             note = "986 ميجا على القرص، حوالي 1.1 جيجا رام. عربي أحسن، أبطأ، وتقيل على موبايل 4 جيجا.",
         ),
     )

@@ -25,7 +25,7 @@ object Prompt {
     fun system(
         names: List<String> = Tools.enabledNames(),
         lang: Lang = Lang.current,
-        fullIndex: Boolean = false,
+        fullIndex: Boolean = true,
     ): String {
         // A plain JVM run has no phone to read his profile from: fall back to the shipped defaults
         // instead of throwing, so the exact prompt can be exported by this same code path.
@@ -114,7 +114,7 @@ Things that are not a tool:
         if (Models.config().noThink) "\n\n\n\n" else ""
 
     /** The system prompt, decoded once and reused from the KV snapshot for every command. */
-    fun routerPrefix(lang: Lang = Lang.current, fullIndex: Boolean = false): String =
+    fun routerPrefix(lang: Lang = Lang.current, fullIndex: Boolean = true): String =
         systemTurn(system(lang = lang, fullIndex = fullIndex)) + tpl.open("user")
 
     /** Everything that changes per command. */

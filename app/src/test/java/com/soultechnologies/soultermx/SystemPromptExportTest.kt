@@ -18,7 +18,7 @@ class SystemPromptExportTest {
     @Test
     fun `the shipped English prompt is exported`() {
         val names = ToolManifest.all.filter { !it.matcherOnly }.map { it.name }
-        val prompt = Prompt.system(names, Lang.EN)
+        val prompt = Prompt.system(names, Lang.EN, fullIndex = false)
 
         // It has to be the whole thing: persona, catalogue, command library, rules.
         assertTrue("persona missing", prompt.contains("You are \"Lina\""))
@@ -41,6 +41,11 @@ class SystemPromptExportTest {
 
         // The variant the trainers get next: every command in its shortest usable form.
         val full = Prompt.system(names, Lang.EN, fullIndex = true)
+        // What the app actually ships is the full index: the default must not be the short one.
+        assertTrue(
+            "the shipped prompt must carry the full command index",
+            Prompt.system(names, Lang.EN).contains("- debian_run: nmap -sn <net>")
+        )
         assertTrue("the full index is missing", full.contains("- debian_run: nmap -sn <net>"))
         assertFalse("a matcher-only tool must never reach the model", full.contains("repo_onboard"))
         assertFalse("no placeholder url in the prompt", full.contains("owner/repo"))

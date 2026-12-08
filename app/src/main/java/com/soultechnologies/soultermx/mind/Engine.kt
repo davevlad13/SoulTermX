@@ -128,7 +128,7 @@ object Engine {
 
     fun threads(): Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
 
-    fun load(file: File, nCtx: Int = 2048): Boolean = lock.withLock {
+    fun load(file: File, nCtx: Int = 4096): Boolean = lock.withLock {
         if (ready && loadedFile == file.path) return true
         unloadLocked()
         state = "بحمّل الموديل… (${file.length() / 1048576} ميجا)"
