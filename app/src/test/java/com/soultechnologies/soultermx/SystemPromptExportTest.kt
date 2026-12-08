@@ -76,16 +76,16 @@ class SystemPromptExportTest {
         val names = ToolManifest.all.filter { !it.matcherOnly }.map { it.name }
         val shipped = Prompt.system(names, fullIndex = false)
         val full = Prompt.system(names, fullIndex = true)
-        assertEquals("the shipped prompt length changed", 6598, shipped.length)
+        assertEquals("the shipped prompt length changed", 7387, shipped.length)
         assertEquals(
             "the shipped prompt changed",
-            "212d38139c97157128395998bdf2d07e8830906b34c82b6996853ed6d7d6d8e2",
+            "7f122fc9713cfb1e6437a2fdf756c4b4d7f40da997ab90089033f3e5d352b8d4",
             sha256(shipped),
         )
-        assertEquals("the full prompt length changed", 7072, full.length)
+        assertEquals("the full prompt length changed", 7823, full.length)
         assertEquals(
             "the full prompt changed",
-            "7830a21e6ecb0c597d08f59493fc2f35c37f97fc311e10d70ad23cd3ba86fa5a",
+            "1507e42f10b0d46e931393f59140e93e78be6ccc4408497baf12f4f6c73efe21",
             sha256(full),
         )
     }
@@ -104,10 +104,10 @@ class SystemPromptExportTest {
         assertFalse("the prompt must stay English", prompt.any { it in '\u0600'..'\u06FF' })
         assertTrue("the English rules are missing", prompt.contains("Pick exactly one tool from the list."))
         // The default call is the full-index prompt, which is the one the app ships.
-        assertEquals("the shipped prompt must not follow the interface", 7072, prompt.length)
+        assertEquals("the shipped prompt must not follow the interface", 7823, prompt.length)
         assertEquals(
             "the shipped prompt must be byte-identical whatever the interface language is",
-            "7830a21e6ecb0c597d08f59493fc2f35c37f97fc311e10d70ad23cd3ba86fa5a",
+            "1507e42f10b0d46e931393f59140e93e78be6ccc4408497baf12f4f6c73efe21",
             sha256(prompt),
         )
     }

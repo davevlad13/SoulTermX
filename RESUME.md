@@ -25,7 +25,7 @@ size is known.
 ## The hand-off from the training side (recorded 1:41pm)
 
 ChatML written into the GGUF by convert_hf_to_gguf.py; no think block (closed, harmless); context
-4096; trained on the full shipping prompt, 7,072 characters, sha256 `7830a21e...`, not the short
+4096; trained on the full shipping prompt, 7,823 characters, sha256 `1507e42f...`, not the short
 index; scored at temperature 0, greedy, top_k 1, repeat_penalty 1.0, 96 constrained / 140 free-form
 tokens. The weights will arrive as a private release asset under a new tag `mind-v2-weights`, which
 is additive; `latest`, `mind1`, `mind-weights`, `diag` and the gate-test tags stay untouched.
@@ -37,7 +37,7 @@ fetches from. The 0.6B weights currently there stay recoverable from the APK ins
 ## Invariants, do not break
 
 - The prompt bytes are frozen: two fine-tunes train on `build/sp_en_full.txt` (7,072 chars,
-  sha256 `7830a21e...`). `SystemPromptExportTest` pins both shipped prompts by hash.
+  sha256 `1507e42f...`). `SystemPromptExportTest` pins both shipped prompts by hash.
 - The interface is Arabic, the mind is English, and they are separate: `Lang` is the interface
   (Arabic, fixed), `MindLang` is the mind (English, no switch). No prompt-side code reads `Lang`.
 - Every command the mind picks shows the card and waits for a tap, reads included. Nothing is

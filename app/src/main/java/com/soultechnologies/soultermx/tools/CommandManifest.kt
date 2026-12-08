@@ -305,6 +305,11 @@ object CommandManifest {
             "build the docker image on the runner",
             "Needs the off-phone runner, and dispatching to it is not available in this build yet.", brief = "build the docker image"),
 
+        CommandDef("runner-job-result", "remote_result", "containers", "Collect a runner job's result", "هات نتيجة شغل الـrunner",
+            "Read the result of a job that said it was still running.",
+            """{"job_id":"3f9c1d7a"}""", Safety.READ_ONLY,
+            "check the runner job again",
+            "Needs the off-phone runner, and dispatching to it is not available in this build yet.", brief = "check job <id> again"),
     )
 
     fun byTool(tool: String): List<CommandDef> = all.filter { it.tool == tool }

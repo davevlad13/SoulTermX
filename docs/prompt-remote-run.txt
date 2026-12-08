@@ -21,6 +21,7 @@ Available tools as JSON:
 {"name":"skill_save","desc":"Save a reusable skill: a name, the tool to call and the arguments to call it with.","args":{"name":"string required: a short name for the skill","tool":"string required: the tool to call","args":"object optional: the tool arguments as JSON"},"example":"save a skill called network check that runs radio_scan"}
 {"name":"log_recent","desc":"Return the action log: every tool the mind called, with its arguments, result and time.","args":{"limit":"int optional: how many rows to return, 1 to 100"},"example":"show me the action log"}
 {"name":"remote_run","desc":"Run one command inside a Docker container on the off-phone runner and return its output.","args":{"command":"string required: the command to run inside the container","image":"string optional: Docker image, default ubuntu:24.04","timeout_seconds":"int optional: max seconds, default 300"},"example":"build the docker image on the runner"}
+{"name":"remote_result","desc":"Collect the result of a runner job that was still running. Use it only for a job id an earlier remote_run returned; to start work, call remote_run.","args":{"job_id":"string required: the job id remote_run returned"},"example":"check the docker job again"}
 Commands that work on this phone:
 - radio_scan: scan 15s | scan 30s
 - radio_now: visible now
@@ -41,6 +42,7 @@ Commands that work on this phone:
 - skill_save: save skill <name> <tool> {args}
 - log_recent: last 20 actions
 - remote_run: docker <command> | build the docker image
+- remote_result: check job <id> again
 
 Rules:
 - Pick exactly one tool from the list. Never invent a tool that is not there.

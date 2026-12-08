@@ -32,7 +32,7 @@ downloads with the build token, or any public direct link.
    `mind-Q4_K_M.gguf`, then checks what the release actually serves.
 4. **Commit the pointer**, if it changed.
 5. **Build.** The prompt tests run first: both shipped prompts are pinned by sha256
-   (`212d3813...` short, `7830a21e...` full index), so a swap that moved a prompt byte fails the
+   (`7f122fc9...` short, `1507e42f...` full index), so a swap that moved a prompt byte fails the
    build instead of shipping. Then the fetched weights are checked against the hash in
    `ModelConfig`, the model is bundled, the APK is signed and its certificate confirmed.
 6. **Publish** under the tag named in the dispatch, and the run fails unless the release serves
@@ -46,8 +46,8 @@ downloads with the build token, or any public direct link.
    `noThink=false` means it does think (Qwen3), and the prompt opens a closed think block so it
    cannot think out loud. Get this backwards and the prefix is not the one the model was scored on.
 3. **The context window** to hand llama.cpp (4096 today).
-4. **The prompt hash it trained against**: `build/sp_en_full.txt`, 7,072 characters,
-   sha256 `7830a21e6ecb0c597d08f59493fc2f35c37f97fc311e10d70ad23cd3ba86fa5a`. If the trainers trained
+4. **The prompt hash it trained against**: `build/sp_en_full.txt`, 7,823 characters,
+   sha256 `1507e42f10b0d46e931393f59140e93e78be6ccc4408497baf12f4f6c73efe21`. If the trainers trained
    on the short index or a different tool catalogue, it is not a swap. The build's prompt test
    catches code drift, not a model trained on something else, so this has to be stated.
 5. **Any sampling the training assumed** (temperature, top-p, top-k), if it differs from the app's

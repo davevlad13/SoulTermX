@@ -464,6 +464,30 @@ object ToolManifest {
             needsAr = "نت، وتوكن GitHub.",
             needsEn = "internet and the GitHub token.",
         ),
+
+        // The other half of a job that outlived its turn. It exists so the mind can come back to a
+        // job it started, and for nothing else: the words say so, because a model that treats this
+        // as a general "get a result" tool would stop starting work and start asking for it.
+        ToolDef(
+            name = "remote_result",
+            category = ToolCategory.REPO,
+            enCues = listOf("check the docker job", "is the docker job done", "the runner job again"),
+            titleAr = "نتيجة شغل الـrunner",
+            titleEn = "Result of a runner job",
+            doesAr = "يجيب نتيجة شغل على الـrunner لسه ما خلصش. للأمر اللي remote_run رجّع إنه لسه شغال بس؛ لو عايز تبدأ شغل جديد، دي remote_run.",
+            doesEn = "Collect the result of a runner job that was still running. Use it only for a job id an earlier remote_run returned; to start work, call remote_run.",
+            params = listOf(
+                ToolParamDef("job_id", "string", "رقم الشغل اللي remote_run رجّعه", true, en = "the job id remote_run returned"),
+            ),
+            returnsAr = "مخرجات الأمر وكود الخروج، أو إنه لسه شغال، أو سبب الفشل.",
+            returnsEn = "the command's output and exit code, or that it is still running, or why it failed.",
+            exampleAr = "اتأكد من شغل الـdocker اللي بدأته",
+            exampleEn = "check the docker job again",
+            exampleArgs = "{\"job_id\":\"3f9c1d7a\"}",
+            writes = false,
+            needsAr = "نت، وتوكن GitHub.",
+            needsEn = "internet and the GitHub token.",
+        ),
     )
 
     fun byName(name: String): ToolDef? = all.firstOrNull { it.name == name }
