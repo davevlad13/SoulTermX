@@ -44,7 +44,7 @@ object Prompt {
         sb.append(catalogue(names, lang))
         // The command library, compressed: the phrases that map onto real commands on this phone.
         sb.append(if (en) "Commands that work on this phone:\n" else "أوامر شغالة على التليفون ده:\n")
-        sb.append(if (fullIndex) CommandManifest.indexFull() else CommandManifest.index())
+        sb.append(if (fullIndex) CommandManifest.indexFull(names = names) else CommandManifest.index(names = names))
         sb.append(if (en) TAIL_EN else TAIL)
         return sb.toString()
     }

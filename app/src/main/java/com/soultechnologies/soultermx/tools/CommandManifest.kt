@@ -289,7 +289,7 @@ object CommandManifest {
         CommandDef("repo-open", "repo_onboard", "repos", "Open a repository", "افتح ريبو",
             "Clone a repo inside Debian, read it, and run its entry point.",
             """{"url":"https://github.com/owner/repo"}""", Safety.CHANGES,
-            "open the repo https://github.com/owner/repo", brief = "clone <repo url>"),
+            "open the repo from a github link", brief = "clone <repo url>"),
     )
 
     fun byTool(tool: String): List<CommandDef> = all.filter { it.tool == tool }
@@ -322,9 +322,9 @@ object CommandManifest {
      * it can map a request onto a known command instead of inventing one. Capped, because the
      * model's context is 2048 tokens and the tool catalogue already lives in it.
      */
-    fun index(maxPerTool: Int = 3, maxChars: Int = 1300): String {
+    fun index(maxPerTool: Int = 3, maxChars: Int = 1300, names: List<String>? = null): String {
         val sb = StringBuilder()
-        for (t in ToolManifest.all) {
+        for (t in offered(names)) {
             val rows = byTool(t.name).take(maxPerTool)
             if (rows.isEmpty()) continue
             val line = "- " + t.name + ": " + rows.joinToString(" | ") { it.trigger } + "\n"
@@ -339,9 +339,9 @@ object CommandManifest {
      * by tool. That is what he asked for at 2am: a syntax it can copy, not a phrase it has to
      * guess a syntax from. The short [index] stays as the fallback.
      */
-    fun indexFull(maxChars: Int = 4000): String {
+    fun indexFull(maxChars: Int = 4000, names: List<String>? = null): String {
         val sb = StringBuilder()
-        for (t in ToolManifest.all) {
+        for (t in offered(names)) {
             val rows = byTool(t.name)
             if (rows.isEmpty()) continue
             val line = "- " + t.name + ": " + rows.joinToString(" | ") { it.brief.ifBlank { it.trigger } } + "\n"
@@ -350,6 +350,14 @@ object CommandManifest {
         }
         return sb.toString()
     }
+
+    /**
+     * The tools an index may name: exactly the ones the catalogue offered. A matcher-only tool
+     * like repo_onboard is never offered to the model, so it must never appear in its index
+     * either: that would teach it a tool it cannot call.
+     */
+    private fun offered(names: List<String>?): List<ToolDef> =
+        ToolManifest.all.filter { t -> !t.matcherOnly && (names == null || t.name in names) }
 
     fun countFor(tool: String): Int = all.count { it.tool == tool }
 }

@@ -27,6 +27,8 @@ class SystemPromptExportTest {
         assertTrue("rules missing", prompt.contains("Pick exactly one tool from the list."))
         assertTrue("a tool line is missing", prompt.contains("\"name\":\"radio_scan\""))
         assertTrue("the command index is empty", prompt.contains("- debian_run: "))
+        assertFalse("a matcher-only tool must never reach the model: repo_onboard", prompt.contains("repo_onboard"))
+        assertFalse("no placeholder url in the prompt", prompt.contains("owner/repo"))
         assertFalse(
             "the English prompt must not carry Arabic",
             prompt.any { it in '\u0600'..'\u06FF' }
@@ -40,6 +42,8 @@ class SystemPromptExportTest {
         // The variant the trainers get next: every command in its shortest usable form.
         val full = Prompt.system(names, Lang.EN, fullIndex = true)
         assertTrue("the full index is missing", full.contains("- debian_run: nmap -sn <net>"))
+        assertFalse("a matcher-only tool must never reach the model", full.contains("repo_onboard"))
+        assertFalse("no placeholder url in the prompt", full.contains("owner/repo"))
         for (c in CommandManifest.all) {
             val brief = c.brief.ifBlank { c.trigger }
             assertTrue("${c.id}: «$brief» is not in the full index", full.contains(brief))
