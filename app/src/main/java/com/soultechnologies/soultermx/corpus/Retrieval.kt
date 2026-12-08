@@ -42,7 +42,7 @@ object Retrieval {
     fun augment(ctx: Context, text: String, maxTools: Int = 3, maxExamples: Int = 2): String? {
         val hits = score(index(ctx), text, maxTools)
         if (hits.isEmpty()) return null
-        return block(hits, text) { i -> Corpus.entry(ctx, i) }?.let { it.take(700) }
+        return block(hits, text, entry = { i -> Corpus.entry(ctx, i) })?.let { it.take(700) }
     }
 
     private val stop = setOf(
@@ -120,7 +120,7 @@ object Retrieval {
      * of the corpus, nothing written for this: an example whose command shares a word with his
      * sentence wins, otherwise the first ones are as good as any.
      */
-    fun block(hits: List<Idx>, text: String, entry: (Int) -> JSONObject?, maxExamples: Int = 2): String? {
+    fun block(hits: List<Idx>, text: String, maxExamples: Int = 2, entry: (Int) -> JSONObject?): String? {
         val tokens = words(text)
         val sb = StringBuilder("Library:\n")
         var any = false
