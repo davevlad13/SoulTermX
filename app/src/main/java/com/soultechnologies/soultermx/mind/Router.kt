@@ -190,8 +190,10 @@ object Router {
 
         // Asking about a job he already started is remote_result, never a fresh dispatch: "اتأكد من
         // شغل الـdocker اللي بدأته" is a question about a running job, not a new build.
-        val asksAboutAResult = t.contains("اتأكد") || t.contains("النتيجه") || t.contains("النتيجة") ||
-            t.contains("بدأته") || t.contains("لسه شغال")
+        // t is normalized (أ becomes ا, ة becomes ه), so the cues have to be normalized too or the
+        // comparison silently never matches.
+        val asksAboutAResult = listOf("اتأكد", "النتيجة", "بدأته", "لسه شغال")
+            .any { t.contains(Arabic.normalize(it)) }
         if (asksAboutAResult && (t.contains("docker") || t.contains("دوكر") || t.contains("runner") || t.contains("رانر"))) {
             return call("remote_result")
         }
