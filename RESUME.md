@@ -113,3 +113,13 @@ sha256 matches `ModelConfig.kt`.
   built from **Qwen2.5-Coder-1.5B-Instruct, Apache 2.0, no commercial restriction**: if he ever
   wants to sell it, the fix is retraining the same data on the Qwen base. That is his decision, not
   ours, and nothing changes until he makes it.
+
+## Which branch a build comes from, and what the delivery message must say
+
+- **A build must be dispatched from `toolsmanifest`, never from `main`.** `main` is at `fcb16ed` and
+  is behind everything from 8 December; a build from main would ship yesterday's app. The swap
+  dispatch uses `ref: toolsmanifest` for exactly this reason.
+- The delivery message for the final build must say, in plain words, that this build fixes a string
+  that promised something the app could not do: `repo_onboard` used to tell him it would send work to
+  the off-phone runner, and nothing in the app could dispatch. It shipped that way in the APK he
+  already has. He should not have to discover it himself.
