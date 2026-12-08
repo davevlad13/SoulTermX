@@ -30,10 +30,10 @@ class RetrievalTest {
     @Test
     fun aPingSweepFindsNmapWithRealCommands() {
         val block = blockFor("run a ping sweep on my network")
+        println("BLOCK ping sweep ->\n$block")
         assertNotNull("nothing matched a ping sweep", block)
         assertTrue("nmap is not in the block: $block", block!!.contains("nmap"))
-        assertTrue("no nmap command in the block: $block", Regex("(?m)^nmap: .+nmap ").containsMatchIn(block))
-        println("BLOCK ping sweep ->\n$block")
+        assertTrue("no nmap command in the block: $block", Regex("(?m)^nmap: nmap ").containsMatchIn(block))
     }
 
     @Test
