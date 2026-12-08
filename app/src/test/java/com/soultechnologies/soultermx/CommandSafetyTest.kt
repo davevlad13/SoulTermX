@@ -12,9 +12,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The tap before a command runs. Looking and asking stays instant; anything that writes, deletes,
- * installs or leaves the phone waits for one tap, and a program the classifier has never seen waits
- * too, because a list can only ever be a best guess.
+ * The tap before a command runs. Every command the mind picks waits for one tap, reads included:
+ * Ahmed's rule, "انا عايز كل حاجه بعد اذني". The verdict no longer decides whether he is asked, only
+ * what the card says, so these tests pin two things: that nothing gets through without a tap, and
+ * that the label on the card still describes the command correctly.
  */
 class CommandSafetyTest {
 
@@ -120,11 +121,35 @@ class CommandSafetyTest {
     }
 
     @Test
-    fun aCommandOnlyAsksWhenItIsNotARead() {
-        // What the mind checks before it runs anything: only READ_ONLY goes straight through.
-        assertFalse(CommandSafety.classify("ls /sdcard") != Verdict.READ_ONLY)
-        assertTrue(CommandSafety.classify("rm /sdcard/x") != Verdict.READ_ONLY)
-        assertTrue(CommandSafety.classify("frobnicate --x") != Verdict.READ_ONLY)
+    fun everyCommandAsksIncludingAPlainRead() {
+        // What the mind checks before it runs anything: every verdict asks, a read included.
+        for (verdict in Verdict.values()) {
+            assertTrue("$verdict must ask", CommandSafety.mustAsk(verdict))
+        }
+        assertEquals(Verdict.READ_ONLY, CommandSafety.classify("ls /sdcard"))
+        assertTrue(CommandSafety.mustAsk(CommandSafety.classify("ls /sdcard")))
+        assertTrue(CommandSafety.mustAsk(CommandSafety.forCall("device_info", JSONObject())))
+        assertTrue(CommandSafety.mustAsk(CommandSafety.forCall("radio_scan", JSONObject())))
+        assertTrue(CommandSafety.mustAsk(CommandSafety.forCall("files_list", JSONObject())))
+    }
+
+    @Test
+    fun aReadOnlyCommandDoesNotRunWhenTheCardIsIgnored() = runBlocking {
+        // The case that used to run straight away: a plain read, card ignored, must not run.
+        val verdict = CommandSafety.forCall("shell_run", JSONObject().put("command", "ls /sdcard"))
+        assertEquals(Verdict.READ_ONLY, verdict)
+        val approved = TapGate.await(CompletableDeferred<Boolean>(), windowMs = 40)
+        assertTrue(CommandSafety.mustAsk(verdict))
+        assertFalse("a read must not run when the card is ignored", approved)
+    }
+
+    @Test
+    fun theCardStillSaysWhatTheCommandWouldDo() {
+        // The verdict is not what asks any more, but it still titles the card, so it has to stay right.
+        assertEquals("read only", CommandSafety.label(Verdict.READ_ONLY).second)
+        assertEquals("changes something on the phone", CommandSafety.label(Verdict.CHANGES).second)
+        assertEquals("sends something off the phone", CommandSafety.label(Verdict.SENDS).second)
+        assertEquals("not recognised, needs your ok", CommandSafety.label(Verdict.UNKNOWN).second)
     }
 
     @Test
@@ -158,7 +183,7 @@ class CommandSafetyTest {
         )
         assertEquals(Verdict.UNKNOWN, verdict)
         assertTrue("an UNKNOWN verdict must ask", CommandSafety.mustAsk(verdict))
-        assertFalse("a read is the only thing that does not ask", CommandSafety.mustAsk(Verdict.READ_ONLY))
+        assertTrue("and every other verdict asks too", Verdict.values().all { CommandSafety.mustAsk(it) })
     }
 
     @Test

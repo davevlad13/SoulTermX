@@ -204,8 +204,8 @@ object Mind {
     }
 
     private suspend fun runCall(call: Router.Call, original: String, via: String = "مطابقة"): String {
-        // Anything that is not a plain read gets one tap first. Not a refusal: nothing is blocked,
-        // and he can always say yes. A command the classifier has never seen counts as not a read.
+        // Every command gets one tap first, reads included: his rule, "كل حاجه بعد اذني". Not a
+        // refusal, nothing is blocked, and he can always say yes. The verdict only titles the card.
         // forCall answers UNKNOWN, never "safe", when it cannot classify, so this cannot fail open.
         val verdict = CommandSafety.forCall(call.tool, call.args)
         if (CommandSafety.mustAsk(verdict) && !askToRun(call.tool, call.args.optString("command"), verdict)) {

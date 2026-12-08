@@ -3,14 +3,15 @@ package com.soultechnologies.soultermx.tools
 import org.json.JSONObject
 
 /**
- * What a command would do, so a model-picked command can be shown once before it runs.
+ * What a command would do, so the card can say it before the command runs.
  *
- * Nothing here blocks anything: a read-only command runs straight away, and anything else waits for
- * one tap. The rule comes from the command library's own tags, applied to commands that are not in
- * the library at all, which is the case that matters: the model can emit any string it likes.
+ * Every command the mind picks waits for one tap, reads included: that is Ahmed's own rule, said on
+ * 2026-12-08 at 12:45pm, "انا عايز كل حاجه بعد اذني". So the verdict here no longer decides whether
+ * he is asked, only what the card says he is approving. Nothing is ever refused.
  *
- * A program this does not recognise is [Verdict.UNKNOWN] and therefore asks. That is deliberate.
- * The list can only ever be a best guess, so the honest default for something unseen is the tap.
+ * The verdict comes from the command library's own tags, applied to commands that are not in the
+ * library at all, which is the case that matters: the model can emit any string it likes. A program
+ * this does not recognise is [Verdict.UNKNOWN], and the card says so instead of guessing.
  */
 enum class Verdict {
     READ_ONLY,
@@ -100,8 +101,14 @@ object CommandSafety {
         Verdict.UNKNOWN
     }
 
-    /** Whether this verdict needs his tap. Only a plain read goes straight through. */
-    fun mustAsk(verdict: Verdict): Boolean = verdict != Verdict.READ_ONLY
+    /**
+     * Whether this verdict needs his tap. It always does, for every verdict including a plain read.
+     *
+     * The one place that decides, kept as a function so it stays one place: if he ever wants an
+     * exact command he has approved before to stop asking, the lookup goes here and nowhere else,
+     * keyed on the command itself. Until he asks for that, the answer is the same for everything.
+     */
+    fun mustAsk(@Suppress("UNUSED_PARAMETER") verdict: Verdict): Boolean = true
 
     /** The label shown above the command, so he knows which kind of thing he is approving. */
     fun label(verdict: Verdict): Pair<String, String> = when (verdict) {
