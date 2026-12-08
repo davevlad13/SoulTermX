@@ -41,6 +41,14 @@ jobs:
         with:
           gradle-version: 8.7
 
+      - name: Pin llama.cpp
+        # The same pin build.yml uses. The app's native module will not configure without it, and
+        # this is where the first screen run died.
+        run: |
+          git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git app/src/main/cpp/llama.cpp
+          cd app/src/main/cpp/llama.cpp
+          git checkout 8b8662c3707ca0b23bfb8ff69096d34e089e8b3d
+
       - name: Build the debug APK
         run: gradle --no-daemon assembleDebug
 
