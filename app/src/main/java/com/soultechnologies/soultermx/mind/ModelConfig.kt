@@ -99,18 +99,18 @@ object ModelConfigs {
      */
     val BUNDLED = ModelConfig(
         id = "mind_q4",
-        displayName = "SoulTerm X mind - Qwen3 0.6B + LoRA (Q4_K_M)",
+        displayName = "SoulTerm X mind - trained (Q4_K_M)",
         fileName = "mind-Q4_K_M.gguf",
         assetName = "mind-Q4_K_M.gguf",
-        bytes = 396_704_608L,
-        sha256 = "c25715e2551e37c3b2283cefc9d5f1c5c292f3672228a1b00cc2d16dcc946df1",
+        bytes = 985_700_320L,
+        sha256 = "8e598ca9f33edd49a49ac2f6cea9544d2fd668973d15f41921a40b62db10a84b",
         templateId = "chatml",
         // The router window: the full command index plus his sentence. The answer context is
         // derived in C++ as min(ctx, 1024), so this number does not double the cache.
         ctx = 4096,
         note = "الموديل المتدرب بتاعنا، جوّه التطبيق. مفيش تنزيل ومش محتاج نت خالص.",
         // Qwen2.5: no think block anywhere, so the head is one newline and then the call.
-        noThink = true,
+        noThink = false,
     )
 
     /** The base the app uses out of the box: the bundled mind, so nothing downloads. */
