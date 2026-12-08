@@ -27,7 +27,14 @@ import org.json.JSONObject
  */
 object Mind {
 
-    data class Line(val role: String, val text: String, val tool: String = "", val ts: Long = System.currentTimeMillis())
+    data class Line(
+        val role: String,
+        val text: String,
+        val tool: String = "",
+        val ts: Long = System.currentTimeMillis(),
+        /** The latency line for this answer: prefill, generation, tokens per second. */
+        val stats: String = "",
+    )
 
     val lines = mutableStateListOf<Line>()
     var busy by mutableStateOf(false)
@@ -58,11 +65,13 @@ object Mind {
         append("user", clean)
         busy = true
         status = ""
+        Engine.beginTurn()
         scope.launch {
             try {
                 val answer = think(clean)
+                val stats = Engine.turnStats().line()
                 withContext(Dispatchers.Main) {
-                    append("assistant", answer)
+                    append("assistant", answer, stats = stats)
                     if (speak) Voice.speak(answer)
                 }
             } catch (t: Throwable) {
@@ -224,8 +233,8 @@ object Mind {
 
     fun runDirect(tool: String, args: JSONObject = JSONObject()): ToolResult = Tools.execute(tool, args)
 
-    private fun append(role: String, text: String) {
-        lines.add(Line(role, text))
+    private fun append(role: String, text: String, stats: String = "") {
+        lines.add(Line(role, text, stats = stats))
         MindDb.addMessage(role, text)
     }
 

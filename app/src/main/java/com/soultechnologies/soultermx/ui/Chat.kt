@@ -124,7 +124,16 @@ fun ChatScreen() {
                             .background(if (mine) PanelHi else Panel, RoundedCornerShape(14.dp))
                             .padding(11.dp)
                     ) {
-                        Text(line.text, color = if (mine) Color(0xFFDCE4F7) else Color(0xFFE8EDF9), fontSize = 14.sp, lineHeight = 21.sp)
+                        Column {
+                            Text(line.text, color = if (mine) Color(0xFFDCE4F7) else Color(0xFFE8EDF9), fontSize = 14.sp, lineHeight = 21.sp)
+                            if (line.stats.isNotBlank()) {
+                                Text(
+                                    line.stats,
+                                    color = Dim, fontSize = 9.sp, lineHeight = 13.sp,
+                                    modifier = Modifier.padding(top = 3.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

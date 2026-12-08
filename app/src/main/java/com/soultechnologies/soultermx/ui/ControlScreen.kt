@@ -196,6 +196,9 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
             val bundled = m.assetName.isNotBlank()
             val installed = bundled || Models.installed(m) != null
             val active = Models.selected == m.id
+            // Selected is not the same as loaded: the model in the RAM right now is the one
+            // Engine holds, and switching is only real once that handle has moved.
+            val loaded = Engine.ready && Engine.loadedFile == Models.fileOf(m).path
             Column(
                 Modifier.fillMaxWidth().background(if (active) PanelHi else Panel, RoundedCornerShape(12.dp)).padding(10.dp)
             ) {
@@ -216,7 +219,16 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
                                 reload()
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = if (active) PanelHi else Mint)
-                        ) { Text(if (active) "محمّل" else "حمّل", color = if (active) Mint else Ink, fontSize = 11.sp) }
+                        ) {
+                            Text(
+                                when {
+                                    loaded -> "محمّل دلوقتي"
+                                    active -> "بيتحمّل…"
+                                    else -> "حمّل ده"
+                                },
+                                color = if (active) Mint else Ink, fontSize = 11.sp
+                            )
+                        }
                         if (!bundled) {
                             TextButton(onClick = { Models.delete(m) }) { Text("امسح", color = Danger, fontSize = 11.sp) }
                         }

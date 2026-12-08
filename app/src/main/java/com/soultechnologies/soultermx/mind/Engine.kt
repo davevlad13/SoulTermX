@@ -27,23 +27,82 @@ object Engine {
     var lastLatencyMs by mutableStateOf(0L)
         private set
 
-    private var handle = 0L
-    private var ctx = 2048
-    private val lock = ReentrantLock()
-
     /**
-     * Where the decoded tool catalogue is kept between sessions. Reading it back is what stops
-     * the first command after a cold start from paying for the whole catalogue again.
+     * What the last call actually paid for, straight from the native side: prompt prefill, answer
+     * generation, and how many prompt tokens came from the KV cache instead of being decoded.
      */
-    private var prefixState = ""
+    data class Stats(
+        val prefillMs: Long = 0,
+        val genMs: Long = 0,
+        val genTokens: Int = 0,
+        val reused: Int = 0,
+        val decoded: Int = 0,
+    ) {
+        val tokensPerSec: Double get() = if (genMs <= 0) 0.0 else genTokens * 1000.0 / genMs
 
-    private fun prefixStatePath(): String {
-        if (prefixState.isEmpty()) {
-            val dir = File(com.soultechnologies.soultermx.Env.files, "mind")
-            runCatching { dir.mkdirs() }
-            prefixState = File(dir, "router-prefix.bin").absolutePath
+        /** The one line the answer card shows. English, like the answers. */
+        fun line(): String {
+            if (genTokens <= 0 && prefillMs <= 0) return ""
+            val sb = StringBuilder()
+            sb.append("prefill ").append(prefillMs).append(" ms")
+            sb.append(" · gen ").append(String.format("%.1f", genMs / 1000.0)).append(" s")
+            if (genTokens > 0) {
+                sb.append(" · ").append(String.format("%.1f", tokensPerSec)).append(" tok/s")
+                sb.append(" · ").append(genTokens).append(" tok")
+            }
+            if (reused > 0) sb.append(" · cached ").append(reused)
+            return sb.toString()
         }
-        return prefixState
+
+        companion object {
+            /** The native line: "reused=704 decoded=12 prefix=704 talk=own prefill_ms=820 gen_ms=1400 gen_tokens=42" */
+            fun parse(raw: String): Stats? {
+                if (raw.isBlank()) return null
+                val map = HashMap<String, String>()
+                for (part in raw.trim().split(" ")) {
+                    val i = part.indexOf('=')
+                    if (i > 0) map[part.substring(0, i)] = part.substring(i + 1)
+                }
+                fun num(k: String): Double = map[k]?.toDoubleOrNull() ?: 0.0
+                val st = Stats(
+                    prefillMs = num("prefill_ms").toLong(),
+                    genMs = num("gen_ms").toLong(),
+                    genTokens = num("gen_tokens").toInt(),
+                    reused = num("reused").toInt(),
+                    decoded = num("decoded").toInt(),
+                )
+                return if (st.prefillMs == 0L && st.genMs == 0L && st.genTokens == 0) null else st
+            }
+        }
+    }
+
+    var lastStats by mutableStateOf<Stats?>(null)
+        private set
+
+    private var turnPrefill = 0L
+    private var turnGen = 0L
+    private var turnTokens = 0
+    private var turnReused = 0
+    private var turnDecoded = 0
+
+    /** One request: the router call and the answer call both count towards it. */
+    fun beginTurn() {
+        turnPrefill = 0; turnGen = 0; turnTokens = 0; turnReused = 0; turnDecoded = 0
+    }
+
+    fun turnStats(): Stats =
+        Stats(turnPrefill, turnGen, turnTokens, turnReused, turnDecoded)
+
+    private fun record() {
+        if (!ready || handle == 0L) return
+        val raw = runCatching { LlamaCpp.nativeStats(handle) }.getOrDefault("")
+        val stats = Stats.parse(raw) ?: return
+        lastStats = stats
+        turnPrefill += stats.prefillMs
+        turnGen += stats.genMs
+        turnTokens += stats.genTokens
+        turnReused = maxOf(turnReused, stats.reused)
+        turnDecoded += stats.decoded
     }
 
     fun threads(): Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
@@ -111,6 +170,7 @@ object Engine {
         lastLatencyMs = ms
         val approx = (out.length / 3).coerceAtLeast(1)
         if (ms > 200) tokensPerSec = (approx * 1000.0 / ms.toDouble())
+        record()
         out
     }
 
@@ -141,6 +201,7 @@ object Engine {
         lastLatencyMs = ms
         val approx = (out.length / 3).coerceAtLeast(1)
         if (ms > 200) tokensPerSec = (approx * 1000.0 / ms.toDouble())
+        record()
         out
     }
 
