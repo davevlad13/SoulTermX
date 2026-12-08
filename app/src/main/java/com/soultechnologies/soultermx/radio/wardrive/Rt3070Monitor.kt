@@ -124,7 +124,7 @@ object Rt3070Monitor {
             }
         }.also { it.start() }
         CrashGuard.checkpoint("monitor: before openDevice")
-        val conn = mgr.openDevice(device) ?: run { onStatus("RT3070: couldn't reopen adapter"); running = false; return }
+        val conn = mgr.openDevice(device) ?: run { onStatus("RT3070: مقدرتش أفتح الكارت تاني"); running = false; return }
         CrashGuard.checkpoint("monitor: device opened")
         try {
             CrashGuard.checkpoint("monitor: before claimInterface")
@@ -173,7 +173,7 @@ object Rt3070Monitor {
                     val e = intf.getEndpoint(i)
                     if (e.type == UsbConstants.USB_ENDPOINT_XFER_BULK && e.direction == UsbConstants.USB_DIR_IN) { found = e; break }
                 }
-                if (found == null) { BeastDiag.log("RT3070: no bulk-IN endpoint"); onStatus("RT3070: no RX endpoint"); return }
+                if (found == null) { BeastDiag.log("RT3070: no bulk-IN endpoint"); onStatus("RT3070: مفيش RX endpoint"); return }
                 rx = found
             }
             BeastDiag.log("RT3070: RX EP=0x%02x".format(rx.address))
@@ -234,14 +234,14 @@ object Rt3070Monitor {
             if (is5390) runCatching { rxDiag(conn) }.onFailure { CrashGuard.record("rxDiag", it) }
             if (is5390) runCatching { secondBootProbe(conn) }.onFailure { CrashGuard.record("secondBoot", it) }
             if (is5390) runCatching { energyProbe(conn) }.onFailure { CrashGuard.record("energyProbe", it) }
-            onStatus("RT3070 · live · 2.4 GHz monitor")
+            onStatus("RT3070 · شغال · مراقبة 2.4 جيجا")
 
             CrashGuard.checkpoint("monitor: before rxLoop")
             if (is5390) rxLoopBlocking(conn, rx, onFrame, onStatus) else rxLoop(conn, rx, onFrame, onStatus)
         } catch (e: Throwable) {
             CrashGuard.record("monitor", e)
             BeastDiag.log("RT3070: bring-up error — ${e.message}")
-            onStatus("RT3070: error · ${e.message}")
+            onStatus("RT3070: خطأ · ${e.message}")
         } finally {
             runCatching { conn.close() }
             running = false

@@ -13,7 +13,7 @@ object Rtl8187 {
         val mgr = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
         BeastDiag.clear()
         BeastDiag.log("device ${String.format("%04x:%04x", device.vendorId, device.productId)} (RTL8187 path)")
-        val conn = mgr.openDevice(device) ?: run { onStatus("RTL8187 · can't open (USB permission?)"); return }
+        val conn = mgr.openDevice(device) ?: run { onStatus("RTL8187 · مش بيفتح (صلاحية USB؟)"); return }
         try {
             if (device.interfaceCount > 0) runCatching { conn.claimInterface(device.getInterface(0), true) }
             val mac = ByteArray(6)
@@ -29,14 +29,14 @@ object Rtl8187 {
             val allFF = mac.all { (it.toInt() and 0xff) == 0xff }
             onStatus(
                 when {
-                    !ok -> "RTL8187 · register read failed · tap for dump"
-                    allZero || allFF -> "RTL8187 · reg I/O ok, MAC unset ($macStr) · tap for dump"
-                    else -> "RTL8187 · MAC $macStr · alive · tap for dump"
+                    !ok -> "RTL8187 · register read failed · دوس للتقرير"
+                    allZero || allFF -> "RTL8187 · reg I/O ok, MAC unset ($macStr) · دوس للتقرير"
+                    else -> "RTL8187 · MAC $macStr · alive · دوس للتقرير"
                 }
             )
         } catch (e: Exception) {
             BeastDiag.log("exception: ${e.message}")
-            onStatus("RTL8187 · ${e.message} · tap for dump")
+            onStatus("RTL8187 · ${e.message} · دوس للتقرير")
         } finally {
             runCatching { conn.close() }
         }

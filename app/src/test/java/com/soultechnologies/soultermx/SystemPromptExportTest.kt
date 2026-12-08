@@ -1,13 +1,16 @@
 package com.soultechnologies.soultermx
 
 import com.soultechnologies.soultermx.mind.Lang
+import com.soultechnologies.soultermx.mind.MindLang
 import com.soultechnologies.soultermx.mind.Prompt
 import com.soultechnologies.soultermx.tools.CommandManifest
 import com.soultechnologies.soultermx.tools.ToolManifest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * The prompt the app builds is what the fine-tunes train on, so the build writes the exact string
@@ -61,4 +64,49 @@ class SystemPromptExportTest {
         outFull.writeText(full)
         println("EXPORTED_PROMPT_FULL " + outFull.absolutePath + " chars=" + full.length)
     }
+
+    /**
+     * The prompt bytes are frozen. Two fine-tunes train on these exact strings, and the interface
+     * being Arabic must never move them, so the two shipped prompts are pinned by hash. If this
+     * fails, the prompt changed and both fine-tunes are now training on something the app no longer
+     * ships: fix the code, do not update the constant.
+     */
+    @Test
+    fun `the shipped prompt bytes are frozen`() {
+        val names = ToolManifest.all.filter { !it.matcherOnly }.map { it.name }
+        val shipped = Prompt.system(names, fullIndex = false)
+        val full = Prompt.system(names, fullIndex = true)
+        assertEquals("the shipped prompt length changed", 6598, shipped.length)
+        assertEquals(
+            "the shipped prompt changed",
+            "212d38139c97157128395998bdf2d07e8830906b34c82b6996853ed6d7d6d8e2",
+            sha256(shipped),
+        )
+        assertEquals("the full prompt length changed", 7072, full.length)
+        assertEquals(
+            "the full prompt changed",
+            "7830a21e6ecb0c597d08f59493fc2f35c37f97fc311e10d70ad23cd3ba86fa5a",
+            sha256(full),
+        )
+    }
+
+    /**
+     * The interface is Arabic and the mind is English, and the two are separate settings. This pins
+     * the separation: the default prompt the app builds is English even though the interface is
+     * Arabic, so nothing a tap on the interface can do reaches the prompt.
+     */
+    @Test
+    fun `the interface language never reaches the prompt`() {
+        assertEquals("the interface is Arabic", Lang.AR, Lang.current)
+        assertEquals("the mind is English", Lang.EN, MindLang.current)
+        val names = ToolManifest.all.filter { !it.matcherOnly }.map { it.name }
+        val prompt = Prompt.system(names)
+        assertFalse("the prompt must stay English", prompt.any { it in '\u0600'..'\u06FF' })
+        assertTrue("the English rules are missing", prompt.contains("Pick exactly one tool from the list."))
+        assertEquals("the prompt must not follow the interface", 6598, prompt.length)
+    }
+
+    private fun sha256(text: String): String =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 }

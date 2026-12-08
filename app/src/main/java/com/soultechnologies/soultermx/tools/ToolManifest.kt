@@ -2,6 +2,7 @@ package com.soultechnologies.soultermx.tools
 
 import com.soultechnologies.soultermx.mind.Arabic
 import com.soultechnologies.soultermx.mind.Lang
+import com.soultechnologies.soultermx.mind.MindLang
 
 /**
  * THE tools manifest: one machine-readable list, and the only place a tool is described.
@@ -75,7 +76,7 @@ data class ToolDef(
     val enCues: List<String> = emptyList(),
 ) {
     /** The one line the model sees for this tool: name, what it does, its arguments, an example. */
-    fun catalogueLine(lang: Lang = Lang.current): String {
+    fun catalogueLine(lang: Lang = MindLang.current): String {
         val ar = lang == Lang.AR
         val sb = StringBuilder("{\"name\":\"").append(name)
             .append("\",\"desc\":\"").append(if (ar) doesAr else doesEn).append('"')

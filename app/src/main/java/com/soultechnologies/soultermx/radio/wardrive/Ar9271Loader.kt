@@ -14,13 +14,13 @@ object Ar9271Loader {
 
     fun upload(ctx: Context, device: UsbDevice, onStatus: (String) -> Unit): Boolean {
         val mgr = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
-        val conn = mgr.openDevice(device) ?: run { onStatus("Couldn't open the adapter"); return false }
+        val conn = mgr.openDevice(device) ?: run { onStatus("مقدرتش أفتح الكارت"); return false }
         return try {
             if (device.interfaceCount > 0) runCatching { conn.claimInterface(device.getInterface(0), true) }
             val fw = ctx.assets.open("htc_9271.fw").use { it.readBytes() }
             BeastDiag.log("=== firmware upload ===")
             BeastDiag.log("fw htc_9271.fw size=${fw.size} B  target=0x%06x".format(FW_ADDR))
-            onStatus("Uploading firmware · ${fw.size / 1024} KB…")
+            onStatus("برفع الفيرموير · ${fw.size / 1024} KB…")
             var addr = FW_ADDR
             var off = 0
             var blocks = 0
@@ -30,7 +30,7 @@ object Ar9271Loader {
                 val r = conn.controlTransfer(REQ_TYPE, FW_DOWNLOAD, addr ushr 8, 0, block, len, 2000)
                 if (r < 0) {
                     BeastDiag.log("FW BLOCK FAILED at off=$off len=$len rc=$r")
-                    onStatus("Firmware upload stalled at ${off / 1024} KB"); return false
+                    onStatus("رفع الفيرموير وقف عند ${off / 1024} KB"); return false
                 }
                 blocks++
                 off += len
@@ -41,10 +41,10 @@ object Ar9271Loader {
             val comp = conn.controlTransfer(REQ_TYPE, FW_DOWNLOAD_COMP, FW_TEXT_ADDR ushr 8, 0, null, 0, 2000)
             BeastDiag.log("FW_DOWNLOAD_COMP rc=$comp (negative is normal: chip resets immediately)")
             BeastDiag.log("adapter will re-enumerate — handle must be re-acquired")
-            onStatus("Firmware loaded · adapter booting")
+            onStatus("الفيرموير اتحمّل · الكارت بيقوم")
             true
         } catch (e: Exception) {
-            onStatus("Firmware error · ${e.message}")
+            onStatus("خطأ في الفيرموير · ${e.message}")
             false
         } finally {
             runCatching { conn.close() }

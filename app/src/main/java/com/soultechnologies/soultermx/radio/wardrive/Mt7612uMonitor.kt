@@ -133,7 +133,7 @@ object Mt7612uMonitor {
         if (running) return
         running = true; stop = false; mcuLogged = 0; sightings.clear(); lastCalMs.clear()
         val mgr = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
-        val conn = mgr.openDevice(device) ?: run { onStatus("MT7612U: couldn't reopen adapter"); running = false; return }
+        val conn = mgr.openDevice(device) ?: run { onStatus("MT7612U: مقدرتش أفتح الكارت تاني"); running = false; return }
         var epRx: UsbEndpoint? = null; var epCmdOut: UsbEndpoint? = null
         try {
             val intf = device.getInterface(0)
@@ -148,12 +148,12 @@ object Mt7612uMonitor {
             epRx = bulkIn.getOrNull(0)
             epResp = bulkIn.getOrNull(1)
             epCmdOut = bulkOut.getOrNull(0)
-            if (epRx == null || epCmdOut == null) { BeastDiag.log("MT7612U: missing bulk endpoints"); onStatus("MT7612U: no RX endpoint"); return }
+            if (epRx == null || epCmdOut == null) { BeastDiag.log("MT7612U: missing bulk endpoints"); onStatus("MT7612U: مفيش RX endpoint"); return }
             BeastDiag.log("=== MT7612U bring-up (mt76x2u) ===")
             BeastDiag.log("MT7612U: bulk IN=[${bulkIn.joinToString { "0x%02x".format(it.address) }}] OUT=[${bulkOut.joinToString { "0x%02x".format(it.address) }}]")
             BeastDiag.log("MT7612U: RX EP=0x%02x  cmd-out EP=0x%02x  cmd-resp EP=%s".format(epRx.address, epCmdOut.address, epResp?.let { "0x%02x".format(it.address) } ?: "none"))
 
-            onStatus("MT7612U · powering on radio…")
+            onStatus("MT7612U · بشغّل الراديو…")
             resetWlan(conn)
             powerOn(conn)
             if (!waitForMac(conn)) { fail(onStatus, "MAC not ready after power-on"); return }
@@ -163,7 +163,7 @@ object Mt7612uMonitor {
             mcuCmd(conn, epCmdOut, CMD_FUN_SET_OP, leWords(Q_SELECT, 1), false)
             mcuCmd(conn, epCmdOut, CMD_POWER_SAVING_OP, leWords(RADIO_ON, 0), false)
             BeastDiag.log("MT7612U: MCU radio on ✓")
-            onStatus("MT7612U · radio on · MAC reset…")
+            onStatus("MT7612U · الراديو شغال · بصفّر MAC…")
 
             macReset(conn)
             val eeprom = readEeprom(conn)
@@ -177,11 +177,11 @@ object Mt7612uMonitor {
             regRmw(conn, US_CYC_CFG, 0xff, 0x1e)
             regWr(conn, TXOP_CTRL_CFG, 0x583f)
 
-            onStatus("MT7612U · loading RF/BBP registers…")
+            onStatus("MT7612U · بحمّل رجسترات RF/BBP…")
             loadCr(conn, epCmdOut, eeprom, HOP[0])
             BeastDiag.log("MT7612U: RF/BBP CR loaded ✓")
 
-            onStatus("MT7612U · tuning + calibrating radio…")
+            onStatus("MT7612U · بضبط وأعاير الراديو…")
             phySetRxpath(conn)
             tuneChannel(conn, epCmdOut, HOP[0], scan = false)
             BeastDiag.log("MT7612U: tuned to ch ${HOP[0]} ✓")
@@ -193,12 +193,12 @@ object Mt7612uMonitor {
                 regRd(conn, MAC_SYS_CTRL), regRd(conn, MAC_STATUS), cfgRd(conn, USB_U3DMA_CFG),
                 regRd(conn, RX_FILTR_CFG), regRd(conn, BBP_AGC0)))
             BeastDiag.log("MT7612U: RX enabled — monitor live on ch ${HOP[0]} ✓")
-            onStatus("MT7612U · live · scanning both bands…")
+            onStatus("MT7612U · شغال · بمسح النطاقين…")
 
             rxLoop(conn, epCmdOut, epRx, onFrame, onStatus)
         } catch (e: Exception) {
             BeastDiag.log("MT7612U: bring-up error — ${e.message}")
-            onStatus("MT7612U: error · ${e.message}")
+            onStatus("MT7612U: خطأ · ${e.message}")
         } finally {
             runCatching { conn.close() }
             running = false

@@ -59,11 +59,11 @@ fun CommandsScreen() {
 
     fun run(c: CommandDef) {
         scope.launch {
-            result = "Running ${c.nameEn}…"
+            result = "بنفذ ${c.nameAr}…"
             val out = withContext(Dispatchers.IO) {
                 runCatching { Mind.runDirect(c.tool, JSONObject(c.argsJson)) }
-                    .map { if (it.ok) it.ar else "failed: " + it.ar }
-                    .getOrElse { "failed: " + (it.message ?: it.javaClass.simpleName) }
+                    .map { if (it.ok) it.ar else "فشل: " + it.ar }
+                    .getOrElse { "فشل: " + (it.message ?: it.javaClass.simpleName) }
             }
             result = out
         }
@@ -71,31 +71,31 @@ fun CommandsScreen() {
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Text(
-            "${CommandManifest.all.size} commands · ${CommandManifest.all.count { it.safety == Safety.READ_ONLY }} read-only",
+            "${CommandManifest.all.size} أمر · ${CommandManifest.all.count { it.safety == Safety.READ_ONLY }} قراءة بس",
             color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold
         )
         Text("مكتبة الأوامر · ${CommandManifest.all.size} أمر", color = Dim, fontSize = 10.sp)
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TextButton(onClick = { byTask = false }) {
-                Text("By tool · بالأداة", color = if (!byTask) Mint else Dim, fontSize = 11.sp)
+                Text("بالأداة", color = if (!byTask) Mint else Dim, fontSize = 11.sp)
             }
             TextButton(onClick = { byTask = true }) {
-                Text("By task · بالمهمة", color = if (byTask) Mint else Dim, fontSize = 11.sp)
+                Text("بالمهمة", color = if (byTask) Mint else Dim, fontSize = 11.sp)
             }
         }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search a command, a tool, a task…", color = Dim, fontSize = 12.sp) },
+            placeholder = { Text("دوّر على أمر أو أداة أو مهمة…", color = Dim, fontSize = 12.sp) },
             singleLine = true
         )
         if (result.isNotBlank()) {
             Text(result, color = Amber, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(vertical = 4.dp))
         }
         Spacer(Modifier.height(6.dp))
-        if (shown == 0) Text("Nothing matches «$query».", color = Dim, fontSize = 12.sp)
+        if (shown == 0) Text("مفيش حاجة مطابقة لـ«$query».", color = Dim, fontSize = 12.sp)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             groups.forEach { (group, rows) ->
                 item(key = "h-$group") {
@@ -119,10 +119,10 @@ fun CommandsScreen() {
     confirm?.let { c ->
         AlertDialog(
             onDismissRequest = { confirm = null },
-            title = { Text("Run this?", color = Mint, fontSize = 14.sp) },
+            title = { Text("أنفّذ الأمر ده؟", color = Mint, fontSize = 14.sp) },
             text = {
                 Column {
-                    Text("${c.nameEn} · ${c.safety.en}", color = Amber, fontSize = 11.sp)
+                    Text("${c.nameAr} · ${c.safety.ar}", color = Amber, fontSize = 11.sp)
                     Text(c.argsJson, color = Color(0xFFDCE4F7), fontSize = 10.sp)
                     if (c.caveat.isNotBlank()) {
                         Text(c.caveat, color = Dim, fontSize = 10.sp, lineHeight = 14.sp)
@@ -130,10 +130,10 @@ fun CommandsScreen() {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { confirm = null; run(c) }) { Text("Run", color = Mint) }
+                TextButton(onClick = { confirm = null; run(c) }) { Text("نفّذ", color = Mint) }
             },
             dismissButton = {
-                TextButton(onClick = { confirm = null }) { Text("Cancel", color = Dim) }
+                TextButton(onClick = { confirm = null }) { Text("إلغاء", color = Dim) }
             }
         )
     }
@@ -163,11 +163,11 @@ private fun CommandCard(c: CommandDef, onCopy: () -> Unit, onRun: () -> Unit) {
                 Text(c.caveat, color = Violet, fontSize = 9.sp, lineHeight = 13.sp, modifier = Modifier.padding(top = 3.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onCopy) { Text("Copy", color = Mint, fontSize = 11.sp) }
-                TextButton(onClick = onRun) { Text("Run", color = Mint, fontSize = 11.sp) }
+                TextButton(onClick = onCopy) { Text("انسخ", color = Mint, fontSize = 11.sp) }
+                TextButton(onClick = onRun) { Text("نفّذ", color = Mint, fontSize = 11.sp) }
             }
         } else {
-            TextButton(onClick = { open = true }) { Text("Open", color = Dim, fontSize = 11.sp) }
+            TextButton(onClick = { open = true }) { Text("افتح", color = Dim, fontSize = 11.sp) }
         }
     }
 }

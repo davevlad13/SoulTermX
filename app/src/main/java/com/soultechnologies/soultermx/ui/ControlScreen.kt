@@ -99,21 +99,11 @@ fun ControlScreen() {
                 if (msg.isNotBlank()) Text(msg, color = Amber, fontSize = 10.sp)
             }
 
-            // ---- one switch for the language the mind thinks and answers in ----
-            Section("اللغة · Language") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ProfileButton("English", Lang.current == Lang.EN) {
-                        Control.followLanguage(Lang.EN); Lang.pick(Lang.EN); reload()
-                    }
-                    ProfileButton("عربي", Lang.current == Lang.AR) {
-                        Control.followLanguage(Lang.AR); Lang.pick(Lang.AR); reload()
-                    }
-                }
+            // ---- a line, not a switch: the interface is Arabic, the mind is English and fixed ----
+            Section("اللغة") {
                 Text(
-                    if (Lang.current == Lang.EN)
-                        "The prompt the model reads, the tool descriptions and the answers are English. The tools page shows both languages."
-                    else
-                        "البرومبت اللي الموديل بيقراه، ووصف الأدوات، والأجوبة كلها بالمصري. صفحة الأدوات بتعرض الاتنين.",
+                    "الواجهة عربي. العقل شغال إنجليزي وثابت كده: البرومبت والأمثلة والقواعد كلها إنجليزي، " +
+                        "ومفيش حاجة هنا بتغيّر لغة العقل.",
                     color = Dim, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 4.dp)
                 )
             }
@@ -131,7 +121,7 @@ fun ControlScreen() {
 
 @Composable
 private fun MindTab(p: Profile, reload: () -> Unit) {
-    Section("شخصية العقل (system prompt)") {
+    Section("شخصية العقل (البرومبت)") {
         OutlinedTextField(
             value = p.systemPrompt,
             onValueChange = { v -> Control.editActive { it.copy(systemPrompt = v) }; reload() },
@@ -177,7 +167,7 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
             Control.editActive { it.copy(talkerMaxTokens = v.toInt()) }; reload()
         }
         LimitSlider("الحرارة (temp)", p.temp, 0f..1f) { v -> Control.editActive { it.copy(temp = v) }; reload() }
-        LimitSlider("top-k", p.topK.toFloat(), 1f..100f) { v -> Control.editActive { it.copy(topK = v.toInt()) }; reload() }
+        LimitSlider("أعلى k", p.topK.toFloat(), 1f..100f) { v -> Control.editActive { it.copy(topK = v.toInt()) }; reload() }
         LimitSlider("مدة المسح (ثانية)", p.scanSeconds.toFloat(), 5f..60f) { v ->
             Control.editActive { it.copy(scanSeconds = v.toInt()) }; reload()
         }

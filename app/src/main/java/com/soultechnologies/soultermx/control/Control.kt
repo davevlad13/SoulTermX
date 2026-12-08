@@ -122,13 +122,16 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
     }
 
     /**
-     * Flip the stored persona with the language switch, unless he wrote his own words in it.
-     * The prompt and the answers move together, which is what he asked for.
+     * Put the shipped English persona back, unless he wrote his own words in it.
+     *
+     * There is no language choice here any more: the mind is English and fixed, and the interface is
+     * Arabic on its own. This only replaces a shipped default left over from an older build, so an
+     * Arabic prompt can never sit in front of an English mind.
      */
-    fun followLanguage(lang: Lang) {
+    fun pinEnglishPrompt() {
         val dAr = DEFAULT_PROMPT.trim()
         val dEn = DEFAULT_PROMPT_EN.trim()
-        val wanted = if (lang == Lang.AR) DEFAULT_PROMPT else DEFAULT_PROMPT_EN
+        val wanted = DEFAULT_PROMPT_EN
         fun fix(p: Profile): Profile {
             val t = p.systemPrompt.trim()
             return if (t.isEmpty() || t == dAr || t == dEn) p.copy(systemPrompt = wanted) else p

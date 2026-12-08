@@ -57,7 +57,7 @@ fun CorpusScreen() {
     val rows = remember(query) { Corpus.search(ctx, query) }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Text("مكتبة الأدوات · Tools library", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text("مكتبة الأدوات", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = query,
@@ -198,15 +198,15 @@ private fun detailItems(entry: JSONObject, manual: String?): List<D> {
         )
     )
     val install = entry.optString("i")
-    if (install.isNotBlank()) out.add(D.Cmd("التثبيت · install", install))
+    if (install.isNotBlank()) out.add(D.Cmd("التثبيت", install))
     val version = entry.optString("v")
-    if (version.isNotBlank()) out.add(D.Cmd("الإصدار · version", version))
+    if (version.isNotBlank()) out.add(D.Cmd("الإصدار", version))
     val source = entry.optString("g")
-    if (source.isNotBlank()) out.add(D.Cmd("المصدر · source", source))
+    if (source.isNotBlank()) out.add(D.Cmd("المصدر", source))
 
     val examples = entry.optJSONArray("e")
     if (examples != null && examples.length() > 0) {
-        out.add(D.Section("أوامر جاهزة · ${examples.length()} examples"))
+        out.add(D.Section("أوامر جاهزة · ${examples.length()} مثال"))
         for (k in 0 until examples.length()) {
             val o = examples.optJSONObject(k) ?: continue
             out.add(D.Ex(o.optString("c"), o.optString("w")))
@@ -215,7 +215,7 @@ private fun detailItems(entry: JSONObject, manual: String?): List<D> {
 
     val records = entry.optJSONArray("m")
     if (records != null && records.length() > 0) {
-        out.add(D.Section("الدليل والخيارات · ${records.length()} manual records"))
+        out.add(D.Section("الدليل والخيارات · ${records.length()} سطر"))
         for (k in 0 until records.length()) {
             val rec = records.optJSONObject(k) ?: continue
             out.add(D.Rec(rec.optString("b"), rec.optString("n"), rec.optString("y")))
@@ -228,7 +228,7 @@ private fun detailItems(entry: JSONObject, manual: String?): List<D> {
     }
 
     if (!manual.isNullOrBlank()) {
-        out.add(D.Section("صفحة الدليل · man page"))
+        out.add(D.Section("صفحة الدليل"))
         out.add(D.Manual(if (manual.length > 60_000) manual.take(60_000) + "\n…" else manual))
     }
 

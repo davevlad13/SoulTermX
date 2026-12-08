@@ -124,7 +124,7 @@ fun BrandSplash(onDone: () -> Unit) {
                 }
             }
             Text(
-                text = "ON-DEVICE · v1.0",
+                text = "على الجهاز · v1.0",
                 color = BrandInk.faint,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 9.5.sp,

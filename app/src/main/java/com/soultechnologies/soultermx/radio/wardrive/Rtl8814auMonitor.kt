@@ -49,7 +49,7 @@ object Rtl8814auMonitor {
         if (running) return
         running = true; stop = false; sightings.clear()
         val mgr = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
-        val conn = mgr.openDevice(device) ?: run { onStatus("RTL8814AU: couldn't reopen adapter"); running = false; return }
+        val conn = mgr.openDevice(device) ?: run { onStatus("RTL8814AU: مقدرتش أفتح الكارت تاني"); running = false; return }
         var epRx: UsbEndpoint? = null
         try {
             val intf = device.getInterface(0)
@@ -58,21 +58,21 @@ object Rtl8814auMonitor {
                 val ep = intf.getEndpoint(i)
                 if (ep.type == UsbConstants.USB_ENDPOINT_XFER_BULK && ep.direction == UsbConstants.USB_DIR_IN) { epRx = ep; break }
             }
-            val rx = epRx ?: run { BeastDiag.log("RTL8814AU: no bulk-IN endpoint"); onStatus("RTL8814AU: no RX endpoint"); return }
+            val rx = epRx ?: run { BeastDiag.log("RTL8814AU: no bulk-IN endpoint"); onStatus("RTL8814AU: مفيش RX endpoint"); return }
             BeastDiag.log("=== RTL8814AU bring-up (AWUS1900) ===")
             BeastDiag.log("RTL8814AU: RX EP=0x%02x".format(rx.address))
 
-            onStatus("RTL8814AU · powering on…")
+            onStatus("RTL8814AU · بشغّل…")
             resetMac(conn)
             powerOn(conn)
             w16(conn, Rtl8814auTables.REG_CR, 0x0000)
             w16(conn, Rtl8814auTables.REG_CR, Rtl8814auTables.CR_INIT16)
             val cr0 = r16(conn, Rtl8814auTables.REG_CR)
             BeastDiag.log("RTL8814AU: MAC on, REG_CR=0x%04x".format(cr0))
-            if (cr0 == 0xEAEA) { onStatus("RTL8814AU: MAC didn't power on (replug)"); return }
+            if (cr0 == 0xEAEA) { onStatus("RTL8814AU: الماك مشتغلش (افصل ووصّل تاني)"); return }
             initLLT(conn); initRQPN(conn)
 
-            onStatus("RTL8814AU · loading MAC/BB/RF…")
+            onStatus("RTL8814AU · بحمّل MAC/BB/RF…")
             applyMac(conn, Rtl8814auTables.MAC_REG)
 
             run { val v = r8(conn, 0x02); w8(conn, 0x02, v or 0x04) }
@@ -105,7 +105,7 @@ object Rtl8814auMonitor {
             rxLoop(conn, rx, onFrame, onStatus)
         } catch (e: Exception) {
             BeastDiag.log("RTL8814AU: bring-up error — ${e.message}")
-            onStatus("RTL8814AU: error · ${e.message}")
+            onStatus("RTL8814AU: خطأ · ${e.message}")
         } finally {
             runCatching { conn.close() }
             running = false

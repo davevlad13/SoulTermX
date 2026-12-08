@@ -10,6 +10,10 @@ import org.json.JSONArray
  * The prompt and the grammar the small model actually sees. The tool catalogue is
  * generated from the registry, so a tool switched off on the control screen simply
  * stops existing as far as the model is concerned.
+ *
+ * The language here is [MindLang], always English. The interface is Arabic and has its own switch
+ * point in [Lang]; nothing on this side may read that, because these prompt bytes are what the
+ * fine-tunes train on and what the build checks by hash.
  */
 object Prompt {
 
@@ -24,7 +28,7 @@ object Prompt {
 
     fun system(
         names: List<String> = Tools.enabledNames(),
-        lang: Lang = Lang.current,
+        lang: Lang = MindLang.current,
         fullIndex: Boolean = true,
     ): String {
         // A plain JVM run has no phone to read his profile from: fall back to the shipped defaults
@@ -66,7 +70,7 @@ object Prompt {
      * its type and whether it is required, and one real Egyptian-Arabic example of what should
      * pick it. Pure, so a test can compare it with [grammar] and fail the build if they drift.
      */
-    fun catalogue(names: List<String> = Tools.enabledNames(), lang: Lang = Lang.current): String =
+    fun catalogue(names: List<String> = Tools.enabledNames(), lang: Lang = MindLang.current): String =
         ToolManifest.forModel(names).joinToString("") { it.catalogueLine(lang) + "\n" }
 
     /**
@@ -114,7 +118,7 @@ Things that are not a tool:
         if (Models.config().noThink) "\n\n\n\n" else ""
 
     /** The system prompt, decoded once and reused from the KV snapshot for every command. */
-    fun routerPrefix(lang: Lang = Lang.current, fullIndex: Boolean = true): String =
+    fun routerPrefix(lang: Lang = MindLang.current, fullIndex: Boolean = true): String =
         systemTurn(system(lang = lang, fullIndex = fullIndex)) + tpl.open("user")
 
     /** Everything that changes per command. */
@@ -126,7 +130,7 @@ Things that are not a tool:
 
     fun router(user: String): String = routerPrefix() + routerRest(user)
 
-    fun talker(user: String, toolName: String?, toolResult: String?, lang: Lang = Lang.current): String {
+    fun talker(user: String, toolName: String?, toolResult: String?, lang: Lang = MindLang.current): String {
         val extra = StringBuilder()
         if (lang == Lang.EN) {
             extra.append("You are answering Ahmed in English, short sentences, no preamble.\n")
