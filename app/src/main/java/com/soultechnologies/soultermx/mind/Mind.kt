@@ -206,8 +206,9 @@ object Mind {
     private suspend fun runCall(call: Router.Call, original: String, via: String = "مطابقة"): String {
         // Anything that is not a plain read gets one tap first. Not a refusal: nothing is blocked,
         // and he can always say yes. A command the classifier has never seen counts as not a read.
-        val verdict = runCatching { CommandSafety.forCall(call.tool, call.args) }.getOrDefault(Verdict.READ_ONLY)
-        if (verdict != Verdict.READ_ONLY && !askToRun(call.tool, call.args.optString("command"), verdict)) {
+        // forCall answers UNKNOWN, never "safe", when it cannot classify, so this cannot fail open.
+        val verdict = CommandSafety.forCall(call.tool, call.args)
+        if (CommandSafety.mustAsk(verdict) && !askToRun(call.tool, call.args.optString("command"), verdict)) {
             MindDb.addAction(call.tool, call.args.toString(), false, "cancelled before running")
             return Txt.t("Cancelled, nothing ran.", "لغيت، محصلش تنفيذ.")
         }

@@ -31,7 +31,7 @@ object CommandSafety {
         "tree", "lsblk", "lsof", "getprop", "dumpsys", "logcat", "netstat", "ss", "ifconfig",
         "ip", "iw", "iwlist", "nmcli", "ping", "ping6", "traceroute", "traceroute6", "mtr",
         "dig", "nslookup", "host", "whois", "nmap", "masscan", "arp-scan", "arping", "hping3",
-        "fping", "tcpdump", "ncdu", "hcitool", "lsusb", "blkid", "getevent", "find", "pm", "settings",
+        "fping", "tcpdump", "ncdu", "hcitool", "lsusb", "blkid", "getevent", "find", "pm", "settings", "arp",
     )
 
     /** Programs that write, delete, install, or otherwise change the phone. */
@@ -51,6 +51,16 @@ object CommandSafety {
         "mail", "sendmail", "msmtp", "git", "adb", "fastboot", "gh", "curl", "wget",
     )
 
+    /**
+     * Programs that put packets on the wire with a host argument. A target on his own network is
+     * still a read; anything aimed off it is traffic leaving the phone and asks.
+     */
+    private val network = setOf(
+        "nmap", "masscan", "arp-scan", "arping", "hping3", "fping", "nc", "ncat", "netcat",
+        "socat", "telnet", "ping", "ping6", "traceroute", "traceroute6", "mtr", "dig",
+        "nslookup", "host", "whois",
+    )
+
     /** Flags that turn a read-only program into one that writes or deletes. */
     private val dangerousFlags = listOf("-delete", "-exec", "-execdir", "-ok", "-i", "-o", "-w")
 
@@ -67,12 +77,31 @@ object CommandSafety {
         return worst
     }
 
-    /** The verdict for one tool call, using the tool's own write flag when it has one. */
-    fun forCall(tool: String, args: JSONObject): Verdict {
-        if (tool == "shell_run" || tool == "debian_run") return classify(args.optString("command"))
-        val spec = Tools.spec(tool) ?: return Verdict.UNKNOWN
-        return if (spec.writes) Verdict.CHANGES else Verdict.READ_ONLY
+    /**
+     * The verdict for one tool call, using the tool's own write flag when it has one.
+     *
+     * A classifier that cannot classify must never answer "safe": anything thrown on the way is
+     * [Verdict.UNKNOWN], which asks. That is the whole point of this function, so it is also the
+     * one place the failure path is pinned by a test.
+     */
+    fun forCall(
+        tool: String,
+        args: JSONObject,
+        classifyCommand: (String) -> Verdict = { classify(it) },
+    ): Verdict = try {
+        when {
+            tool == "shell_run" || tool == "debian_run" -> classifyCommand(args.optString("command"))
+            else -> when (val spec = Tools.spec(tool)) {
+                null -> Verdict.UNKNOWN
+                else -> if (spec.writes) Verdict.CHANGES else Verdict.READ_ONLY
+            }
+        }
+    } catch (t: Throwable) {
+        Verdict.UNKNOWN
     }
+
+    /** Whether this verdict needs his tap. Only a plain read goes straight through. */
+    fun mustAsk(verdict: Verdict): Boolean = verdict != Verdict.READ_ONLY
 
     /** The label shown above the command, so he knows which kind of thing he is approving. */
     fun label(verdict: Verdict): Pair<String, String> = when (verdict) {
@@ -99,6 +128,31 @@ object CommandSafety {
             .replace(Regex("\\$\\("), " ; ")
             .replace("`", " ; ")
         return flat.split("&&", "||", ";", "|", "&").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    /** True when every host argument is on his own network, or there is no host argument at all. */
+    private fun destinationIsLocal(args: List<String>): Boolean {
+        val hosts = args
+            .map { it.trim('\'', '"') }
+            .filter { it.isNotEmpty() && !it.startsWith("-") && !it.matches(Regex("^\\d+$")) }
+        if (hosts.isEmpty()) return true
+        return hosts.all { isLocalHost(it) }
+    }
+
+    private fun isLocalHost(token: String): Boolean {
+        val t = token.substringBefore(':').lowercase()
+        if (t == "localhost" || t == "::1") return true
+        if (t.matches(Regex("^\\d{1,3}(\\.\\d{1,3}){3}(/\\d{1,2})?$"))) {
+            val p = t.substringBefore('/').split('.').map { it.toIntOrNull() ?: 999 }
+            val a = p[0]
+            val b = p[1]
+            return a == 10 || a == 127 || (a == 192 && b == 168) ||
+                (a == 172 && b in 16..31) || (a == 169 && b == 254)
+        }
+        if (t.startsWith("fe80") || t.startsWith("fc") || t.startsWith("fd")) return true
+        if (t.endsWith(".local") || t.endsWith(".lan") || t.endsWith(".home") || t.endsWith(".internal")) return true
+        // A single label resolves through the local domain; anything dotted is aimed outside.
+        return !t.contains('.')
     }
 
     private fun segmentVerdict(segment: String): Verdict {
@@ -138,6 +192,8 @@ object CommandSafety {
             ) return Verdict.CHANGES
             if (program == "pm" && !rest.startsWith("list")) return Verdict.CHANGES
             if (program == "settings" && !rest.startsWith("get")) return Verdict.CHANGES
+            if (program == "arp" && (rest.contains(" -d") || rest.contains(" -s"))) return Verdict.CHANGES
+            if (program in network && !destinationIsLocal(words.drop(k + 1))) return Verdict.SENDS
             return Verdict.READ_ONLY
         }
         return Verdict.UNKNOWN

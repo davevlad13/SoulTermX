@@ -27,7 +27,10 @@ class CommandSafetyTest {
         assertEquals(Verdict.READ_ONLY, v("grep -rn wifi /sdcard/logs"))
         assertEquals(Verdict.READ_ONLY, v("nmap -sT -Pn -n --unprivileged 192.168.1.0/24"))
         assertEquals(Verdict.READ_ONLY, v("arp-scan --interface=wlan0 --localnet"))
-        assertEquals(Verdict.READ_ONLY, v("ping -c 2 8.8.8.8"))
+        assertEquals(Verdict.READ_ONLY, v("ping -c 2 192.168.1.1"))
+        assertEquals(Verdict.READ_ONLY, v("ping -c 2 router"))
+        assertEquals(Verdict.READ_ONLY, v("ip neigh"))
+        assertEquals(Verdict.READ_ONLY, v("arp -a"))
         assertEquals(Verdict.READ_ONLY, v("df -h"))
         assertEquals(Verdict.READ_ONLY, v("pm list packages"))
         assertEquals(Verdict.READ_ONLY, v("settings get global airplane_mode_on"))
@@ -122,5 +125,52 @@ class CommandSafetyTest {
         assertFalse(CommandSafety.classify("ls /sdcard") != Verdict.READ_ONLY)
         assertTrue(CommandSafety.classify("rm /sdcard/x") != Verdict.READ_ONLY)
         assertTrue(CommandSafety.classify("frobnicate --x") != Verdict.READ_ONLY)
+    }
+
+    @Test
+    fun anythingAimedOffHisNetworkAsks() {
+        // A scan of his own network is a read; the same tool pointed outside it is traffic leaving
+        // the phone, so it asks once.
+        assertEquals(Verdict.READ_ONLY, v("nmap -sT 192.168.1.0/24"))
+        assertEquals(Verdict.READ_ONLY, v("nmap 10.1.2.0/24"))
+        assertEquals(Verdict.READ_ONLY, v("nmap 172.20.0.5"))
+        assertEquals(Verdict.READ_ONLY, v("arp-scan --interface=wlan0 --localnet"))
+        assertEquals(Verdict.READ_ONLY, v("masscan 192.168.1.0/24 -p80"))
+        assertEquals(Verdict.READ_ONLY, v("nslookup 192.168.1.1"))
+
+        assertEquals(Verdict.SENDS, v("ping -c 2 8.8.8.8"))
+        assertEquals(Verdict.SENDS, v("nmap scanme.nmap.org"))
+        assertEquals(Verdict.SENDS, v("nmap -A 8.8.8.8"))
+        assertEquals(Verdict.SENDS, v("traceroute google.com"))
+        assertEquals(Verdict.SENDS, v("dig example.com"))
+        assertEquals(Verdict.SENDS, v("whois example.com"))
+        assertEquals(Verdict.SENDS, v("fping 192.168.1.1 8.8.8.8"))
+        assertEquals(Verdict.SENDS, v("masscan 0.0.0.0/0 -p80"))
+    }
+
+    @Test
+    fun aClassifierThatThrowsNeverRunsTheCommand() {
+        // Fail closed, not open: a classifier that cannot classify answers UNKNOWN, which asks.
+        val verdict = CommandSafety.forCall(
+            "shell_run",
+            JSONObject().put("command", "ls /sdcard"),
+            classifyCommand = { throw IllegalStateException("boom") },
+        )
+        assertEquals(Verdict.UNKNOWN, verdict)
+        assertTrue("an UNKNOWN verdict must ask", CommandSafety.mustAsk(verdict))
+        assertFalse("a read is the only thing that does not ask", CommandSafety.mustAsk(Verdict.READ_ONLY))
+    }
+
+    @Test
+    fun anUnknownVerdictEndsWithoutRunningWhenTheCardIsIgnored() = runBlocking {
+        val verdict = CommandSafety.forCall(
+            "shell_run",
+            JSONObject().put("command", "anything"),
+            classifyCommand = { throw IllegalStateException("boom") },
+        )
+        val ignored = CompletableDeferred<Boolean>()
+        val approved = TapGate.await(ignored, windowMs = 40)
+        assertTrue(CommandSafety.mustAsk(verdict))
+        assertFalse("the command must not run when the card is ignored", approved)
     }
 }
