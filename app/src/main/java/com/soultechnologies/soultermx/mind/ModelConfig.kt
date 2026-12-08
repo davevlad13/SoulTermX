@@ -110,7 +110,7 @@ object ModelConfigs {
         ctx = 4096,
         note = "الموديل المتدرب بتاعنا، جوّه التطبيق. مفيش تنزيل ومش محتاج نت خالص.",
         // Qwen2.5: no think block anywhere, so the head is one newline and then the call.
-        noThink = false,
+        noThink = true,
     )
 
     /** The base the app uses out of the box: the bundled mind, so nothing downloads. */
