@@ -438,6 +438,32 @@ object ToolManifest {
             needsAr = "ديبيان متثبتة، ونت.",
             needsEn = "Debian installed, and internet.",
         ),
+
+        // ---- the off-phone runner: the one surface that cannot run on the phone ----
+        // The manifest entry only: no executor case is added here, so nothing can run it yet. The
+        // dispatcher lands with it, and the model has to be trained on the grown prompt first.
+        ToolDef(
+            name = "remote_run",
+            category = ToolCategory.REPO,
+            enCues = listOf("docker", "container", "on the runner", "off the phone"),
+            titleAr = "شغّل على الـrunner",
+            titleEn = "Run on the runner",
+            doesAr = "يبعت أمر واحد للـrunner بره الموبايل، ينفذه جوه حاوية Docker، ويرجّع المخرجات وكود الخروج.",
+            doesEn = "Run one command inside a Docker container on the off-phone runner and return its output.",
+            params = listOf(
+                ToolParamDef("command", "string", "الأمر اللي هيتنفذ جوه الحاوية", true, en = "the command to run inside the container"),
+                ToolParamDef("image", "string", "صورة Docker، الافتراضي ubuntu:24.04", false, default = "ubuntu:24.04", en = "Docker image, default ubuntu:24.04"),
+                ToolParamDef("timeout_seconds", "int", "أقصى وقت بالثواني، الافتراضي 300", false, default = "300", en = "max seconds, default 300"),
+            ),
+            returnsAr = "مخرجات الأمر وكود الخروج، أو سبب الفشل.",
+            returnsEn = "the command's output and exit code, or why it failed.",
+            exampleAr = "شغّل docker build على الـrunner",
+            exampleEn = "build the docker image on the runner",
+            exampleArgs = "{\"command\":\"docker build -t app .\"}",
+            writes = true,
+            needsAr = "نت، وتوكن GitHub.",
+            needsEn = "internet and the GitHub token.",
+        ),
     )
 
     fun byName(name: String): ToolDef? = all.firstOrNull { it.name == name }
