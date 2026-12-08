@@ -103,7 +103,13 @@ class SystemPromptExportTest {
         val prompt = Prompt.system(names)
         assertFalse("the prompt must stay English", prompt.any { it in '\u0600'..'\u06FF' })
         assertTrue("the English rules are missing", prompt.contains("Pick exactly one tool from the list."))
-        assertEquals("the prompt must not follow the interface", 6598, prompt.length)
+        // The default call is the full-index prompt, which is the one the app ships.
+        assertEquals("the shipped prompt must not follow the interface", 7072, prompt.length)
+        assertEquals(
+            "the shipped prompt must be byte-identical whatever the interface language is",
+            "7830a21e6ecb0c597d08f59493fc2f35c37f97fc311e10d70ad23cd3ba86fa5a",
+            sha256(prompt),
+        )
     }
 
     private fun sha256(text: String): String =
