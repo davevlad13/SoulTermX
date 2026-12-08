@@ -47,6 +47,7 @@ import com.soultechnologies.soultermx.Env
 import com.soultechnologies.soultermx.MindService
 import com.soultechnologies.soultermx.control.Control
 import com.soultechnologies.soultermx.control.Profile
+import com.soultechnologies.soultermx.control.talkerNoticeNeeded
 import com.soultechnologies.soultermx.memory.MindDb
 import com.soultechnologies.soultermx.mind.Engine
 import com.soultechnologies.soultermx.mind.Lang
@@ -160,6 +161,28 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
     }
 
     Section("الحدود") {
+        // Asked once, then never again, and only when the budget is not the scored one: the app
+        // says what it wants and why instead of changing his setting quietly.
+        if (talkerNoticeNeeded(Control.talkerNoticeDone(), p.talkerMaxTokens)) {
+            Column(
+                Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(12.dp)).padding(10.dp)
+            ) {
+                Text(
+                    "الموديل اتقاس على ${Control.TRAINED_TALKER_TOKENS} توكن للرد، والبروفايل ده على ${p.talkerMaxTokens}. أظبطه على ${Control.TRAINED_TALKER_TOKENS}؟",
+                    color = Color(0xFFE8EDF9), fontSize = 12.sp, lineHeight = 17.sp,
+                )
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        Control.setTalkerTokens(Control.TRAINED_TALKER_TOKENS)
+                        Control.finishTalkerNotice()
+                        reload()
+                    }) { Text("ظبطها ${Control.TRAINED_TALKER_TOKENS}", fontSize = 12.sp) }
+                    TextButton(onClick = { Control.finishTalkerNotice(); reload() }) {
+                        Text("سيبها زي ما هي", color = Dim, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
         LimitSlider("أقصى توكنز للراوتر", p.routerMaxTokens.toFloat(), 32f..200f) { v ->
             Control.editActive { it.copy(routerMaxTokens = v.toInt()) }; reload()
         }

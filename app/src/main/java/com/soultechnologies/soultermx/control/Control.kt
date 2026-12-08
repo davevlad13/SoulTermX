@@ -185,6 +185,14 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
 
     fun talkerTokensChosen(): Boolean = prefs.getBoolean("talker_tokens_chosen", false)
 
+    /** Whether he has already answered the one-time line about the answer budget. */
+    fun talkerNoticeDone(): Boolean = prefs.getBoolean("talker_notice_done", false)
+
+    /** Record that he answered it, either way, so it is never asked again. */
+    fun finishTalkerNotice() {
+        prefs.edit().putBoolean("talker_notice_done", true).apply()
+    }
+
     fun editActive(f: (Profile) -> Profile) {
         if (activeId == "release") editRelease(f) else editTest(f)
     }
@@ -250,3 +258,13 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
         f.path
     }.getOrNull()
 }
+
+/**
+ * Whether the one-time line about the answer budget should be shown.
+ *
+ * It is shown once, and only when the budget is not the one the shipped build was scored with. If
+ * he declines it is recorded and never asked again: his setting is his. Top level and pure so the
+ * rule is pinned by a test rather than by the screen.
+ */
+fun talkerNoticeNeeded(done: Boolean, budget: Int, trained: Int = Control.TRAINED_TALKER_TOKENS): Boolean =
+    !done && budget != trained
