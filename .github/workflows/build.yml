@@ -46,6 +46,12 @@ jobs:
       - name: Unit tests
         run: gradle --no-daemon testDebugUnitTest
 
+      # The fine-tunes train on the exact prompt the app builds, so the build prints it out
+      # rather than anyone copying it by hand.
+      - name: Dump the English system prompt
+        if: always()
+        run: cat app/build/sp_en.txt || echo "no prompt dump"
+
       # The mind ships inside the APK. It is stored as a private release asset rather than in git
       # (git refuses a 400 MB blob, and LFS would put it in every clone), and the hash that the
       # app enforces at runtime is the hash the build checks here, read from ModelConfig.kt.

@@ -23,11 +23,13 @@ object Prompt {
     private fun assistantOpen(head: String = ""): String = tpl.open("assistant", head)
 
     fun system(names: List<String> = Tools.enabledNames(), lang: Lang = Lang.current): String {
-        val p = Control.active
+        // A plain JVM run has no phone to read his profile from: fall back to the shipped defaults
+        // instead of throwing, so the exact prompt can be exported by this same code path.
+        val p = runCatching { Control.active }.getOrNull()
         val en = lang == Lang.EN
         val sb = StringBuilder()
         sb.append(persona(lang)).append("\n\n")
-        val rules = p.rules.filter { it.isNotBlank() }
+        val rules = p?.rules?.filter { it.isNotBlank() } ?: emptyList()
         if (rules.isNotEmpty()) {
             sb.append(if (en) "Rules:\n" else "قواعد:\n")
             rules.forEach { sb.append("- ").append(it).append("\n") }
@@ -48,7 +50,7 @@ object Prompt {
      * switch, so flipping to English does not leave an Arabic system prompt behind it.
      */
     private fun persona(lang: Lang): String {
-        val stored = Control.active.systemPrompt.trim()
+        val stored = runCatching { Control.active.systemPrompt }.getOrNull()?.trim() ?: ""
         val dAr = Control.DEFAULT_PROMPT.trim()
         val dEn = Control.DEFAULT_PROMPT_EN.trim()
         val untouched = stored.isEmpty() || stored == dAr || stored == dEn
@@ -145,15 +147,20 @@ Things that are not a tool:
         // GBNF literals are syntax, not output: the quotes around the name have to be spelled
         // out, or the model emits a bare word and the call is not JSON at all.
         val quoted = "\"\\\"\""
-        val visible = ToolManifest.forModel(names).map { it.name }
+        val offered = ToolManifest.forModel(names)
+        val visible = offered.map { it.name }
         val toolRule = if (visible.isEmpty()) "$quoted none $quoted" else
             (visible + "none").joinToString(" | ") { "$quoted $it $quoted" }
+        // skill_save takes a nested object as its args. If the grammar cannot express one, the
+        // shipped app refuses the correct call and the model is failed by us, not by itself.
+        val needsObject = offered.any { t -> t.params.any { it.type == "object" } }
+        val valRule = if (needsObject) "val ::= str | num | bool | obj" else "val ::= str | num | bool"
         return """
             root ::= ws "{" ws "\"tool\"" ws ":" ws tool ws "," ws "\"args\"" ws ":" ws obj ws "}" ws
             tool ::= $toolRule
             obj ::= "{" ws (pair (ws "," ws pair)*)? ws "}"
             pair ::= str ws ":" ws val
-            val ::= str | num | bool
+            $valRule
             bool ::= "true" | "false"
             str ::= "\"" chars "\""
             chars ::= [^"\\]*

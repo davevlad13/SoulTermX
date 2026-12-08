@@ -166,4 +166,48 @@ class ToolsManifestTest {
         assertEquals(Prompt.grammar(modelNames), Prompt.grammar(modelNames))
         assertTrue("the grammar still allows every model tool", modelNames.all { Prompt.grammar(modelNames).contains(it) })
     }
+
+    @Test
+    fun `a nested object is expressible when a tool needs one`() {
+        val grammar = Prompt.grammar(modelNames)
+        assertTrue(
+            "skill_save takes an object argument, so val must allow obj:\n$grammar",
+            grammar.contains("val ::= str | num | bool | obj")
+        )
+        // And the door stays shut when no offered tool needs it.
+        val withoutSkill = modelNames.filter { it != "skill_save" }
+        assertTrue(Prompt.grammar(withoutSkill).contains("val ::= str | num | bool\n"))
+    }
+
+    @Test
+    fun `the skill_save rows the battery expects are reachable`() {
+        val grammar = Prompt.grammar(modelNames)
+        val valKinds = grammar.lineSequence().first { it.trimStart().startsWith("val ::=") }
+            .substringAfter("::=").split("|").map { it.trim() }.toSet()
+        val rows = listOf(
+            """{"tool":"skill_save","args":{"name":"فحص الشبكة","tool":"radio_scan","args":{"command":"nmap -sn 192.168.1.0/24"}}}""",
+            """{"tool":"skill_save","args":{"name":"net check","tool":"shell_run","args":{"command":"ls -la"}}}""",
+            """{"tool":"skill_save","args":{"name":"wifi","tool":"radio_scan","args":{}}}""",
+        )
+        assertTrue("skill_save must be in the tool rule", grammar.contains("\"skill_save\""))
+        for (row in rows) {
+            for (kind in valueKinds(JSONObject(row).getJSONObject("args"))) {
+                assertTrue("$row uses $kind, the grammar allows $valKinds", kind in valKinds)
+            }
+        }
+    }
+
+    /** Every JSON value kind a call actually uses, named the way the grammar names it. */
+    private fun valueKinds(o: JSONObject): Set<String> {
+        val out = mutableSetOf<String>()
+        for (k in o.keys()) {
+            when (val v = o.get(k)) {
+                is JSONObject -> { out.add("obj"); out.addAll(valueKinds(v)) }
+                is Boolean -> out.add("bool")
+                is Number -> out.add("num")
+                is String -> out.add("str")
+            }
+        }
+        return out
+    }
 }
