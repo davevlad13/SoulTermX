@@ -13,6 +13,7 @@ import com.soultechnologies.soultermx.memory.Msg
 import com.soultechnologies.soultermx.mind.Lang
 import com.soultechnologies.soultermx.mind.Txt
 import com.soultechnologies.soultermx.tools.CommandSafety
+import com.soultechnologies.soultermx.tools.TapGate
 import com.soultechnologies.soultermx.tools.ToolResult
 import com.soultechnologies.soultermx.tools.Verdict
 import com.soultechnologies.soultermx.tools.Tools
@@ -23,7 +24,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
@@ -196,7 +196,7 @@ object Mind {
         gate = d
         pending = Pending(tool, command, verdict)
         status = Txt.t("Waiting for your ok…", "مستني موافقتك…")
-        val answer = withTimeoutOrNull(180_000) { d.await() } ?: false
+        val answer = TapGate.await(d)
         gate = null
         pending = null
         status = ""

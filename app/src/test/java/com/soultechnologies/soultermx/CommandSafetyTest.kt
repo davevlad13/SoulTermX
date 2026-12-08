@@ -1,9 +1,14 @@
 package com.soultechnologies.soultermx
 
 import com.soultechnologies.soultermx.tools.CommandSafety
+import com.soultechnologies.soultermx.tools.TapGate
 import com.soultechnologies.soultermx.tools.Verdict
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -88,5 +93,34 @@ class CommandSafetyTest {
         assertEquals(Verdict.READ_ONLY, CommandSafety.forCall("shell_run", JSONObject().put("command", "ls /sdcard")))
         assertEquals(Verdict.READ_ONLY, CommandSafety.forCall("device_info", JSONObject()))
         assertEquals(Verdict.READ_ONLY, CommandSafety.forCall("radio_scan", JSONObject().put("seconds", 5)))
+    }
+
+    @Test
+    fun anIgnoredCardExpiresAsNo() = runBlocking {
+        // The mind treats a false here as a cancel and logs "cancelled before running", so an
+        // ignored card can never end with the command having fired.
+        val ignored = CompletableDeferred<Boolean>()
+        val started = System.currentTimeMillis()
+        assertFalse(TapGate.await(ignored, windowMs = 40))
+        assertTrue("the window was not waited out", System.currentTimeMillis() - started >= 30)
+    }
+
+    @Test
+    fun aTapDecidesEitherWay() = runBlocking {
+        val yes = CompletableDeferred<Boolean>()
+        yes.complete(true)
+        assertTrue(TapGate.await(yes, windowMs = 1_000))
+
+        val no = CompletableDeferred<Boolean>()
+        no.complete(false)
+        assertFalse(TapGate.await(no, windowMs = 1_000))
+    }
+
+    @Test
+    fun aCommandOnlyAsksWhenItIsNotARead() {
+        // What the mind checks before it runs anything: only READ_ONLY goes straight through.
+        assertFalse(CommandSafety.classify("ls /sdcard") != Verdict.READ_ONLY)
+        assertTrue(CommandSafety.classify("rm /sdcard/x") != Verdict.READ_ONLY)
+        assertTrue(CommandSafety.classify("frobnicate --x") != Verdict.READ_ONLY)
     }
 }
