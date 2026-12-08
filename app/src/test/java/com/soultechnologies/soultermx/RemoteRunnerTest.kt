@@ -36,6 +36,8 @@ class RemoteRunnerTest {
         }
     }
 
+    private var clock = 0L
+
     private class Down : Transport {
         override fun send(method: String, url: String, headers: Map<String, String>, body: String?): Reply =
             throw IOException("no route to host")
@@ -50,8 +52,11 @@ class RemoteRunnerTest {
     fun wire() {
         RemoteRunner.transport = Down()
         RemoteRunner.token = { "test-token" }
-        RemoteRunner.sleep = { }
-        RemoteRunner.now = { 0L }
+        // The fake network answers instantly, so the clock has to move with the sleeps or the poll
+        // loop never reaches its deadline and spins until the heap runs out.
+        clock = 0L
+        RemoteRunner.sleep = { ms -> clock += ms }
+        RemoteRunner.now = { clock }
     }
 
     @After

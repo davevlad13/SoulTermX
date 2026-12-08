@@ -188,6 +188,14 @@ object Router {
         // Saving a skill is a command about a command: it must never run the inner call.
         skillSave(text)?.let { return it }
 
+        // He named the off-phone runner or Docker: that is the target even when the sentence opens
+        // with the same verb as a phone shell command. Without this, "شغّل docker build على
+        // الـrunner" fell through to shell_run and tried to build the image on the phone.
+        if (t.contains("runner") || t.contains("رانر") || t.contains("docker") || t.contains("دوكر")) {
+            val cmd = asciiCommand(raw)
+            return call("remote_run", "command" to cmd.ifBlank { "uname -a" })
+        }
+
         when {
             t.contains("csv") || t.contains("wigle") || t.contains("صدّر") || t.contains("تصدير") ->
                 return call("radio_export")
