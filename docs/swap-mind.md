@@ -41,8 +41,10 @@ downloads with the build token, or any public direct link.
 ## What the training side must supply
 
 1. **The file**: a Q4_K_M GGUF, as a URL. Not a size, not a hash.
-2. **The chat template** (`chatml` or `llama3`) and **whether it thinks**: a Qwen3 base that emits a
-   think block needs `noThink=true`, a Qwen2.5 does not.
+2. **The chat template** (`chatml` or `llama3`) and **whether it thinks**. `noThink=true` means the
+   base has no think block at all (Qwen2.5): the assistant head is one newline and then the brace.
+   `noThink=false` means it does think (Qwen3), and the prompt opens a closed think block so it
+   cannot think out loud. Get this backwards and the prefix is not the one the model was scored on.
 3. **The context window** to hand llama.cpp (4096 today).
 4. **The prompt hash it trained against**: `build/sp_en_full.txt`, 7,072 characters,
    sha256 `7830a21e6ecb0c597d08f59493fc2f35c37f97fc311e10d70ad23cd3ba86fa5a`. If the trainers trained
@@ -62,6 +64,15 @@ top_p are never consulted and the chain carries no repeat penalty. The profile's
 reaches only the talker, which writes prose, never a tool call. The router budget is
 `Control.TRAINED_ROUTER_TOKENS = 96`, the value the model was scored at, and a stored profile from an
 older build is lifted to it on load.
+
+The free-form budget is `Control.TRAINED_TALKER_TOKENS = 140`, the value the numbers were measured
+at. It costs no memory: the talker runs in its own context, `min(ctx, 1024)` tokens, allocated once
+at load, so the budget only decides how much of that window an answer may use.
+
+The assistant head is pinned too. `Prompt.assistantPrefix` writes `<|im_start|>assistant\n` for a
+no-think base, one newline and then the brace, which is what the training harness writes, and the
+closed think block otherwise. `ModelConfigTest` pins both strings and the shipped base's, so a swap
+that needs the other one fails the build instead of quietly costing rows.
 
 If any of that changes, the reported accuracy no longer describes the phone.
 

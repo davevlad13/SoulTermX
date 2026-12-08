@@ -52,3 +52,21 @@ fetches from. The 0.6B weights currently there stay recoverable from the APK ins
 `gh workflow run build.yml --ref toolsmanifest -f tag=<tag>` publishes; `-f tag=` empty only builds.
 The build fetches the GGUF from the private `mind-weights` release and refuses to build unless its
 sha256 matches `ModelConfig.kt`.
+
+## Where this stands (Dec 8, ~3:25pm)
+
+- The trained mind is real and private: tag `mind-v2-weights`, asset `mind-v2-Q4_K_M.gguf`,
+  985,700,320 bytes, sha256 `a1992b9babf129713f02b07483a8770cfbbe0035ef96554c1be4bfe8f2fdb25b`
+  (qwen2, 1.5B, 28 blocks, 2 KV heads). Scored 96.0% strict exact against 80.0% untuned.
+- **The release is on hold by the parent**: Ahmed wants to see what the next training set produces
+  before anything is bundled. No tagged build has been dispatched. Tag `mind-v2` is reserved for
+  the delivery build and nothing else.
+- The dispatch that is ready: `tag=mind-v2`, `mind_url=https://github.com/soul-technologies/SoulTermX/
+  releases/download/mind-v2-weights/mind-v2-Q4_K_M.gguf`, `mind_template=chatml`, `mind_ctx=4096`,
+  `mind_nothink=true`, `mind_delivery=bundled`. The swap step fetches it with `gh release download`
+  under the workflow token, so a private asset works; a bare curl of that URL does not.
+- Fixed for the swap to be possible at all: `ModelConfigTest` no longer pins the old bytes and hash
+  (a real swap would have failed the unit tests), and the assistant head is one newline then the
+  brace (`Prompt.assistantPrefix`, pinned by a test) instead of the four-newline Qwen3 block.
+- Shipped defaults: `Control.TRAINED_TALKER_TOKENS = 140` in both profiles, release profile active,
+  with a one-time `shipped_defaults_v2` migration so an install from an older build lands on them.

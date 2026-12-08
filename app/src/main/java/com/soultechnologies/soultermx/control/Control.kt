@@ -59,7 +59,7 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
         private set
     var releaseProfile by mutableStateOf(defaultRelease())
         private set
-    var activeId by mutableStateOf(prefs.getString("profile_active", "test") ?: "test")
+    var activeId by mutableStateOf(prefs.getString("profile_active", "release") ?: "release")
         private set
 
     val active: Profile get() = if (activeId == "release") releaseProfile else testProfile
@@ -73,6 +73,16 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
      */
     const val TRAINED_ROUTER_TOKENS = 96
 
+    /**
+     * The free-form budget the model was scored at: 140 tokens.
+     *
+     * This costs no memory: the talker runs in its own context, min(ctx, 1024) tokens, allocated
+     * once at load, so the budget only decides how much of that window an answer may use. It is
+     * the cap the measured numbers were produced with, and a larger one buys nothing but decode
+     * time on a phone this slow.
+     */
+    const val TRAINED_TALKER_TOKENS = 140
+
     private fun defaultTest() = Profile(
         id = "test",
         title = "بروفايل التجربة — مفتوح بالكامل",
@@ -80,7 +90,7 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
         enabledTools = Tools.all.map { it.name }.toSet(),
         rules = if (TEST_RULES.isBlank()) emptyList() else TEST_RULES.lines(),
         routerMaxTokens = TRAINED_ROUTER_TOKENS,
-        talkerMaxTokens = 220,
+        talkerMaxTokens = TRAINED_TALKER_TOKENS,
         temp = 0.2f,
         topK = 40,
         topP = 0.9f,
@@ -98,7 +108,7 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
         enabledTools = Tools.all.map { it.name }.toSet(),
         rules = if (RELEASE_RULES.isBlank()) emptyList() else RELEASE_RULES.lines(),
         routerMaxTokens = TRAINED_ROUTER_TOKENS,
-        talkerMaxTokens = 180,
+        talkerMaxTokens = TRAINED_TALKER_TOKENS,
         temp = 0.2f,
         topK = 40,
         topP = 0.9f,
@@ -113,12 +123,21 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
         runCatching {
             prefs.getString("profile_test", null)?.let { testProfile = decode(it) }
             prefs.getString("profile_release", null)?.let { releaseProfile = decode(it) }
-            activeId = prefs.getString("profile_active", "test") ?: "test"
+            activeId = prefs.getString("profile_active", "release") ?: "release"
             // An older build saved 72 here. The trained model was scored at 96, so lift it.
             fun lift(p: Profile) =
                 if (p.routerMaxTokens < TRAINED_ROUTER_TOKENS) p.copy(routerMaxTokens = TRAINED_ROUTER_TOKENS) else p
             testProfile = lift(testProfile)
             releaseProfile = lift(releaseProfile)
+            // One-time move to the shipped defaults: the free-form budget the numbers were measured
+            // at, and the release profile active. His own edits win after this, because the marker
+            // stops it running again.
+            if (!prefs.getBoolean("shipped_defaults_v2", false)) {
+                testProfile = testProfile.copy(talkerMaxTokens = TRAINED_TALKER_TOKENS)
+                releaseProfile = releaseProfile.copy(talkerMaxTokens = TRAINED_TALKER_TOKENS)
+                activeId = "release"
+                prefs.edit().putBoolean("shipped_defaults_v2", true).apply()
+            }
         }
     }
 
