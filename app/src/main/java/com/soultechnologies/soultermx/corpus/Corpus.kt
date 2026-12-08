@@ -56,6 +56,8 @@ object Corpus {
         val category: String,
         val what: String,
         val hasManual: Boolean,
+        /** The entry carries documented commands, from a man page, a README or a docs site. */
+        val documented: Boolean,
         val side: Side,
         val tier: Tier,
     )
@@ -78,6 +80,7 @@ object Corpus {
                     category = o.optString("c"),
                     what = o.optString("w"),
                     hasManual = o.optInt("r") == 1,
+                    documented = o.optInt("d") == 1,
                     side = Side.of(o.optString("s")),
                     tier = Tier.of(o.optString("x")),
                 )

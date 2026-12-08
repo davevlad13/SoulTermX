@@ -137,6 +137,10 @@ fun CorpusScreen() {
                             Spacer(Modifier.width(6.dp))
                             Text(r.category, color = Dim, fontSize = 9.sp)
                         }
+                        if (r.documented) {
+                            Spacer(Modifier.width(6.dp))
+                            Text("✓ موثّق", color = Mint, fontSize = 9.sp)
+                        }
                     }
                     Text(r.what, color = Dim, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 2)
                 }

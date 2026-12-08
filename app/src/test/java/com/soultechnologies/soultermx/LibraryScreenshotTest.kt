@@ -84,6 +84,16 @@ class LibraryScreenshotTest {
         }
     }
 
+    /** He is on a 360dp phone; the chip rows have to be checked at that width, not at 411dp. */
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun theLibraryScreenAt360dp() {
+        compose.setContent { CorpusScreen() }
+        compose.waitForIdle()
+        println("TREE 360:\n" + compose.onRoot().printToString(maxDepth = 6))
+        shot("library-360")
+    }
+
     private fun render() {
         compose.setContent { CorpusScreen() }
         compose.waitForIdle()
