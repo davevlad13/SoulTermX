@@ -115,7 +115,7 @@ object ModelConfigs {
         ghOwner = "soul-technologies",
         ghRepo = "SoulTermX",
         ghTag = "mind-v2-weights",
-        ghAsset = "mind-Q4_K_M.gguf",
+        ghAsset = "mind-v2-final-Q4_K_M.gguf",
         bytes = 985_700_320L,
         sha256 = "8e598ca9f33edd49a49ac2f6cea9544d2fd668973d15f41921a40b62db10a84b",
         templateId = "chatml",
