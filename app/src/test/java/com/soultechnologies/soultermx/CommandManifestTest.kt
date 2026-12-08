@@ -56,9 +56,11 @@ class CommandManifestTest {
 
     @Test
     fun `every trigger routes back to its own tool`() {
-        for (c in all) {
-            assertEquals("${c.id}: «${c.trigger}» went to the wrong tool", c.tool, Router.fast(c.trigger)?.tool)
+        val wrong = all.mapNotNull { c ->
+            val got = Router.fast(c.trigger)?.tool
+            if (got == c.tool) null else "${c.id}: «${c.trigger}» should pick ${c.tool} but picked $got"
         }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
     @Test
