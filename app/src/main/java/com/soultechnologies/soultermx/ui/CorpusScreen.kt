@@ -94,15 +94,22 @@ fun CorpusScreen() {
             Chip("مش عملي", tier == Corpus.Tier.NOGO) { tier = Corpus.Tier.NOGO }
         }
         Spacer(Modifier.height(6.dp))
-        Text(
-            if (query.isBlank() && side == null && tier == null) {
-                "${all.size} أداة · $runnable شغالة النهارده · ${all.count { it.side == Corpus.Side.RED }} أحمر · ${all.count { it.side == Corpus.Side.BLUE }} أزرق"
-            } else {
-                "${rows.size} من ${all.size}"
-            },
-            color = Dim,
-            fontSize = 11.sp,
-        )
+        // One count per chip. As a single interpunct string the bidi reordering put the blue count
+        // first and the total last, which read as nonsense; separate chips cannot be reordered
+        // inside themselves.
+        if (query.isBlank() && side == null && tier == null) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CountChip("${all.size} أداة")
+                CountChip("$runnable شغالة النهارده")
+                CountChip("${all.count { it.side == Corpus.Side.RED }} أحمر")
+                CountChip("${all.count { it.side == Corpus.Side.BLUE }} أزرق")
+            }
+        } else {
+            Text("${rows.size} من ${all.size}", color = Dim, fontSize = 11.sp)
+        }
         Spacer(Modifier.height(6.dp))
         if (rows.isEmpty()) {
             Text("مفيش أداة بالوصف ده.", color = Dim, fontSize = 12.sp)
@@ -121,14 +128,31 @@ fun CorpusScreen() {
                         Text(r.id, color = Mint, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Separate labels rather than one middot-joined string: the same bidi
+                        // reordering that broke the counts line put the category before the side.
                         Text(sideLabel(r.side), color = sideColor(r.side), fontSize = 9.sp)
-                        Text(" · ${r.tier.short}", color = tierColor(r.tier), fontSize = 9.sp)
-                        if (r.category.isNotBlank()) Text(" · ${r.category}", color = Dim, fontSize = 9.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(r.tier.short, color = tierColor(r.tier), fontSize = 9.sp)
+                        if (r.category.isNotBlank()) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(r.category, color = Dim, fontSize = 9.sp)
+                        }
                     }
                     Text(r.what, color = Dim, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 2)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CountChip(label: String) {
+    Box(
+        Modifier
+            .background(Panel, RoundedCornerShape(20.dp))
+            .padding(horizontal = 9.dp, vertical = 4.dp)
+    ) {
+        Text(label, color = Dim, fontSize = 10.sp)
     }
 }
 
