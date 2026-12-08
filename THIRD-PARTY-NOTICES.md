@@ -20,6 +20,11 @@ pages. The descriptions, examples, options and Arabic notes are Soul Technologie
 from this account's own repository (soul-technologies/SoulTerm, private). They are not third-party
 material.
 
+39 further entries (red and blue team tools: `netexec`, `certipy-ad`, `chisel`, `osquery`,
+`trivy`, `capa` and the rest) were written for SoulTerm X. Their text is Soul Technologies' own,
+written from each project's published documentation; they carry no manual pages, and each names
+the project and its source URL in its own entry. No third-party text is reproduced in them.
+
 The manual pages in `assets/corpus/raw/` are a different matter. Each one is the manual page that
 the Debian package of that program ships, reproduced as text, and each remains the copyright of its
 own project under that project's license, most of them GPL-2.0-or-later, LGPL, BSD or MIT. The

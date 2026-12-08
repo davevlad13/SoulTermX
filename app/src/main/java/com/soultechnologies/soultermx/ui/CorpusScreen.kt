@@ -2,7 +2,9 @@ package com.soultechnologies.soultermx.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -36,15 +39,21 @@ import com.soultechnologies.soultermx.corpus.Corpus
 import org.json.JSONObject
 
 /**
- * The library: every tool the old SoulTerm app carried, with its examples, its options and its
- * man page, searchable by name or description. Read straight from the assets, never from the
- * network, and never fed to the model: the prompt, the grammar and the 18 tools are untouched.
+ * The library: every tool the old SoulTerm app carried plus the red and blue team tools added
+ * later, with its examples, its options and its man page, searchable by name or description and
+ * filtered by side (red / blue / both / utility) and by where it can actually run.
+ *
+ * Read straight from the assets, never from the network, and never fed to the model: the prompt,
+ * the grammar and the tool catalogue are untouched. What he does with a command he copies is his
+ * call, and it still goes through the mind or the terminal like any other command.
  */
 @Composable
 fun CorpusScreen() {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var query by remember { mutableStateOf("") }
+    var side by remember { mutableStateOf<Corpus.Side?>(null) }
+    var tier by remember { mutableStateOf<Corpus.Tier?>(null) }
     var open by remember { mutableStateOf<Corpus.Row?>(null) }
 
     val current = open
@@ -54,7 +63,8 @@ fun CorpusScreen() {
     }
 
     val all = remember { Corpus.rows(ctx) }
-    val rows = remember(query) { Corpus.search(ctx, query) }
+    val rows = remember(query, side, tier) { Corpus.search(ctx, query, side, tier) }
+    val runnable = all.count { it.tier == Corpus.Tier.PROOT }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Text("مكتبة الأدوات", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -67,15 +77,35 @@ fun CorpusScreen() {
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip("الكل", side == null) { side = null }
+            Chip("أحمر", side == Corpus.Side.RED) { side = Corpus.Side.RED }
+            Chip("أزرق", side == Corpus.Side.BLUE) { side = Corpus.Side.BLUE }
+            Chip("أحمر وأزرق", side == Corpus.Side.BOTH) { side = Corpus.Side.BOTH }
+            Chip("مساعدة", side == Corpus.Side.UTIL) { side = Corpus.Side.UTIL }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip("كل الأماكن", tier == null) { tier = null }
+            Chip("شغال دلوقتي", tier == Corpus.Tier.PROOT) { tier = Corpus.Tier.PROOT }
+            Chip("محتاج روت", tier == Corpus.Tier.ROOT) { tier = Corpus.Tier.ROOT }
+            Chip("كارت USB", tier == Corpus.Tier.USB) { tier = Corpus.Tier.USB }
+            Chip("رانر", tier == Corpus.Tier.RUNNER) { tier = Corpus.Tier.RUNNER }
+            Chip("مش عملي", tier == Corpus.Tier.NOGO) { tier = Corpus.Tier.NOGO }
+        }
+        Spacer(Modifier.height(6.dp))
         Text(
-            if (query.isBlank()) "${all.size} أداة · ${all.count { it.hasManual }} فيها صفحة دليل"
-            else "${rows.size} من ${all.size}",
+            if (query.isBlank() && side == null && tier == null) {
+                "${all.size} أداة · $runnable شغالة النهارده · ${all.count { it.side == Corpus.Side.RED }} أحمر · ${all.count { it.side == Corpus.Side.BLUE }} أزرق"
+            } else {
+                "${rows.size} من ${all.size}"
+            },
             color = Dim,
             fontSize = 11.sp,
         )
         Spacer(Modifier.height(6.dp))
         if (rows.isEmpty()) {
-            Text("مفيش أداة بالاسم ده.", color = Dim, fontSize = 12.sp)
+            Text("مفيش أداة بالوصف ده.", color = Dim, fontSize = 12.sp)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             items(rows, key = { it.i }) { r ->
@@ -90,6 +120,11 @@ fun CorpusScreen() {
                         Spacer(Modifier.weight(1f))
                         Text(r.id, color = Mint, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(sideLabel(r.side), color = sideColor(r.side), fontSize = 9.sp)
+                        Text(" · ${r.tier.short}", color = tierColor(r.tier), fontSize = 9.sp)
+                        if (r.category.isNotBlank()) Text(" · ${r.category}", color = Dim, fontSize = 9.sp)
+                    }
                     Text(r.what, color = Dim, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 2)
                 }
             }
@@ -97,8 +132,41 @@ fun CorpusScreen() {
     }
 }
 
+@Composable
+private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .background(if (on) PanelHi else Panel, RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    ) {
+        Text(label, color = if (on) Mint else Dim, fontSize = 11.sp)
+    }
+}
+
+private fun sideLabel(side: Corpus.Side): String = when (side) {
+    Corpus.Side.RED -> "أحمر"
+    Corpus.Side.BLUE -> "أزرق"
+    Corpus.Side.BOTH -> "أحمر وأزرق"
+    Corpus.Side.UTIL -> "مساعدة"
+}
+
+private fun sideColor(side: Corpus.Side): Color = when (side) {
+    Corpus.Side.RED -> Color(0xFFE06C75)
+    Corpus.Side.BLUE -> Color(0xFF6C9BF0)
+    Corpus.Side.BOTH -> Color(0xFFC792EA)
+    Corpus.Side.UTIL -> Dim
+}
+
+private fun tierColor(tier: Corpus.Tier): Color = when (tier) {
+    Corpus.Tier.PROOT -> Mint
+    Corpus.Tier.NOGO -> Dim
+    else -> Color(0xFFE5C07B)
+}
+
 private sealed class D {
     data class Head(val title: String, val id: String, val cat: String, val what: String, val use: String) : D()
+    data class Where(val side: String, val sideColor: Color, val tier: String, val tierColor: Color, val line: String) : D()
     data class Cmd(val label: String, val value: String) : D()
     data class Section(val text: String) : D()
     data class Ex(val command: String, val what: String) : D()
@@ -140,6 +208,14 @@ private fun CorpusDetail(i: Int, onBack: () -> Unit, onCopy: (String) -> Unit) {
                             Spacer(Modifier.height(4.dp))
                             Text(d.use, color = Dim, fontSize = 11.sp, lineHeight = 16.sp)
                         }
+                    }
+                    is D.Where -> Column(Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(8.dp)).padding(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(d.side, color = d.sideColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(" · ", color = Dim, fontSize = 10.sp)
+                            Text(d.tier, color = d.tierColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(d.line, color = Color(0xFFDCE4F7), fontSize = 10.sp, lineHeight = 15.sp)
                     }
                     is D.Section -> Text(d.text, color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                     is D.Cmd -> Row(
@@ -197,6 +273,10 @@ private fun detailItems(entry: JSONObject, manual: String?): List<D> {
             use = entry.optString("u"),
         )
     )
+    val side = Corpus.Side.of(entry.optString("s"))
+    val tier = Corpus.Tier.of(entry.optString("x"))
+    out.add(D.Where(sideLabel(side), sideColor(side), tier.ar, tierColor(tier), tier.line))
+
     val install = entry.optString("i")
     if (install.isNotBlank()) out.add(D.Cmd("التثبيت", install))
     val version = entry.optString("v")
