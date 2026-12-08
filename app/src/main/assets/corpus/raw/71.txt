@@ -1,0 +1,662 @@
+cmdliner error: Illegal escape char '\n' in "[INTERNAL] Dump symbol analysis results in JSON format, \\\n          ATD type 'symbol_analysis'.\n"
+SEMGREP SCAN(1)               Semgrep scan Manual              SEMGREP SCAN(1)
+
+
+
+NNAAMMEE
+       semgrep scan - run semgrep rules on files
+
+SSYYNNOOPPSSIISS
+       sseemmggrreepp ssccaann [_O_P_T_I_O_N]… [_T_A_R_G_E_T_S]…
+
+DDEESSCCRRIIPPTTIIOONN
+       Searches TARGET paths for matches to rules or patterns. Defaults to
+       searching entire current working directory.
+
+       To get started quickly, run
+
+       semgrep --config auto .
+
+       This will automatically fetch rules for your project from the Semgrep
+       Registry. NOTE: Using `--config auto` will log in to the Semgrep
+       Registry with your project URL.
+
+       For more information about Semgrep, go to https://semgrep.dev.
+
+       NOTE: By default, Semgrep will report pseudonymous usage metrics to its
+       server if you pull your configuration from the Semgrep registry. To
+       learn more about how and why these metrics are collected, please see
+       https://semgrep.dev/docs/metrics. To modify this behavior, see the
+       --metrics option below.
+
+AARRGGUUMMEENNTTSS
+       _T_A_R_G_E_T_S
+           Files or folders to be scanned by semgrep.
+
+OOPPTTIIOONNSS
+       --aa, ----aauuttooffiixx
+           Apply autofix patches. WARNING: data loss can occur with this flag.
+           Make sure your files are stored in a version control system. Note
+           that this mode is experimental and not guaranteed to function
+           properly.
+
+       ----aallllooww--llooccaall--bbuuiillddss
+           Experimental: allow building projects contained in the repository.
+           This allows Semgrep to identify dependencies and dependency
+           relationships when lockfiles are not present or are insufficient.
+           However, building code may inherently require the execution of code
+           contained in the scanned project or in its dependencies, which is a
+           security risk.
+
+       ----aallllooww--uunnttrruusstteedd--vvaalliiddaattoorrss
+           Allows running rules with validators from origins other than
+           semgrep.dev. Avoid running rules from origins you don't trust.
+
+       ----bbaasseelliinnee--ccoommmmiitt=_V_A_L (absent SSEEMMGGRREEPP__BBAASSEELLIINNEE__CCOOMMMMIITT env)
+           Only show results that are not found in this commit hash. Aborts
+           run if not currently in a git directory, there are unstaged
+           changes, or given baseline hash doesn't exist.
+
+       ----ccoommppuuttee--sseeccrreett--hhaasshh
+           Compute a secret_hash for Secrets findings.
+
+       --dd, ----dduummpp--ccoommmmaanndd--ffoorr--ccoorree
+           <internal, do not use>
+
+       ----ddaattaaffllooww--ttrraacceess
+           Explain how non-local values reach the location of a finding (only
+           affects text and SARIF output).
+
+       ----ddiissaabbllee--nnoosseemm
+           negates --enable-nosem
+
+       ----ddiissaabbllee--vveerrssiioonn--cchheecckk
+           negates --enable-version-check
+
+       ----ddrryyrruunn
+           If --dryrun, does not write autofixes to a file. This will print
+           the changes to the console. This lets you see the changes before
+           you commit to them. Only works with the --autofix flag. Otherwise
+           does nothing.
+
+       ----dduummpp--aasstt
+           If --dump-ast, shows AST of the input file or passed expression and
+           then exit (can use --json).
+
+       ----dduummpp--eennggiinnee--ppaatthh
+           <internal, do not use>
+
+       --ee _V_A_L, ----ppaatttteerrnn=_V_A_L
+           Code search pattern. See
+           https://semgrep.dev/docs/writing-rules/pattern-syntax for
+           information on pattern features.
+
+       ----eemmaaccss
+           Output results in Emacs single-line format.
+
+       ----eemmaaccss--oouuttppuutt=_V_A_L
+           Write a copy of the emacs output to a file or post to URL.
+
+       ----eennaabbllee--nnoosseemm
+           Enables 'nosem'. Findings will not be reported on lines containing
+           a 'nosem' comment at the end. Enabled by default.
+
+       ----eennaabbllee--vveerrssiioonn--cchheecckk (absent SSEEMMGGRREEPP__EENNAABBLLEE__VVEERRSSIIOONN__CCHHEECCKK env)
+           Checks Semgrep servers to see if the latest version is run;
+           disabling this may reduce exit time after returning results.
+
+       ----eerrrroorr
+           Exit 1 if there are findings. Useful for CI and scripts.
+
+       ----eexxcclluuddee=_P_A_T_T_E_R_N
+           Skip any file or directory whose path that matches _P_A_T_T_E_R_N.
+           '--exclude=*.py' will ignore the following: 'foo.py', 'src/foo.py',
+           'foo.py/bar.sh'. '--exclude=tests' will ignore 'tests/foo.py' as
+           well as 'a/b/tests/c/foo.py'. Multiple '--exclude' options may be
+           specified. _P_A_T_T_E_R_N is a glob-style pattern that uses the same
+           syntax as gitignore and semgrepignore, which is documented at
+           https://git-scm.com/docs/gitignore#_pattern_format
+
+       ----eexxcclluuddee--bbiinnaarryy--ffiilleess
+           Skip binary files. These are files that contain magic bytes at the
+           start that correspond to their file extension. Enabled by default;
+           use --no-exclude-binary-files to scan binary files.
+
+       ----eexxcclluuddee--mmiinniiffiieedd--ffiilleess
+           Skip minified files. These are files that are < 7% whitespace, or
+           which have an average of > 1000 bytes per line. By default minified
+           files are scanned.
+
+       ----eexxcclluuddee--rruullee=_V_A_L
+           Skip any rule with the given id. Can add multiple times.
+
+       --ff _V_A_L, --cc _V_A_L, ----ccoonnffiigg=_V_A_L (absent SSEEMMGGRREEPP__RRUULLEESS env)
+           YAML configuration file, directory of YAML files ending in
+           .yml|.yaml, URL of a configuration file, or Semgrep registry entry
+           name. Use --config auto to automatically obtain rules tailored to
+           this project; your project URL will be used to log in to the
+           Semgrep registry. To run multiple rule files simultaneously, use
+           --config before every YAML, URL, or Semgrep registry entry name.
+           For example `semgrep --config p/python --config
+           myrules/myrule.yaml` See
+           https://semgrep.dev/docs/writing-rules/rule-syntax for information
+           on configuration file format.
+
+       ----ffiilleess--wwiitthh--mmaattcchheess
+           Output only the names of files containing matches. REQUIRES
+           --experimental
+
+       ----ffoorrccee--ccoolloorr (absent SSEEMMGGRREEPP__FFOORRCCEE__CCOOLLOORR env)
+           Always include ANSI color in the output, even if not writing to a
+           TTY; defaults to using the TTY status
+
+       ----ggiittllaabb--ssaasstt
+           Output results in GitLab SAST format.
+
+       ----ggiittllaabb--ssaasstt--oouuttppuutt=_V_A_L
+           Write a copy of the GitLab SAST output to a file or post to URL.
+
+       ----ggiittllaabb--sseeccrreettss
+           Output results in GitLab Secrets format.
+
+       ----ggiittllaabb--sseeccrreettss--oouuttppuutt=_V_A_L
+           Write a copy of the GitLab Secrets output to a file or post to URL.
+
+       ----hhiissttoorriiccaall--sseeccrreettss
+           Scans git history using Secrets rules.
+
+       ----iinncclluuddee=_P_A_T_T_E_R_N
+           Specify files or directories that should be scanned by semgrep,
+           excluding other files. This filter is applied after these other
+           filters: '--exclude' options, any filtering done by git (or other
+           SCM), and filtering by '.semgrepignore' files. Multiple '--include'
+           options can be specified. A file path is selected if it matches at
+           least one of the include patterns. _P_A_T_T_E_R_N is a glob-style pattern
+           such as 'foo.*' that must match the path. For example, specifying
+           the language with '-l javascript' might preselect files
+           'src/foo.jsx' and 'lib/bar.js'. Specifying one of '--include=src',
+           '--include=*.jsx', or '--include=src/foo.*' will restrict the
+           selection to the single file 'src/foo.jsx'. A choice of multiple
+           '--include' patterns can be specified. For example,
+           '--include=foo.* --include=bar.*' will select both 'src/foo.jsx'
+           and 'lib/bar.js'. Glob-style patterns follow the syntax supported
+           by gitignore and semgrepignore, which is documented at
+           https://git-scm.com/docs/gitignore#_pattern_format
+
+       ----iinnccrreemmeennttaall--oouuttppuutt
+           Output results incrementally. REQUIRES --experimental
+
+       ----iinntteerrffiillee--ttiimmeeoouutt=_I_N_T (absent=00)
+           Maximum time to spend on interfile analysis. The time budget is
+           enforced by being divided among analysis steps, so scans may take
+           less time than the specified timeout. If set to 0, a blanket higher
+           timeout is used for each analysis step. Defaults to 0 s for all CLI
+           scans. For CI scans, it defaults to 3 hours.
+
+       --jj _V_A_L_U_E, ----jjoobbss=_V_A_L_U_E (absent=11)
+           Degree of parallelism to use for parallel scanning, either using
+           shared-memory threads (the default) or the legacy process-based
+           parallelism (enabled with the deprecated --x-parmap flag). Semgrep
+           recommends under-provisioning the job count by 10-15 percent to
+           account for overhead from the garbage collector managing the shared
+           heap (for example, on a 12-core box, a -j value of 10 or 11 would
+           be considered a good starting value). We highly recommend that
+           users do not _oversubscribe_ threads to CPUs, since this has been
+           seen to induce significant GC latency and slow scan times. (Doing
+           so will log a warning in debug mode.) The default jobs value is
+           derived from the number of logical cores that are detected by
+           Semgrep, scaled by 0.85.
+
+       ----jjssoonn
+           Output results in Semgrep's JSON format.
+
+       ----jjssoonn--oouuttppuutt=_V_A_L
+           Write a copy of the json output to a file or post to URL.
+
+       ----jjuunniitt--xxmmll
+           Output results in JUnit XML format.
+
+       ----jjuunniitt--xxmmll--oouuttppuutt=_V_A_L
+           Write a copy of the JUnit XML output to a file or post to URL.
+
+       --ll _V_A_L, ----llaanngg=_V_A_L
+           Parse pattern and all files in specified language. Must be used
+           with -e/--pattern.
+
+       ----mmaattcchhiinngg--eexxppllaannaattiioonnss
+           Add debugging information in the JSON output to trace how different
+           parts of a rule are matched (a.k.a., "Inspect Rule" in the Semgrep
+           playground)
+
+       ----mmaaxx--cchhaarrss--ppeerr--lliinnee=_I_N_T (absent=116600)
+           Maximum number of characters to show per line.
+
+       ----mmaaxx--lliinneess--ppeerr--ffiinnddiinngg=_I_N_T (absent=1100)
+           Maximum number of lines of code that will be shown for each match
+           before trimming (set to 0 for unlimited).
+
+       ----mmaaxx--lloogg--lliisstt--eennttrriieess=_I_N_T (absent=110000)
+           Maximum number of entries that will be shown in the log (e.g., list
+           of rule ids, list of skipped files). A zero or negative value
+           disables this filter. Defaults to 100
+
+       ----mmaaxx--mmaattcchh--ccoonntteexxtt--ssiizzee=_I_N_T (absent=00)
+           Maximum number of characters of source code to include as context
+           surrounding the match in output. Prevents enormous output for
+           minified files. 0 means unlimited. Defaults to 0
+
+       ----mmaaxx--mmeemmoorryy=_I_N_T (absent=00)
+           Maximum system memory in MiB to use during the interfile
+           pre-processing phase, or when running a rule on a single file. If
+           set to 0, will not have memory limit. Defaults to 0. For CI scans
+           that use the Pro Engine, defaults to either 90 percent of the
+           container's available memory; or 8 GiB if querying the available
+           system memory is not feasible.
+
+       ----mmaaxx--ttaarrggeett--bbyytteess=_V_A_L_U_E (absent=11000000000000)
+           Maximum size for a file to be scanned by Semgrep, e.g '1.5MB'. Any
+           input program larger than this will be ignored. A zero or negative
+           value disables this filter. Defaults to 1000000 bytes
+
+       ----mmeettrriiccss=_E_N_U_M (absent=aauuttoo or SSEEMMGGRREEPP__SSEENNDD__MMEETTRRIICCSS env)
+           Configures how usage metrics are sent to the Semgrep server. If
+           'auto', metrics are sent whenever the --config value pulls from the
+           Semgrep server or if the user is logged in. If 'on', metrics are
+           always sent. If 'off', metrics are disabled altogether and not
+           sent. If absent, the SEMGREP_SEND_METRICS environment variable
+           value will be used. If no environment variable, defaults to 'auto'.
+
+       ----nnoo--aauuttooffiixx
+           negates -a/--autofix
+
+       ----nnoo--ddrryyrruunn
+           negates --dryrun
+
+       ----nnoo--eerrrroorr
+           negates --error
+
+       ----nnoo--eexxcclluuddee--bbiinnaarryy--ffiilleess
+           negates --exclude-binary-files
+
+       ----nnoo--eexxcclluuddee--mmiinniiffiieedd--ffiilleess
+           negates --exclude-minified-files
+
+       ----nnoo--ffoorrccee--ccoolloorr
+           negates --force-color
+
+       ----nnoo--ggiitt--iiggnnoorree
+           negates --use-git-ignore
+
+       ----nnoo--rreewwrriittee--rruullee--iiddss
+           negates --rewrite-rule-ids
+
+       ----nnoo--sseeccrreettss--vvaalliiddaattiioonn
+           Disables secret validation.
+
+       ----nnoo--ssttrriicctt
+           negates --strict
+
+       ----nnoo--tteesstt--iiggnnoorree--ttooddoo
+           negates --test-ignore-todo
+
+       ----nnoo--ttiimmee
+           negates --time
+
+       ----nnoovvccss
+           Assume the project is not managed by a version control system
+           (VCS), even if the project appears to be under version control
+           based on the presence of files such as '.git' or similar. REQUIRES
+           --experimental or --semgrepignore-v2.
+
+       --oo _V_A_L, ----oouuttppuutt=_V_A_L
+           Save search results to a file or post to URL. Default is to print
+           to stdout.
+
+       ----ooppttiimmiizzaattiioonnss=_V_A_L_U_E (absent=aallll)
+           Turn on/off optimizations. Default = 'all'. Use 'none' to turn all
+           optimizations off.
+
+       ----oossss--oonnllyy
+           Run using only the OSS engine, even if the Semgrep Pro toggle is
+           on. This may still run Pro rules, but only using the OSS features.
+
+       ----pprroo
+           Inter-file analysis and Pro languages (currently Apex, C#, and
+           Elixir. Requires Semgrep Pro Engine. See
+           https://semgrep.dev/products/pro-engine/ for more.
+
+       ----pprroo--iinnttrraaffiillee
+           Intra-file inter-procedural taint analysis. Implies
+           --pro-languages. Requires Semgrep Pro Engine. See
+           https://semgrep.dev/products/pro-engine/ for more.
+
+       ----pprroo--llaanngguuaaggeess
+           Enable Pro languages (currently Apex, C#, and Elixir). Requires
+           Semgrep Pro Engine. See https://semgrep.dev/products/pro-engine/
+           for more.
+
+       ----pprroo--ppaatthh--sseennssiittiivvee
+           Path sensitivity. Implies --pro-intrafile. Requires Semgrep Pro
+           Engine. See https://semgrep.dev/products/pro-engine/ for more.
+
+       ----pprroojjeecctt--rroooott=_V_A_L
+           Semgrep normally determines the type of project (git or novcs) and
+           the project root automatically. The project root is then used to
+           locate and use '.gitignore' and '.semgrepignore' files which
+           determine target files that should be ignored by semgrep. This
+           option forces the project root to be a specific folder and assumes
+           a local project without version control (novcs). This option is
+           useful to ensure the '.semgrepignore' file that may exist at the
+           project root is consulted when the scanning root is not the current
+           folder '.'. A valid project root must be a folder (path referencing
+           a directory) whose physical path is a prefix of the physical path
+           of the scanning roots passed on the command line. For example, the
+           command 'semgrep scan --project-root . src' is valid if '.' is
+           '/home/me' and 'src' is a directory or a symbolic link to a
+           '/home/me/sources' directory or a symbolic link to a 'sources'
+           directory but not if it is a symbolic link to a directory
+           '/var/sources' (assuming '/var' is not a symbolic link). REQUIRES
+           --experimental or --semgrepignore-v2.
+
+       ----rreemmoottee=_V_A_L
+           Remote will quickly check out and scan a remote git repository of
+           the format "http[s]://<WEBSITE>/.../<REPO>.git". Must be run with
+           --pro. Incompatible with --project-root. Note this requires an
+           empty CWD as this command will clone the repository into the CWD.
+           REQUIRES --experimental
+
+       ----rreeppllaacceemmeenntt=_V_A_L
+           An autofix expression that will be applied to any matches found
+           with --pattern. Only valid with a command-line specified pattern.
+
+       ----rreewwrriittee--rruullee--iiddss
+           Rewrite rule ids when they appear in nested sub-directories (Rule
+           'foo' in test/rules.yaml will be renamed 'test.foo').
+
+       ----ssaarriiff
+           Output results in SARIF format.
+
+       ----ssaarriiff--oouuttppuutt=_V_A_L
+           Write a copy of the SARIF output to a file or post to URL.
+
+       ----ssccaann--uunnkknnoowwnn--eexxtteennssiioonnss
+           If true, target files specified directly on the command line will
+           bypass normal language detection. They will be analyzed according
+           to the value of --lang if applicable, or otherwise with the
+           analyzers/languages specified in the Semgrep rule(s) regardless of
+           file extension or file type. This setting doesn't apply to target
+           files discovered by scanning folders. Defaults to false.
+
+       ----sseeccrreettss
+           Run Semgrep Secrets product, including support for secret
+           validation. Requires access to Secrets, contact support@semgrep.com
+           for more information.
+
+       ----sseeccrreettss--ttiimmeeoouutt=_I_N_T (absent=3300)
+           Timeout in seconds for each secrets validation HTTP request. If set
+           to 0, no timeout is applied. Defaults to 30.
+
+       ----sseemmggrreeppiiggnnoorree--vv22
+           [DEPRECATED] '--semgrepignore-v2' used to force the use of the
+           newer Semgrepignore v2 implementation for discovering and filtering
+           target files. It is now the default and only behavior. The
+           transitional option '--no-semgrepignore-v2' is no longer available.
+
+       ----sseevveerriittyy=_E_N_U_M
+           Report findings only from rules matching the supplied severity
+           level. By default all applicable rules are run. Can add multiple
+           times. Each should be one of INFO, WARNING, or ERROR.
+
+       ----sshhooww--ssuuppppoorrtteedd--llaanngguuaaggeess
+           Print a list of languages that are currently supported by Semgrep.
+
+       ----sskkiipp--uunnkknnoowwnn--eexxtteennssiioonnss
+           negates --scan-unknown-extensions
+
+       ----ssttrriicctt
+           Return a nonzero exit code when WARN level errors are encountered.
+           Fails early if invalid configuration files are present. Defaults to
+           --no-strict.
+
+       ----tteesstt
+           Run test suite.
+
+       ----tteesstt--iiggnnoorree--ttooddoo
+           If --test-ignore-todo, ignores rules marked as '#todoruleid:' in
+           test files.
+
+       ----tteexxtt
+           Output results in text format.
+
+       ----tteexxtt--oouuttppuutt=_V_A_L
+           Write a copy of the text output to a file or post to URL.
+
+       ----ttiimmee
+           Include a timing summary with the results. If output format is
+           json, provides times for each pair (rule, target). This feature is
+           meant for internal use and may be changed or removed without
+           warning. At the current moment, --trace is better supported.
+
+       ----ttiimmeeoouutt=_D_O_U_B_L_E (absent=55..)
+           Maximum time to spend running a rule on a single file in seconds.
+           If set to 0 will not have time limit. Defaults to 5.0 s.
+
+       ----ttiimmeeoouutt--tthhrreesshhoolldd=_I_N_T (absent=33)
+           Maximum number of rules that can time out on a file before the file
+           is skipped. If set to 0 will not have limit. Defaults to 3.
+
+       ----uussee--ggiitt--iiggnnoorree
+           '--use-git-ignore' is Semgrep's default behavior. Under the default
+           behavior, Git-tracked files are not excluded by Gitignore rules and
+           only untracked files are excluded by Gitignore rules.
+           '--no-git-ignore' causes semgrep to not call 'git' and not consult
+           '.gitignore' files to determine which files semgrep should scan. As
+           a result of '--no-git-ignore', gitignored files and Git submodules
+           will be scanned unless excluded by other means ('.semgrepignore',
+           '--exclude', etc.). This flag has no effect if the scanning root is
+           not in a Git repository.
+
+       ----vvaalliiddaattee
+           Validate configuration file(s). This will check YAML files for
+           errors and run 'p/semgrep-rule-lints' on the YAML files. No search
+           is performed.
+
+       ----vveerrssiioonn
+           Show the version and exit.
+
+       ----vviimm
+           Output results in vim single-line format.
+
+       ----vviimm--oouuttppuutt=_V_A_L
+           Write a copy of the vim output to a file or post to URL.
+
+       ----xx--mmeemm--ppoolliiccyy=_V_A_L
+           [INTERNAL] Heap and GC tuning policy. Only affects the Pro Engine.
+
+CCOOMMMMOONN OOPPTTIIOONNSS
+       ----ddeebbuugg
+           All of --verbose, but with additional debugging information.
+
+       ----ddeevveelloopp
+           Living on the edge.
+
+       ----eexxppeerriimmeennttaall
+           Enable experimental features.
+
+       ----hheellpp[=_F_M_T] (default=aauuttoo)
+           Show this help in format _F_M_T. The value _F_M_T must be one of aauuttoo,
+           ppaaggeerr, ggrrooffff or ppllaaiinn. With aauuttoo, the format is ppaaggeerr or ppllaaiinn
+           whenever the TTEERRMM env var is dduummbb or undefined.
+
+       ----lleeggaaccyy
+           Prefer old (legacy) behavior.
+
+       ----nnoo--ttrraaccee
+           negates --trace
+
+       ----pprrooffiillee
+           Record profiles via Pyro Caml. By default sends them to
+           localhost:4040
+
+       --qq, ----qquuiieett
+           Only output findings.
+
+       ----ttrraaccee
+           Record traces from Semgrep scans to help debugging. This feature is
+           meant for internal use and may be changed or removed without
+           warning.
+
+       ----ttrraaccee--eennddppooiinntt=_V_A_L
+           Endpoint to send OpenTelemetry traces to, if `--trace` is present.
+           The value may be `semgrep-prod` (default), `semgrep-dev`,
+           `semgrep-local`, or any valid URL. This feature is meant for
+           internal use and may be changed or removed without warning.
+
+       --vv, ----vveerrbboossee
+           Show more details about what rules are running, which files failed
+           to parse, etc.
+
+EEXXPPEERRIIMMEENNTTAALL OOPPTTIIOONNSS
+       Any option starting with '--x-' is experimental and may be removed from
+       semgrep without notice.
+
+       ----nnoo--xx--rruunn--ttaaiinntt--oonnccee
+           [INTERNAL] Disable running taint analysis just once
+
+       ----xx--ddeeppeennddeennccyy--ppaatthhss
+           (experimental) Include the full dependency path(s) for transitive
+           supply-chain findings in --json and --sarif output.
+
+       ----xx--ddiissaabbllee--ttrraannssiittiivvee--rreeaacchhaabbiilliittyy
+           [INTERNAL] Disable transitive reachability analysis regardless of
+           app-based configuration.
+
+       ----xx--dduummpp--ssyymmbbooll--aannaallyyssiiss
+           [INTERNAL] Dump symbol analysis results in JSON format, ATD type
+           'symbol_analysis'.
+
+       ----xx--eeiioo
+           [INTERNAL] <deprecated>
+
+       ----xx--ggrraaddllee--mmoodduullee--aattttrriibbuuttiioonn
+           (experimental) Report Gradle dependencies from their module build
+           files.
+
+       ----xx--ggrroouupp--ttaaiinntt--rruulleess
+           [INTERNAL] Do not use
+
+       ----xx--iiggnnoorree--sseemmggrreeppiiggnnoorree--ffiilleess
+           [INTERNAL] Ignore all '.semgrepignore' files found in the project
+           tree for the purpose of selecting target files to be scanned by
+           semgrep. Other filters may still apply. THIS OPTION IS NOT PART OF
+           THE SEMGREP API AND MAY CHANGE OR DISAPPEAR WITHOUT NOTICE.
+
+       ----xx--llss
+           [INTERNAL] List the selected target files before any rule-specific
+           or language-specific filtering. Then exit. The default output
+           format is one path per line. THIS OPTION IS NOT PART OF THE SEMGREP
+           API AND MAY CHANGE OR DISAPPEAR WITHOUT NOTICE.
+
+       ----xx--llss--lloonngg
+           [INTERNAL] Show selected targets and skipped targets with reasons
+           why they were skipped, using an unspecified output format. Implies
+           --x-ls. THIS OPTION IS NOT PART OF THE SEMGREP API AND MAY CHANGE
+           OR DISAPPEAR WITHOUT NOTICE.
+
+       ----xx--mmccpp
+           [INTERNAL] This flag indicates that the scan is run by the MCP
+           server. It is used to output extra info (e.g. rules, num bytes
+           scanned) at the end of the scan for the MCP server to use and makes
+           sure that metrics are not sent so that the MCP server can send its
+           own metrics.
+
+       ----xx--nnoo--ppyytthhoonn--sscchheemmaa--vvaalliiddaattiioonn
+           [DEPRECATED] No-op alias kept for backward compatibility. Use
+           --x-rule-validation=core-only instead.
+
+       ----xx--ppaarrmmaapp
+           [INTERNAL] Rely on legacy Parmap-based parallelism
+
+       ----xx--pprroo--nnaammiinngg
+           [INTERNAL] Do not use
+
+       ----xx--rruullee--vvaalliiddaattiioonn=_V_A_L (absent=ffuullll)
+           [INTERNAL] Control rule pre-validation. 'full' (default) runs
+           Python jsonschema + semgrep-core RPC validation. 'core-only' runs
+           only the RPC validation. 'none' skips both; rule errors surface
+           from the scan subprocess instead.
+
+       ----xx--rruunn--ttaaiinntt--oonnccee
+           [INTERNAL] Run taint analysis just once (default: true)
+
+       ----xx--sseemmggrreeppiiggnnoorree--ffiilleennaammee=_F_I_L_E_N_A_M_E
+           [INTERNAL] Files named _F_I_L_E_N_A_M_E shall be consulted instead of the
+           files named '.semgrepignore'. This option can be useful for testing
+           semgrep on intentionally broken code that should normally be
+           ignored.
+
+       ----xx--ssiimmppllee--pprrooffiilliinngg
+           Upon exit, print on stderr a report showing how long certain
+           operations took, in an unspecified text format.
+
+       ----xx--ttrr, ----xx--eennaabbllee--ttrraannssiittiivvee--rreeaacchhaabbiilliittyy
+           [INTERNAL] Enable transitive reachability analysis regardless of
+           app-based configuration. Typically used with
+           '--allow-local-builds'.
+
+EEXXIITT SSTTAATTUUSS
+       sseemmggrreepp ssccaann exits with:
+
+       0   OK
+
+       1   some findings
+
+       2   fatal error
+
+       3   invalid target code
+
+       4   invalid pattern
+
+       5   unparseable YAML
+
+       7   missing configuration
+
+       8   invalid language
+
+       13  invalid API key
+
+       99  not implemented in osemgrep
+
+EENNVVIIRROONNMMEENNTT
+       These environment variables affect the execution of sseemmggrreepp ssccaann:
+
+       SSEEMMGGRREEPP__BBAASSEELLIINNEE__CCOOMMMMIITT
+           See option ----bbaasseelliinnee--ccoommmmiitt.
+
+       SSEEMMGGRREEPP__EENNAABBLLEE__VVEERRSSIIOONN__CCHHEECCKK
+           See option ----eennaabbllee--vveerrssiioonn--cchheecckk.
+
+       SSEEMMGGRREEPP__FFOORRCCEE__CCOOLLOORR
+           See option ----ffoorrccee--ccoolloorr.
+
+       SSEEMMGGRREEPP__RRUULLEESS
+           See option ----ccoonnffiigg.
+
+       SSEEMMGGRREEPP__SSEENNDD__MMEETTRRIICCSS
+           See option ----mmeettrriiccss.
+
+AAUUTTHHOORRSS
+       Semgrep Inc. <support@semgrep.com>
+
+BBUUGGSS
+       If you encounter an issue, please report it at
+       https://github.com/semgrep/semgrep/issues
+
+TTHHIIRRDD--PPAARRTTYY LLIICCEENNSSEESS
+       Semgrep includes open source software. The licenses and notices for
+       these dependencies are listed at
+       https://semgrep.dev/cli-credits?version=1.187.0
+
+
+
+Semgrep scan                                                   SEMGREP SCAN(1)

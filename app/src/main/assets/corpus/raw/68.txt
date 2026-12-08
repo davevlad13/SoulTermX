@@ -1,0 +1,719 @@
+clamscan(1)                     Clam AntiVirus                     clamscan(1)
+
+
+
+NAME
+       clamscan - scan files and directories for viruses
+
+SYNOPSIS
+       clamscan [options] [file/directory/-]
+
+DESCRIPTION
+       clamscan is a command line anti-virus scanner.
+
+OPTIONS
+       Most  of  the  options are simple switches which enable or disable some
+       features. Options marked with [=yes/no(*)] can be  optionally  followed
+       by  =yes/=no; if they get called without the boolean argument the scan‐
+       ner will assume 'yes'. The asterisk marks the default internal  setting
+       for a given option.
+
+       -h, --help
+              Print help information and exit.
+
+       -V, --version
+              Print version number and exit.
+
+       -v, --verbose
+              Be verbose.
+
+       -a, --archive-verbose
+              Show filenames inside scanned archives
+
+       --debug
+              Display debug messages from libclamav.
+
+       --quiet
+              Be quiet (only print error messages).
+
+       --stdout
+              Write all messages (except for libclamav output) to the standard
+              output (stdout).
+
+       --no-summary
+              Do not display summary at the end of scanning.
+
+       -i, --infected
+              Only print infected files.
+
+       -o, --suppress-ok-results
+              Skip printing OK files
+
+       --bell Sound bell on virus detection.
+
+       --tempdir=DIRECTORY
+              Create temporary files in DIRECTORY. Directory must be  writable
+              for the 'clamav' user or unprivileged user running clamscan.
+
+       --leave-temps
+              Do not remove temporary files.
+
+       --gen-json
+              Generate  JSON  description  of  scanned  file(s).  JSON will be
+              printed and also dropped to the temp directory if  --leave-temps
+              is enabled.
+
+       -d FILE/DIR, --database=FILE/DIR
+              Load  virus  database from FILE or load all virus database files
+              from DIR.
+
+       --official-db-only=[yes/no(*)]
+              Only load  the  official  signatures  published  by  the  ClamAV
+              project.
+
+       -l FILE, --log=FILE
+              Save scan report to FILE.
+
+       -r, --recursive
+              Scan  directories  recursively.  All  the  subdirectories in the
+              given directory will be scanned.
+
+       -z, --allmatch
+              After a match, continue scanning within the file for  additional
+              matches.
+
+       --cross-fs=[yes(*)/no]
+              Scan files and directories on other filesystems.
+
+       --follow-dir-symlinks=[0/1(*)/2]
+              Follow directory symlinks. There are 3 options: 0 - never follow
+              directory symlinks, 1 (default) -  only  follow  directory  sym‐
+              links, which are passed as direct arguments to clamscan. 2 - al‐
+              ways follow directory symlinks.
+
+       --follow-file-symlinks=[0/1(*)/2]
+              Follow file symlinks. There are 3 options: 0 - never follow file
+              symlinks,  1  (default)  -  only follow file symlinks, which are
+              passed as direct arguments to clamscan. 2 - always  follow  file
+              symlinks.
+
+       -f FILE, --file-list=FILE
+              Scan files listed line by line in FILE.
+
+       --remove[=yes/no(*)]
+              Remove infected files. Be careful!
+
+       --move=DIRECTORY
+              Move  infected  files into DIRECTORY. Directory must be writable
+              for the 'clamav' user or unprivileged user running clamscan.
+
+       --copy=DIRECTORY
+              Copy infected files into DIRECTORY. Directory must  be  writable
+              for the 'clamav' user or unprivileged user running clamscan.
+
+       --exclude=REGEX, --exclude-dir=REGEX
+              Don't  scan  file/directory  names  matching regular expression.
+              These options can be used multiple times.
+
+       --include=REGEX, --include-dir=REGEX
+              Only scan file/directory matching regular expression. These  op‐
+              tions can be used multiple times.
+
+       --bytecode[=yes(*)/no]
+              With  this  option  enabled  ClamAV  will load bytecode from the
+              database. It is highly recommended you keep this  option  turned
+              on, otherwise you may miss detections for many new viruses.
+
+       --bytecode-unsigned[=yes/no(*)]
+              Allow  loading  bytecode  from  outside digitally signed .c[lv]d
+              files. **Caution**: You should  NEVER  run  bytecode  signatures
+              from  untrusted  sources.  Doing so may result in arbitrary code
+              execution.
+
+       --bytecode-timeout=N
+              Set bytecode timeout in milliseconds (default: 10000 = 10s)
+
+       --statistics[=none(*)/bytecode/pcre]
+              Collect and print execution statistics.
+
+       --detect-pua[=yes/no(*)]
+              Detect Possibly Unwanted Applications.
+
+       --exclude-pua=CATEGORY
+              Exclude a specific PUA category. This option can be used  multi‐
+              ple  times. See https://docs.clamav.net/faq/faq-pua.html for the
+              complete list of PUA
+
+       --include-pua=CATEGORY
+              Only include a specific PUA category. This option  can  be  used
+              multiple times. See https://docs.clamav.net/faq/faq-pua.html for
+              the complete list of PUA
+
+       --detect-structured[=yes/no(*)]
+              Use the DLP (Data Loss Prevention)  module  to  detect  SSN  and
+              Credit Card numbers inside documents/text files.
+
+       --structured-ssn-format=X
+              X=0:  search  for  valid SSNs formatted as xxx-yy-zzzz (normal);
+              X=1: search for valid SSNs formatted  as  xxxyyzzzz  (stripped);
+              X=2: search for both formats. Default is 0.
+
+       --structured-ssn-count=#n
+              This  option  sets  the lowest number of Social Security Numbers
+              found in a file to generate a detect (default: 3).
+
+       --structured-cc-count=#n
+              This option sets the lowest number of Credit Card numbers  found
+              in a file to generate a detect (default: 3).
+
+       --scan-mail[=yes(*)/no]
+              Scan mail files. If you turn off this option, the original files
+              will still be  scanned,  but  without  parsing  individual  mes‐
+              sages/attachments.
+
+       --phishing-sigs[=yes(*)/no]
+              Enable email signature-based phishing detection.
+
+       --phishing-scan-urls[=yes(*)/no]
+              Enable URL signature-based phishing detection (Heuristics.Phish‐
+              ing.Email.*)
+
+       --heuristic-alerts[=yes(*)/no]
+              In some cases (eg. complex malware, exploits in  graphic  files,
+              and  others), ClamAV uses special algorithms to provide accurate
+              detection. This option can be used to  control  the  algorithmic
+              detection.
+
+       --heuristic-scan-precedence[=yes/no(*)]
+              Allow  heuristic  match  to  take precedence. When enabled, if a
+              heuristic  scan  (such  as  phishingScan)  detects  a   possible
+              virus/phish  it  will  stop scan immediately. Recommended, saves
+              CPU scan-time. When disabled, virus/phish detected by  heuristic
+              scans  will be reported only at the end of a scan. If an archive
+              contains both a heuristically detected  virus/phish, and a  real
+              malware, the real malware will be reported Keep this disabled if
+              you intend to handle "Heuristics.*"  viruses   differently  from
+              "real"  malware.  If  a non-heuristically-detected virus (signa‐
+              ture-based) is found first,  the  scan  is  interrupted  immedi‐
+              ately, regardless of this config option.
+
+       --normalize[=yes(*)/no]
+              Normalize  (compress  whitespace,  downcase, etc.) html, script,
+              and text files. Use normalize=no for yara compatibility.
+
+       --scan-pe[=yes(*)/no]
+              PE stands for Portable Executable - it's an executable file for‐
+              mat used in all 32-bit versions of Windows operating systems. By
+              default ClamAV performs deeper analysis of executable files  and
+              attempts  to  decompress popular executable packers such as UPX,
+              Petite, and FSG. If you turn off this option, the original files
+              will still be scanned but without additional processing.
+
+       --scan-elf[=yes(*)/no]
+              Executable and Linking Format is a standard format for UN*X exe‐
+              cutables. This option controls the ELF support. If you  turn  it
+              off,  the original files will still be scanned but without addi‐
+              tional processing.
+
+       --scan-ole2[=yes(*)/no]
+              Scan Microsoft Office documents and .msi files. If you turn  off
+              this  option, the original files will still be scanned but with‐
+              out additional processing.
+
+       --scan-pdf[=yes(*)/no]
+              Scan within PDF files. If you turn off this option, the original
+              files will still be scanned, but without decoding and additional
+              processing.
+
+       --scan-swf[=yes(*)/no]
+              Scan SWF files. If you turn off this option, the original  files
+              will still be scanned but without additional processing.
+
+       --scan-html[=yes(*)/no]
+              Detect,  normalize/decrypt  and  scan  HTML  files  and embedded
+              scripts. If you turn off this option, the  original  files  will
+              still be scanned, but without additional processing.
+
+       --scan-xmldocs[=yes(*)/no]
+              Scan  xml-based  document  files  supported by libclamav. If you
+              turn off this option, the original files will still be  scanned,
+              but without additional processing.
+
+       --scan-hwp3[=yes(*)/no]
+              Scan HWP3 files. If you turn off this option, the original files
+              will still be scanned, but without additional processing.
+
+       --scan-archive[=yes(*)/no]
+              Scan archives supported by libclamav. If you turn off  this  op‐
+              tion,  the original files will still be scanned, but without un‐
+              packing and additional processing.
+
+       --alert-broken[=yes/no(*)]
+              Alert on broken executable files (PE & ELF).
+
+       --alert-encrypted[=yes/no(*)]
+              Alert on  encrypted  archives  and  documents  (encrypted  .zip,
+              .7zip, .rar, .pdf).
+
+       --alert-encrypted-archive[=yes/no(*)]
+              Alert on encrypted archives (encrypted .zip, .7zip, .rar, .pdf).
+
+       --alert-encrypted-doc[=yes/no(*)]
+              Alert  on  encrypted  documents  (encrypted  .zip,  .7zip, .rar,
+              .pdf).
+
+       --alert-macros[=yes/no(*)]
+              Alert on OLE2 files containing VBA macros  (Heuristics.OLE2.Con‐
+              tainsMacros).
+
+       --alert-exceeds-max[=yes/no(*)]
+              Alert  on files that exceed max file size, max scan size, or max
+              recursion limit (Heuristics.Limits.Exceeded).
+
+       --alert-phishing-ssl[=yes/no(*)]
+              Alert on emails containing SSL mismatches in URLs (might lead to
+              false positives!).
+
+       --alert-phishing-cloak[=yes/no(*)]
+              Alert  on  emails  containing  cloaked  URLs (might lead to some
+              false positives).
+
+       --alert-partition-intersection[=yes/no(*)]
+              Detect partition intersections in raw disk images using  heuris‐
+              tics.
+
+       --nocerts
+              Disable authenticode certificate chain verification in PE files.
+
+       --dumpcerts
+              Dump authenticode certificate chain in PE files.
+
+       --max-scantime=#n
+              The  maximum time to scan before giving up. The value is in mil‐
+              liseconds. The value of 0 disables the limit. This  option  pro‐
+              tects your system against DoS attacks (default: 120000 = 120s or
+              2min)
+
+       --max-filesize=#n
+              Extract and scan at most #n bytes from  each  archive.  You  may
+              pass  the value in kilobytes in format xK or xk, or megabytes in
+              format xM or xm, where x is a number. This option protects  your
+              system against DoS attacks (default: 25 MB, max: <4 GB)
+
+       --max-scansize=#n
+              Extract  and  scan  at most #n bytes from each archive. The size
+              the archive plus the sum of the sizes of all  files  within  ar‐
+              chive count toward the scan size. For example, a 1M uncompressed
+              archive containing a single 1M inner file counts  as  2M  toward
+              max-scansize.  You  may pass the value in kilobytes in format xK
+              or xk, or megabytes in format xM or xm, where  x  is  a  number.
+              This  option  protects your system against DoS attacks (default:
+              100 MB, max: <4 GB)
+
+       --max-files=#n
+              Extract at most #n files from each scanned file (when this is an
+              archive,  a  document or another kind of container). This option
+              protects your system against DoS attacks (default: 10000)
+
+       --max-recursion=#n
+              Set archive recursion level limit.  This  option  protects  your
+              system against DoS attacks (default: 17).
+
+       --max-dir-recursion=#n
+              Maximum depth directories are scanned at (default: 15).
+
+
+       --max-embeddedpe=#n
+              Maximum  size  file  to  check for embedded PE. You may pass the
+              value in kilobytes in format xK or xk, or megabytes in format xM
+              or xm, where x is a number (default: 10 MB, max: <4 GB).
+
+       --max-htmlnormalize=#n
+              Maximum  size  of HTML file to normalize. You may pass the value
+              in kilobytes in format xK or xk, or megabytes in  format  xM  or
+              xm, where x is a number (default: 10 MB, max: <4 GB).
+
+       --max-htmlnotags=#n
+              Maximum  size  of normalized HTML file to scan. You may pass the
+              value in kilobytes in format xK or xk, or megabytes in format xM
+              or xm, where x is a number (default: 2 MB, max: <4 GB).
+
+       --max-scriptnormalize=#n
+              Maximum size of script file to normalize. You may pass the value
+              in kilobytes in format xK or xk, or megabytes in  format  xM  or
+              xm, where x is a number (default: 5 MB, max: <4 GB).
+
+       --max-ziptypercg=#n
+              Maximum  size  zip  to type reanalyze. You may pass the value in
+              kilobytes in format xK or xk, or megabytes in format xM  or  xm,
+              where x is a number (default: 1 MB, max: <4 GB).
+
+       --max-partitions=#n
+              This  option sets the maximum number of partitions of a raw disk
+              image to be scanned. This must be a positive  integer  (default:
+              50).
+
+       --max-iconspe=#n
+              This  option  sets the maximum number of icons within a PE to be
+              scanned. This must be a positive integer (default: 100).
+
+       --max-rechwp3=#n
+              This option sets the maximum recursive  calls  to  HWP3  parsing
+              function (default: 16).
+
+       --pcre-match-limit=#n
+              Maximum calls to the PCRE match function (default: 100000).
+
+       --pcre-recmatch-limit=#n
+              Maximum  recursive  calls  to  the PCRE match function (default:
+              2000).
+
+       --pcre-max-filesize=#n
+              Maximum size file to perform PCRE subsig matching  (default:  25
+              MB, max: <4 GB).
+
+       --disable-cache
+              Disable caching and cache checks for hash sums of scanned files.
+
+
+ENVIRONMENT VARIABLES
+       clamscan uses the following environment variables:
+
+       LD_LIBRARY_PATH - May be used on startup to find the libclamunrar_iface
+       shared library module to enable RAR archive support.
+
+
+EXAMPLES
+       (0) Scan a single file:
+
+              clamscan file
+
+       (1) Scan a current working directory:
+
+              clamscan
+
+       (2) Scan all files (and subdirectories) in /home:
+
+              clamscan -r /home
+
+       (3) Load database from a file:
+
+              clamscan -d /tmp/newclamdb -r /tmp
+
+       (4) Scan a data stream:
+
+              cat testfile | clamscan -
+
+       (5) Scan a mail spool directory:
+
+              clamscan -r /var/spool/mail
+
+RETURN CODES
+       0 : No virus found.
+
+       1 : Virus(es) found.
+
+       2 : Some error(s) occurred.
+
+CREDITS
+       Please check the full documentation for credits.
+
+AUTHOR
+       Tomasz Kojm <tkojm@clamav.net>, Kevin Lin <klin@sourcefire.com>
+
+SEE ALSO
+       clamdscan(1), freshclam(1), freshclam.conf(5)
+
+
+
+ClamAV 1.0.7                   December 4, 2013                    clamscan(1)
+
+sigtool(1)                      Clam AntiVirus                      sigtool(1)
+
+
+
+NAME
+       sigtool - signature and database management tool
+
+SYNOPSIS
+       sigtool [options]
+
+DESCRIPTION
+       sigtool  can be used to generate MD5 checksums, convert data into hexa‐
+       decimal format, list virus signatures and build/unpack/test/verify  CVD
+       databases and update scripts.
+
+OPTIONS
+       -h, --help
+              Output help information and exit.
+
+       -V, --version
+              Print version number and exit.
+
+       --quiet
+              Be quiet - output only error messages.
+
+       --stdout
+              Write all messages to stdout.
+
+       --hex-dump
+              Read data from stdin and write hex string to stdout.
+
+       --md5 [FILES]
+              Generate MD5 checksum from stdin or MD5 sigs for FILES.
+
+       --sha1 [FILES]
+              Generate SHA1 checksum from stdin or SHA1 sigs for FILES.
+
+       --sha256 [FILES]
+              Generate SHA256 checksum from stdin or SHA256 sigs for FILES.
+
+       --mdb [FILES]
+              Generate .mdb signatures for FILES.
+
+       --html-normalise=FILE
+              Create  normalised  HTML files comment.html, nocomment.html, and
+              script.html in current working directory.
+
+       --utf16-decode=FILE
+              Decode UTF16 encoded data.
+
+       --vba=FILE
+              Extract VBA/Word6 macros from given MS Office document.
+
+       --vba-hex=FILE
+              Extract Word6 macros from given MS Office document  and  display
+              the corresponding hex values.
+
+       -i, --info
+              Print a CVD information and verify MD5 and a digital signature.
+
+       --build=FILE, -b FILE
+              Build  a  CVD  file.  -s,  --server is required for signed virus
+              databases(.cvd), or, --unsigned for unsigned(.cud).
+
+       --max-bad-sigs=NUMBER
+              Maximum number of mismatched signatures when building a CVD. De‐
+              fault: 3000
+
+       --flevel
+              Specify a custom flevel. Default: 77
+
+       --cvd-version
+              Specify  the  version number to use for the build. Default is to
+              use the value+1  from  the  current  CVD  in  --datadir.  If  no
+              datafile  is found the default behaviour is to prompt for a ver‐
+              sion number, this switch will prevent the prompt.   NOTE:  If  a
+              CVD  is  found  in  the --datadir its version+1 is used and this
+              value is ignored.
+
+       --no-cdiff
+              Don't create a .cdiff file when building a new database file.
+
+       --unsigned
+              Create a database file without digital signatures (.cud).
+
+       --server
+              ClamAV Signing Service address (for virus  database  maintainers
+              only).
+
+       --datadir=DIR
+              Use DIR as the default database directory for all operations.
+
+       --unpack=FILE, -u FILE
+              Unpack FILE (CVD) to a current directory.
+
+       --unpack-current
+              Unpack a local CVD file (main or daily) to current directory.
+
+       --diff=OLD NEW, -d OLD NEW
+              Create a diff file for OLD and NEW CVDs/INCDIRs.
+
+       --compare=OLD NEW, -c OLD NEW
+              This  command  will compare two text files and print differences
+              in a cdiff format.
+
+       --run-cdiff=FILE, -r FILE
+              Execute update script FILE in current directory.
+
+       --verify-cdiff=FILE, -r FILE
+              Verify DIFF against CVD/INCDIR.
+
+       -l[FILE], --list-sigs[=FILE]
+              List all signature names from the local database directory  (de‐
+              fault) or from FILE.
+
+       -fREGEX, --find-sigs=REGEX
+              Find  and  display  signatures from the local database directory
+              which match the given REGEX. The whole signature body (name, hex
+              string, etc.) is checked.
+
+       --decode-sigs=REGEX
+              Decode  signatures  read from the standard input (eg. piped from
+              --find-sigs)
+
+       --test-sigs=DATABASE TARGET_FILE
+              Test all signatures from DATABASE against TARGET_FILE. This  op‐
+              tion  will only give valid results if the target file is the fi‐
+              nal one (after unpacking, normalization,  etc.)  for  which  the
+              signatures were created.
+
+       --print-certs=FILE
+              Print Authenticode details from a PE file.
+
+
+ENVIRONMENT VARIABLES
+       Sigtool uses the following environment variables:
+
+       SIGNDUSER  -  The username to authenticate with the signing server when
+       building a signed CVD database.
+
+       SIGNDPASS - The password to authenticate with the signing  server  when
+       building a signed CVD database.
+
+
+EXAMPLES
+       Generate hex string from testfile and save it to testfile.hex:
+
+              cat testfile | sigtool --hex-dump > testfile.hex
+
+
+CREDITS
+       Please check the full documentation for credits.
+
+AUTHOR
+       Tomasz Kojm <tkojm@clamav.net>
+
+SEE ALSO
+       freshclam(1), freshclam.conf(5)
+
+
+
+ClamAV 1.0.7                   February 12, 2007                    sigtool(1)
+
+CLAMBC(1)                       Clam AntiVirus                       CLAMBC(1)
+
+
+
+NAME
+       clambc - Bytecode Analysis and Testing Tool
+
+SYNOPSIS
+       clambc <file> [function] [param1 ...]
+
+DESCRIPTION
+       Bytecode signatures are a platform independent executable plugin format
+       that extend ClamAV's malware detection capabilities. This tool is  pro‐
+       vided for signature authors and ClamAV developers to test bytecode sig‐
+       natures and bytecode runtime performance. **Caution**: You should NEVER
+       run  bytecode signatures from untrusted sources. Doing so may result in
+       arbitrary code execution.
+
+OPTIONS
+       --help                 -h
+              Show help.
+
+       --version              -V
+              Show version
+
+       --debug
+              Show debug.
+
+       --force-interpreter   -f
+              Force using the interpreter instead of the JIT.
+
+       --trust-bytecode      -t
+              Trust loaded bytecode (default yes).
+
+       --info                 -i
+              Print information about bytecode.
+
+       --printsrc             -p
+              Print bytecode source.
+
+       --printbcir            -c
+              Print IR of bytecode signature.
+
+       --input                -r
+              Input file to run the bytecode on.
+
+       --trace <level>        -T
+              Set bytecode trace level 0..7 (default 7).
+
+       --no-trace-showsource
+              Don't show source line during tracing.
+
+       --statistics=bytecode
+              Collect and print bytecode execution statistics.
+
+       file   File to test.
+
+CREDITS
+       Please check the full documentation for credits.
+
+AUTHOR
+       Tomasz Kojm <tkojm@clamav.net>, Kevin Lin <klin@sourcefire.com>
+
+SEE ALSO
+       clamscan(1), sigtool(1)
+
+
+
+ClamAV 1.0.7                    September 2014                       CLAMBC(1)
+
+File submission tool(1)         Clam AntiVirus         File submission tool(1)
+
+
+
+NAME
+       clamsubmit - File submission utility for ClamAV
+
+SYNOPSIS
+       clamsubmit [options]
+
+DESCRIPTION
+       clamsubmit submits files to Sourcefire for further analysis.
+
+OPTIONS
+       -h, -? Display help to stderr and exit.
+
+       -e EMAIL
+              Required  option  for  setting the email address for the submis‐
+              sion.
+
+       -n FILE
+              Submit a file that reports as a false negative  (ClamAV  reports
+              CLEAN).  FILE can be - to specify stdin. Mutually exclusive with
+              -p.
+
+       -N NAME
+              Required option for setting the name of the sender for the  sub‐
+              mission.
+
+       -p FILE
+              Submit a file that reports as a false positive (ClamAV flags the
+              file as virus). FILE can be - to specify stdin. Mutually  exclu‐
+              sive with -n.
+
+       -V VIRUS
+              The name of the virus detected as false positive. This option is
+              required for false positive submissions.
+
+
+ENVIRONMENT VARIABLES
+       clamsubmit uses the following environment variables:
+
+       CURL_CA_BUNDLE - May be set to the path of a file  (bundle)  containing
+       one  or  more  CA  certificates. This will override the default openssl
+       certificate path.
+
+              Note that the CURL_CA_BUNDLE environment variable is  also  used
+              by the curl command line tool for the same purpose.
+
+
+AUTHOR
+       Shawn Webb <swebb@sourcefire.com>
+
+
+
+ClamAV 1.0.7                    March 20, 2014         File submission tool(1)

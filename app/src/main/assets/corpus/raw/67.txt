@@ -1,0 +1,84 @@
+CRYPTDISKS_START(8)            cryptsetup manual           CRYPTDISKS_START(8)
+
+
+
+NAME
+       cryptdisks_start - wrapper around cryptsetup that parses /etc/crypttab.
+
+SYNOPSIS
+       cryptdisks_start <name>
+
+DESCRIPTION
+       cryptdisks_start is a wrapper around cryptsetup that parses
+       /etc/crypttab just like the initscript /etc/init.d/cryptdisks does and
+       starts the dm-crypt mapping that corresponds to <name>.
+
+       Note that this wrapper passes --key-file=- to cryptsetup, so the
+       passphrase in any referenced key file must not be followed by a newline
+       character.
+
+SEE ALSO
+       cryptdisks_stop(8), cryptsetup(8), crypttab(5)
+
+AUTHOR
+       This manual page was written by Jonas Meurer <mejo@debian.org> in
+       December 2007.
+
+
+
+cryptsetup 2:2.6.1-4~deb1         2023-12-18               CRYPTDISKS_START(8)
+
+CRYPTDISKS_STOP(8)             cryptsetup manual            CRYPTDISKS_STOP(8)
+
+
+
+NAME
+       cryptdisks_stop - wrapper around cryptsetup that parses /etc/crypttab.
+
+SYNOPSIS
+       cryptdisks_stop <name>
+
+DESCRIPTION
+       cryptdisks_stop is a wrapper around cryptsetup that parses
+       /etc/crypttab just like the initscript /etc/init.d/cryptdisks does and
+       stops the dm-crypt mapping that corresponds to <name>.
+
+SEE ALSO
+       cryptdisks_start(8), cryptsetup(8), crypttab(5)
+
+AUTHOR
+       This manual page was written by Jonas Meurer <mejo@debian.org> in
+       January 2008.
+
+
+
+cryptsetup 2:2.6.1-4~deb1         2023-12-18                CRYPTDISKS_STOP(8)
+
+LUKSFORMAT(8)               Administrative commands              LUKSFORMAT(8)
+
+
+
+NAME
+       luksformat - Create and format an encrypted LUKS device
+
+SYNOPSIS
+       luksformat [-t fstype] device [ mkfs options ]
+
+DESCRIPTION
+       luksformat is a wrapper around cryptsetup and mkfs which provides an
+       easy interface for creating an encrypted device that follows the LUKS
+       standard and for putting a file system onto the encrypted device.
+
+       The default file system is vfat since that is most commonly used on
+       removable devices. However, you can specify any available file system
+       with the -t option.
+
+SEE ALSO
+       cryptsetup(8), mkfs(8)
+
+AUTHOR
+       This program was written by Martin Pitt <martin.pitt@ubuntu.com>.
+
+
+
+2:2.6.1-4~deb12u2                 2023-12-18                     LUKSFORMAT(8)

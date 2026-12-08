@@ -45,8 +45,13 @@ fun ToolsScreen() {
         TabRow(selectedTabIndex = sub, containerColor = Panel, contentColor = Mint) {
             Tab(selected = sub == 0, onClick = { sub = 0 }, text = { Text("Tools · الأدوات", fontSize = 12.sp) })
             Tab(selected = sub == 1, onClick = { sub = 1 }, text = { Text("Commands · الأوامر", fontSize = 12.sp) })
+            Tab(selected = sub == 2, onClick = { sub = 2 }, text = { Text("Library · المكتبة", fontSize = 12.sp) })
         }
-        if (sub == 0) ToolsTab() else CommandsScreen()
+        when (sub) {
+            0 -> ToolsTab()
+            1 -> CommandsScreen()
+            else -> CorpusScreen()
+        }
     }
 }
 
