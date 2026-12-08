@@ -1,0 +1,654 @@
+[
+  {
+    "id": "netexec",
+    "c": "شبكات وفحص",
+    "a": "NetExec (nxc) - شغل الشبكة والدومين",
+    "w": "النسخة الجديدة من CrackMapExec: أداة واحدة بتتكلم SMB وWinRM وLDAP وMSSQL وSSH، تجرّب يوزرات وباسوردات، تشوف المشاركات، وتنفّذ أوامر على أجهزة الدومين.",
+    "u": "أول أداة تفتحها في شبكة ويندوز: تعرف الأجهزة، تجرّب بيانات، وتشوف مين نافع.",
+    "e": [
+      {
+        "c": "nxc smb 192.168.1.0/24",
+        "w": "يكتشف أجهزة SMB وأسماء الأجهزة والدومين"
+      },
+      {
+        "c": "nxc smb 192.168.1.10 -u user -p 'pass' --shares",
+        "w": "يقرأ المشاركات ببيانات داخلة"
+      },
+      {
+        "c": "nxc winrm 192.168.1.10 -u user -p 'pass' -x whoami",
+        "w": "ينفّذ أمر على ويندوز عبر WinRM"
+      },
+      {
+        "c": "nxc ldap 192.168.1.10 -u user -p 'pass' --users",
+        "w": "يسحب يوزرات الدومين من LDAP"
+      }
+    ],
+    "i": "apt install -y pipx && pipx install netexec",
+    "v": "nxc --version",
+    "g": "PyPI (pipx)",
+    "l": "https://github.com/Pennyw0rth/NetExec",
+    "s": "red",
+    "x": "proot",
+    "k": "netexec nxc crackmapexec smb winrm ldap mssql active directory domain windows shares credential spray"
+  },
+  {
+    "id": "enum4linux-ng",
+    "c": "شبكات وفحص",
+    "a": "Enum4linux-ng - استطلاع ويندوز وSMB",
+    "w": "نسخة محسّنة من enum4linux: تسأل SMB وRPC وتطلع المستخدمين والمجموعات والمشاركات وسياسة الباسورد.",
+    "u": "لما تلاقي بورت 445 فاتح وعايز تعرف إيه المتاح من غير بيانات.",
+    "e": [
+      {
+        "c": "enum4linux-ng -As 192.168.1.10",
+        "w": "كل حاجة ممكنة من غير بيانات دخول"
+      },
+      {
+        "c": "enum4linux-ng -A -C 192.168.1.10",
+        "w": "كل الفحوصات مع سحب المشاركات"
+      },
+      {
+        "c": "enum4linux-ng 192.168.1.10 -u user -p 'pass' -oY out",
+        "w": "ببيانات دخول ومع حفظ النتيجة YAML"
+      }
+    ],
+    "i": "apt install -y git python3-pip && git clone https://github.com/cddmp/enum4linux-ng /opt/enum4linux-ng && chmod +x /opt/enum4linux-ng/enum4linux-ng.py && ln -sf /opt/enum4linux-ng/enum4linux-ng.py /usr/local/bin/enum4linux-ng",
+    "v": "enum4linux-ng --help | head -3",
+    "g": "GitHub (سكربت بايثون)",
+    "l": "https://github.com/cddmp/enum4linux-ng",
+    "s": "red",
+    "x": "proot",
+    "k": "enum4linux ng smb rpc null session users groups shares password policy windows enumeration"
+  },
+  {
+    "id": "smbmap",
+    "c": "شبكات وفحص",
+    "a": "SMBMap - مشاركات SMB وصلاحياتها",
+    "w": "بتعدّد مشاركات SMB على جهاز وتقولك صلاحية كل واحدة (قراءة/كتابة) وتنزّل منها.",
+    "u": "بعد ما تلاقي 445، تعرف إيه المشاركات المتاحة وإيه اللي ينفع تكتب فيه.",
+    "e": [
+      {
+        "c": "smbmap -H 192.168.1.10",
+        "w": "المشاركات بجلسة مجهولة"
+      },
+      {
+        "c": "smbmap -H 192.168.1.10 -u user -p 'pass' -L",
+        "w": "ببيانات دخول: كل الأقراص المشاركة"
+      },
+      {
+        "c": "smbmap -H 192.168.1.10 -u user -p 'pass' -r share",
+        "w": "يقرا محتوى مشاركة معينة"
+      },
+      {
+        "c": "smbmap -H 192.168.1.10 --signing",
+        "w": "هل التوقيع مطلوب على السيرفر"
+      }
+    ],
+    "i": "apt install -y pipx && pipx install smbmap",
+    "v": "smbmap --help | head -3",
+    "g": "PyPI (pipx)",
+    "l": "https://github.com/ShawnDEvans/smbmap",
+    "s": "red",
+    "x": "proot",
+    "k": "smbmap smb shares read write permissions signing null session windows file share"
+  },
+  {
+    "id": "bloodhound-python",
+    "c": "شبكات وفحص",
+    "a": "BloodHound.py - جامع بيانات Active Directory",
+    "w": "بيجمع من الدومين (مستخدمين، جروبات، جلسات، صلاحيات، ثقة) في ملفات JSON BloodHound بيرسمها كخريطة طريق للصلاحيات.",
+    "u": "بعد ما تلاقي بيانات دخول صالحة، تجمع الخريطة وتشوف أقصر طريق للدومين أدمن.",
+    "e": [
+      {
+        "c": "bloodhound-python -u user -p 'pass' -d corp.local -ns 192.168.1.10 -c All",
+        "w": "جمع كل حاجة وكتابتها JSON"
+      },
+      {
+        "c": "bloodhound-python -u user -p 'pass' -d corp.local -ns 192.168.1.10 -c DCOnly --zip",
+        "w": "من الدومين كنترولر بس، في ملف مضغوط"
+      }
+    ],
+    "i": "apt install -y pipx && pipx install bloodhound",
+    "v": "bloodhound-python --help | head -3",
+    "g": "PyPI (pipx)",
+    "l": "https://github.com/dirkjanm/bloodhound.py",
+    "s": "red",
+    "x": "proot",
+    "k": "bloodhound python active directory collector ldap domain admin path kerberos sessions acls"
+  },
+  {
+    "id": "certipy-ad",
+    "c": "شبكات وفحص",
+    "a": "Certipy - شهادات ADCS",
+    "w": "بتلاقي وتستغل إعدادات شهادات Active Directory (ESC1 لحد ESC8) وتطلع تذاكر وتشهادات.",
+    "u": "مسار شائع للترقية في الدومين: شهادات داخلية معمولة غلط.",
+    "e": [
+      {
+        "c": "certipy find -u user@corp.local -p 'pass' -dc-ip 192.168.1.10 -vulnerable",
+        "w": "القوالب الضعيفة بس"
+      },
+      {
+        "c": "certipy find -u user@corp.local -p 'pass' -dc-ip 192.168.1.10 -stdout",
+        "w": "النتيجة على الشاشة"
+      }
+    ],
+    "i": "apt install -y pipx && pipx install certipy-ad",
+    "v": "certipy --version",
+    "g": "PyPI (pipx)",
+    "l": "https://github.com/ly4k/Certipy",
+    "s": "red",
+    "x": "proot",
+    "k": "certipy adcs certificate services esc1 esc8 template kerberos pkinit active directory"
+  },
+  {
+    "id": "kerbrute",
+    "c": "شبكات وفحص",
+    "a": "Kerbrute - كربروس من غير باسورد",
+    "w": "بتتكلم Kerberos مباشرة: تعرف اليوزرات الصح من الرسائل، وتعمل password spray من غير ما تفتح جلسات.",
+    "u": "لتأكيد اليوزرات وسبراي الباسورد بهدوء قبل أي محاولة دخول.",
+    "e": [
+      {
+        "c": "kerbrute userenum -d corp.local users.txt",
+        "w": "أي يوزر موجود فعلاً في الدومين"
+      },
+      {
+        "c": "kerbrute passwordspray -d corp.local users.txt 'Password123'",
+        "w": "باسورد واحد على كل اليوزرات"
+      },
+      {
+        "c": "kerbrute bruteuser -d corp.local passwords.txt user",
+        "w": "قائمة باسوردات على يوزر واحد"
+      }
+    ],
+    "i": "apt install -y golang-go && go install github.com/ropnop/kerbrute@latest && ln -sf /root/go/bin/kerbrute /usr/local/bin/kerbrute",
+    "v": "kerbrute -h | head -3",
+    "g": "GitHub (Go)",
+    "l": "https://github.com/ropnop/kerbrute",
+    "s": "red",
+    "x": "proot",
+    "k": "kerbrute kerberos user enumeration password spray pre-auth brute force domain"
+  },
+  {
+    "id": "evil-winrm",
+    "c": "شبكات وفحص",
+    "a": "Evil-WinRM - شل ويندوز عن بعد",
+    "w": "شل تفاعلي على ويندوز عبر WinRM (بورت 5985/5986) بباسورد أو هاش، مع رفع وتنزيل ملفات.",
+    "u": "بعد ما تجيب يوزر وباسورد أو NTLM hash لجهاز فيه WinRM.",
+    "e": [
+      {
+        "c": "evil-winrm -i 192.168.1.10 -u Administrator -p 'pass'",
+        "w": "شل بباسورد"
+      },
+      {
+        "c": "evil-winrm -i 192.168.1.10 -u Administrator -H aad3b435b51404eeaad3b435b51404ee",
+        "w": "شل بالهاش بدل الباسورد"
+      }
+    ],
+    "i": "apt install -y ruby ruby-dev && gem install evil-winrm",
+    "v": "evil-winrm -h | head -3",
+    "g": "RubyGems",
+    "l": "https://github.com/Hackplayers/evil-winrm",
+    "s": "red",
+    "x": "proot",
+    "k": "evil-winrm winrm remote shell windows ntlm hash pass the hash powershell"
+  },
+  {
+    "id": "chisel",
+    "c": "بعد الاختراق",
+    "a": "Chisel - نفق TCP فوق HTTP",
+    "w": "نفق سريع بلغة Go بيعدّي TCP عبر HTTP، فتقدر توصل شبكة داخلية من خلال جهاز مخترق أو تطلع socks proxy.",
+    "u": "للثبات والتحرك بين الشبكات: تحويل بورت أو socks من جهاز دخلته.",
+    "e": [
+      {
+        "c": "chisel server -p 8080 --reverse",
+        "w": "سيرفر بيسمح للعميل يفتح بورتات عليه"
+      },
+      {
+        "c": "chisel client 10.0.0.5:8080 R:socks",
+        "w": "socks5 على السيرفر يعدّي من هنا"
+      },
+      {
+        "c": "chisel client 10.0.0.5:8080 R:3389:127.0.0.1:3389",
+        "w": "تحويل بورت داخلي لبرّه"
+      }
+    ],
+    "i": "apt install -y golang-go && go install github.com/jpillora/chisel@latest && ln -sf /root/go/bin/chisel /usr/local/bin/chisel",
+    "v": "chisel --version",
+    "g": "GitHub (Go)",
+    "l": "https://github.com/jpillora/chisel",
+    "s": "red",
+    "x": "proot",
+    "k": "chisel tunnel pivot socks proxy reverse port forward http c2 internal network"
+  },
+  {
+    "id": "ligolo-ng",
+    "c": "بعد الاختراق",
+    "a": "Ligolo-ng - تحرك بين الشبكات بـTUN",
+    "w": "بروكسي/نفق بيعمل واجهة شبكة وهمية على جهازك، فتبقى الشبكة الداخلية كلها كأنها على الشبكة المحلية عندك.",
+    "u": "لما تحتاج تفحص شبكة داخلية كاملة مش بورت واحد، وده محتاج جهاز لينكس حقيقي.",
+    "e": [
+      {
+        "c": "ligolo-proxy -selfcert",
+        "w": "سيرفر بشهادة موقعة لنفسه"
+      },
+      {
+        "c": "agent -connect 10.0.0.5:11601 -ignore-cert",
+        "w": "العميل على الجهاز اللي دخلته"
+      },
+      {
+        "c": "ifconfig ligolo",
+        "w": "شوف واجهة النفق بعد ما تعمله start من جوه البروكسي"
+      }
+    ],
+    "i": "apt install -y golang-go && go install github.com/nicocha30/ligolo-ng/cmd/proxy@latest && go install github.com/nicocha30/ligolo-ng/cmd/agent@latest",
+    "v": "ligolo-proxy --help | head -3",
+    "g": "GitHub (Go)",
+    "l": "https://github.com/nicocha30/ligolo-ng",
+    "s": "red",
+    "x": "runner",
+    "k": "ligolo ng tunnel tun interface pivot internal network proxy agent route",
+    "n": "محتاج واجهة TUN وip route، ودي حاجات الكيرنل: جوه proot مش متاحة، فالتشغيل على رانر لينكس حقيقي."
+  },
+  {
+    "id": "mitm6",
+    "c": "اعتراض وتحليل",
+    "a": "mitm6 - سطو على DNS عبر IPv6",
+    "w": "بيرد على طلبات DHCPv6 ويعرّف نفسه DNS للشبكة، فياخد ترافيك الأجهزة اللي بتدور على تحديثات الويندوز.",
+    "u": "مع ntlmrelayx: تجيب مصادقة أجهزة الدومين من غير ما تلمس يوزر.",
+    "e": [
+      {
+        "c": "mitm6 -d corp.local",
+        "w": "يبدأ يوزّع IPv6 DNS على الشبكة"
+      },
+      {
+        "c": "mitm6 -d corp.local -i eth0",
+        "w": "على واجهة محددة"
+      }
+    ],
+    "i": "apt install -y pipx && pipx install mitm6",
+    "v": "mitm6 --help | head -3",
+    "g": "PyPI (pipx)",
+    "l": "https://github.com/dirkjanm/mitm6",
+    "s": "red",
+    "x": "root",
+    "k": "mitm6 dhcpv6 dns takeover ipv6 rogue relay ntlm windows update wpad",
+    "n": "محتاج يفتح سوكيت DHCPv6 على الواجهة، وأندرويد بيمنع ده لتطبيق عادي."
+  },
+  {
+    "id": "responder",
+    "c": "اعتراض وتحليل",
+    "a": "Responder - صيّاد الهاشات على الشبكة المحلية",
+    "w": "بيرد على LLMNR وNBT-NS وmDNS ويقدّم نفسه للجهاز اللي بيدوّر على اسم مش موجود، فيجيله الهاش ويحاول يكسره.",
+    "u": "في شبكة محلية فيها ويندوز، من غير أي تدخل منك.",
+    "e": [
+      {
+        "c": "python3 Responder.py -I eth0",
+        "w": "يرد على الاستعلامات ويسجّل الهاشات"
+      },
+      {
+        "c": "python3 Responder.py -I eth0 -A",
+        "w": "وضع تحليل بس: يعرض مين بيسأل من غير ما يرد"
+      },
+      {
+        "c": "python3 Responder.py -I eth0 -v",
+        "w": "بتفصيل أكتر على الشاشة"
+      }
+    ],
+    "i": "apt install -y git python3 && git clone https://github.com/lgandx/Responder /opt/Responder",
+    "v": "python3 /opt/Responder/Responder.py --help | head -3",
+    "g": "GitHub (بايثون)",
+    "l": "https://github.com/lgandx/Responder",
+    "s": "red",
+    "x": "root",
+    "k": "responder llmnr nbt-ns mdns poisoning ntlm hash capture rogue authentication local network",
+    "n": "محتاج يسمع ويبعت على الواجهة مباشرة (سوكيت خام)، وده محتاج روت."
+  },
+  {
+    "id": "wafw00f",
+    "c": "فحص الويب",
+    "a": "Wafw00f - كشف الـWAF",
+    "w": "بتسأل الموقع بطريقة معينة وتعرف وراه WAF ولا لأ، ونوعه إيه، عشان تعرف تعدّل أسلوبك.",
+    "u": "أول خطوة قبل أي فحص ويب جدّي.",
+    "e": [
+      {
+        "c": "wafw00f https://example.com",
+        "w": "هل فيه WAF ونوعه"
+      },
+      {
+        "c": "wafw00f -l",
+        "w": "قائمة الـWAF اللي بيعرفها"
+      }
+    ],
+    "i": "apt install -y pipx && pipx install wafw00f",
+    "v": "wafw00f --version",
+    "g": "PyPI (pipx)",
+    "l": "https://github.com/EnableSecurity/wafw00f",
+    "s": "red",
+    "x": "proot",
+    "k": "wafw00f waf firewall detection web application fingerprint cloudflare akamai"
+  },
+  {
+    "id": "arjun",
+    "c": "فحص الويب",
+    "a": "Arjun - كشف البارامترات المخفية",
+    "w": "بتجرّب مئات أسماء البارامترات على رابط وتشوف مين اللي السيرفر بيعترف بيه، وده بيفتح مساحة أكبر للاختبار.",
+    "u": "قبل ما تختبر رابط ويب: تعرف كل مدخلاته.",
+    "e": [
+      {
+        "c": "arjun -u https://example.com/page",
+        "w": "بارامترات GET مخفية"
+      },
+      {
+        "c": "arjun -u https://example.com/api -m POST",
+        "w": "على طلبات POST"
+      }
+    ],
+    "i": "apt install -y pipx && pipx install arjun",
+    "v": "arjun --help | head -3",
+    "g": "PyPI (pipx)",
+    "l": "https://github.com/s0md3v/Arjun",
+    "s": "red",
+    "x": "proot",
+    "k": "arjun hidden parameters discovery get post url query api fuzzing"
+  },
+  {
+    "id": "naabu",
+    "c": "شبكات وفحص",
+    "a": "Naabu - فحص بورتات سريع",
+    "w": "ماسح بورتات من ProjectDiscovery بلغة Go، سريع وبسيط، وبيكمل على أدوات تانية زي httpx وnuclei.",
+    "u": "لما تحب تفحص بسرعة وبعدين تدخل على اللي فتح.",
+    "e": [
+      {
+        "c": "naabu -host 192.168.1.10",
+        "w": "أشهر 100 بورت"
+      },
+      {
+        "c": "naabu -host 192.168.1.10 -top-ports 1000",
+        "w": "ألف بورت"
+      },
+      {
+        "c": "naabu -list hosts.txt -p 80,443,8080",
+        "w": "قائمة أجهزة وبورتات محددة"
+      },
+      {
+        "c": "naabu -host 192.168.1.10 -s connect",
+        "w": "فحص TCP connect، شغال من غير روت"
+      }
+    ],
+    "i": "apt install -y golang-go && go install -v github.com/projectdiscovery/naabu/v2/cmd/naabu@latest && ln -sf /root/go/bin/naabu /usr/local/bin/naabu",
+    "v": "naabu -version",
+    "g": "GitHub (Go)",
+    "l": "https://github.com/projectdiscovery/naabu",
+    "s": "red",
+    "x": "proot",
+    "k": "naabu port scan projectdiscovery fast scanner connect scan syn top ports hosts"
+  },
+  {
+    "id": "dnsx",
+    "c": "استطلاع وOSINT",
+    "a": "dnsx - استعلامات DNS بالجملة",
+    "w": "بتحل أسماء الدومين بسرعة وبتحل السجلات A وCNAME وTXT، وتكتشف الwildcard، وتنقّي الأسماء الحية.",
+    "u": "بعد جمع الأسماء (subfinder/amass) تنقّي اللي موجود فعلاً قبل أي فحص.",
+    "e": [
+      {
+        "c": "dnsx -l subs.txt -a -resp",
+        "w": "يحل كل اسم ويطبع الـIP"
+      },
+      {
+        "c": "cat subs.txt | dnsx -a -resp -silent",
+        "w": "من بايب، بالهدوء للبرامج التانية"
+      },
+      {
+        "c": "dnsx -d example.com -w subs.txt -a -resp",
+        "w": "يحل الأسماء اللي في الملف على الدومين ده"
+      }
+    ],
+    "i": "apt install -y golang-go && go install -v github.com/projectdiscovery/dnsx/cmd/dnsx@latest && ln -sf /root/go/bin/dnsx /usr/local/bin/dnsx",
+    "v": "dnsx -version",
+    "g": "GitHub (Go)",
+    "l": "https://github.com/projectdiscovery/dnsx",
+    "s": "red",
+    "x": "proot",
+    "k": "dnsx dns resolve a record cname txt wildcard subdomain recon projectdiscovery"
+  },
+  {
+    "id": "trufflehog",
+    "c": "استطلاع وOSINT",
+    "a": "TruffleHog - أسرار مسرّبة في الكود",
+    "w": "بيدوّر في مستودعات git والملفات عن مفاتيح وباسوردات مسرّبة، وبيتأكد منها إن كانت لسه شغالة.",
+    "u": "قبل أي تقرير أو بعد سحب مستودع: تشوف فيه أسرار ولا لأ.",
+    "e": [
+      {
+        "c": "trufflehog git https://github.com/org/repo",
+        "w": "يفحص تاريخ مستودع كامل"
+      },
+      {
+        "c": "trufflehog filesystem /path/to/dir",
+        "w": "يفحص مجلد على الجهاز"
+      },
+      {
+        "c": "trufflehog git file://./repo --only-verified",
+        "w": "المفاتيح اللي اتأكد إنها شغالة بس"
+      }
+    ],
+    "i": "curl -sSfL https://raw.githubusercontent.com/trufflesecurity/trufflehog/main/scripts/install.sh | sh -s -- -b /usr/local/bin",
+    "v": "trufflehog --version",
+    "g": "GitHub (سكربت تثبيت رسمي)",
+    "l": "https://github.com/trufflesecurity/trufflehog",
+    "s": "red",
+    "x": "proot",
+    "k": "trufflehog secret scanning leaked keys api tokens git history credentials"
+  },
+  {
+    "id": "gitleaks",
+    "c": "استطلاع وOSINT",
+    "a": "Gitleaks - كشف الأسرار في git",
+    "w": "بيمشي على تاريخ المستودع ويطلع المفاتيح والتوكنات المدفونة، وبيقدر يشتغل كـpre-commit.",
+    "u": "نفس غرض TruffleHog، أخف وأسرع وبيرجّع تقرير.",
+    "e": [
+      {
+        "c": "gitleaks detect --source . -v",
+        "w": "يفحص المستودع الحالي"
+      },
+      {
+        "c": "gitleaks detect --source . --report-format json --report-path leaks.json",
+        "w": "تقرير JSON"
+      }
+    ],
+    "i": "apt install -y golang-go && go install github.com/gitleaks/gitleaks/v8@latest && ln -sf /root/go/bin/gitleaks /usr/local/bin/gitleaks",
+    "v": "gitleaks version",
+    "g": "GitHub (Go)",
+    "l": "https://github.com/gitleaks/gitleaks",
+    "s": "red",
+    "x": "proot",
+    "k": "gitleaks secrets git history scan report pre-commit api key token"
+  },
+  {
+    "id": "pspy",
+    "c": "بعد الاختراق",
+    "a": "pspy - مراقبة العمليات بدون root",
+    "w": "بيقرا من /proc ويوريك كل أمر بيتنفّذ على الجهاز لحظة بلحظة، حتى اللي من cron أو من مستخدم تاني.",
+    "u": "على جهاز لينكس دخلته: تشوف إيه اللي بيشتغل كل دقيقة ومين بينده.",
+    "e": [
+      {
+        "c": "./pspy64 -pf -i 1000",
+        "w": "يعرض الأوامر والملفات المفتوحة كل ثانية"
+      },
+      {
+        "c": "./pspy64 -p -f",
+        "w": "عمليات وملفات بس، من غير أوامر"
+      }
+    ],
+    "i": "curl -L -o /usr/local/bin/pspy https://github.com/DominicBreuker/pspy/releases/latest/download/pspy64 && chmod +x /usr/local/bin/pspy",
+    "v": "./pspy64 -h | head -3",
+    "g": "GitHub (نسخة جاهزة x86_64)",
+    "l": "https://github.com/DominicBreuker/pspy",
+    "s": "red",
+    "x": "runner",
+    "k": "pspy process snooping cron jobs proc linux privilege escalation watch commands",
+    "n": "النسخة الجاهزة x86_64 بس؛ على تليفون أرم64 محتاج تبنيه بـGo أو تشغله على رانر لينكس."
+  },
+  {
+    "id": "linpeas",
+    "c": "بعد الاختراق",
+    "a": "LinPEAS - تدوير صلاحيات لينكس",
+    "w": "سكربت بيقلّب في الجهاز ويلوّن لك كل حاجة ممكن توصلك لروت: صلاحيات ملفات، cron، sudo، خدمات، ومفاتيح.",
+    "u": "أول سكربت بتشغله بعد ما تدخل جهاز لينكس.",
+    "e": [
+      {
+        "c": "./linpeas.sh -a",
+        "w": "كل الفحوصات"
+      },
+      {
+        "c": "./linpeas.sh -s",
+        "w": "وضع سريع وهادئ"
+      }
+    ],
+    "i": "curl -L https://github.com/peass-ng/PEASS-ng/releases/latest/download/linpeas.sh -o linpeas.sh && chmod +x linpeas.sh",
+    "v": "./linpeas.sh -h | head -3",
+    "g": "GitHub (سكربت شل رسمي)",
+    "l": "https://github.com/peass-ng/PEASS-ng",
+    "s": "red",
+    "x": "proot",
+    "k": "linpeas privilege escalation linux enumeration sudo suid cron misconfiguration peass"
+  },
+  {
+    "id": "holehe",
+    "c": "استطلاع وOSINT",
+    "a": "Holehe - إيميل مسجّل فين",
+    "w": "بيسأل مواقع كتير (من غير ما تبعت لهم رسالة) إذا كان الإيميل ده مسجّل عندهم، من غير ما تنبّه صاحبه.",
+    "u": "في OSINT: تعرف للإيميل ده حسابات فين.",
+    "e": [
+      {
+        "c": "holehe user@example.com",
+        "w": "كل المواقع اللي الإيميل مسجّل فيها"
+      },
+      {
+        "c": "holehe user@example.com --only-used",
+        "w": "المسجّل بس"
+      }
+    ],
+    "i": "apt install -y pipx && pipx install holehe",
+    "v": "holehe --help | head -3",
+    "g": "PyPI (pipx)",
+    "l": "https://github.com/megadose/holehe",
+    "s": "red",
+    "x": "proot",
+    "k": "holehe email osint registered accounts reconnaissance forgot password check"
+  },
+  {
+    "id": "sherlock",
+    "c": "استطلاع وOSINT",
+    "a": "Sherlock - نفس اليوزر على كل المواقع",
+    "w": "بيدوّر على اسم مستخدم واحد في مئات المواقع ويطلعلك لينكات الحسابات اللي لقاها.",
+    "u": "في OSINT: تجمع حسابات شخص من اسم مستخدم.",
+    "e": [
+      {
+        "c": "sherlock user_name",
+        "w": "يدوّر على الاسم في كل المواقع"
+      },
+      {
+        "c": "sherlock user_name --timeout 10",
+        "w": "بمهلة أطول للمواقع البطيئة"
+      }
+    ],
+    "i": "apt install -y pipx && pipx install sherlock-project",
+    "v": "sherlock --version",
+    "g": "PyPI (pipx)",
+    "l": "https://github.com/sherlock-project/sherlock",
+    "s": "red",
+    "x": "proot",
+    "k": "sherlock username osint social media accounts find profiles reconnaissance"
+  },
+  {
+    "id": "spiderfoot",
+    "c": "استطلاع وOSINT",
+    "a": "SpiderFoot - أتمتة الاستطلاع",
+    "w": "بيجمع من مئات المصادر (دومينات، إيميلات، IPs، أسماء) ويرسم علاقات بينهم، بواجهة ويب محلية.",
+    "u": "لما تحتاج صورة كاملة عن هدف من غير ما تفتح 30 أداة.",
+    "e": [
+      {
+        "c": "spiderfoot -l 127.0.0.1:5001",
+        "w": "يفتح واجهة الويب على الجهاز نفسه"
+      }
+    ],
+    "i": "apt install -y pipx && pipx install spiderfoot",
+    "v": "spiderfoot -h | head -3",
+    "g": "PyPI (pipx)",
+    "l": "https://github.com/smicallef/spiderfoot",
+    "s": "red",
+    "x": "proot",
+    "k": "spiderfoot osint automation reconnaissance web ui modules domain email ip"
+  },
+  {
+    "id": "ssh-audit",
+    "c": "فحص الثغرات والتقوية",
+    "a": "ssh-audit - تدقيق إعدادات SSH",
+    "w": "بتقولك السيرفر بيقبل إيه من خوارزميات وتشفير، وإيه الضعيف اللي لازم يتقفل.",
+    "u": "في التقوية: تتأكد إن SSH مش مقبول عليه خوارزميات قديمة.",
+    "e": [
+      {
+        "c": "ssh-audit 192.168.1.10",
+        "w": "تقرير كامل عن السيرفر"
+      },
+      {
+        "c": "ssh-audit -p 2222 192.168.1.10",
+        "w": "على بورت غير 22"
+      }
+    ],
+    "i": "apt install -y pipx && pipx install ssh-audit",
+    "v": "ssh-audit --version",
+    "g": "PyPI (pipx)",
+    "l": "https://github.com/jtesta/ssh-audit",
+    "s": "both",
+    "x": "proot",
+    "k": "ssh audit hardening kex ciphers mac algorithms weak configuration server"
+  },
+  {
+    "id": "testssl.sh",
+    "c": "فحص الثغرات والتقوية",
+    "a": "testssl.sh - تدقيق TLS",
+    "w": "بتفحص شهادة الموقع والبروتوكولات والخوارزميات والثغرات المعروفة (Heartbleed، ROBOT، إلخ) من سطر أوامر.",
+    "u": "في التقوية والفحص: تشوف إعداد TLS لويب سيرفر صح ولا لأ.",
+    "e": [
+      {
+        "c": "testssl.sh https://example.com",
+        "w": "تقرير كامل"
+      },
+      {
+        "c": "testssl.sh --fast https://example.com",
+        "w": "فحص أسرع بأقل اختبارات"
+      }
+    ],
+    "i": "apt install -y git && git clone --depth 1 https://github.com/drwetter/testssl.sh.git /opt/testssl.sh && ln -sf /opt/testssl.sh/testssl.sh /usr/local/bin/testssl.sh",
+    "v": "testssl.sh --version",
+    "g": "GitHub (سكربت شل)",
+    "l": "https://github.com/drwetter/testssl.sh",
+    "s": "both",
+    "x": "proot",
+    "k": "testssl tls ssl certificate audit protocols ciphers heartbleed robot vulnerability scan"
+  },
+  {
+    "id": "sslyze",
+    "c": "فحص الثغرات والتقوية",
+    "a": "SSLyze - فحص TLS بلغة بايثون",
+    "w": "مكتبة وأداة بتفحص إعداد TLS: البروتوكولات، الشهادة، الثغرات، وسمعة المفاتيح.",
+    "u": "نفس غرض testssl.sh بس بمخرجات تنفع تتقرا بالكود.",
+    "e": [
+      {
+        "c": "sslyze --regular example.com",
+        "w": "فحص شامل"
+      },
+      {
+        "c": "sslyze --certinfo example.com",
+        "w": "الشهادة وسلسلتها بس"
+      }
+    ],
+    "i": "apt install -y pipx && pipx install sslyze",
+    "v": "sslyze --version",
+    "g": "PyPI (pipx)",
+    "l": "https://github.com/nabla-c0d3/sslyze",
+    "s": "both",
+    "x": "proot",
+    "k": "sslyze tls ssl scan certificate protocols cipher suites python audit"
+  }
+]

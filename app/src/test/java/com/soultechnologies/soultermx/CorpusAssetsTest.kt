@@ -10,7 +10,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The library screen ships a corpus of 303 tools as assets. These checks are about the assets
+ * The library screen ships a corpus of 342 tools as assets. These checks are about the assets
  * being complete and self-consistent, and about the corpus staying out of the model's way: the
  * tool manifest and the command manifest must be exactly the size they were before it existed,
  * because two fine-tunes are training on the prompt those generate.
@@ -22,7 +22,7 @@ class CorpusAssetsTest {
 
     @Test
     fun everyEntryIsPresentAndUnique() {
-        assertEquals(303, index.length())
+        assertEquals(342, index.length())
         val ids = HashSet<String>()
         val positions = HashSet<Int>()
         for (k in 0 until index.length()) {
@@ -34,7 +34,7 @@ class CorpusAssetsTest {
             assertTrue("duplicate id ${o.optString("id")}", ids.add(o.optString("id")))
             assertTrue("duplicate position $k", positions.add(o.optInt("i")))
         }
-        assertEquals((0 until 303).toSet(), positions)
+        assertEquals((0 until 342).toSet(), positions)
     }
 
     @Test
@@ -46,7 +46,7 @@ class CorpusAssetsTest {
             val entry = JSONObject(f.readText())
             assertEquals(row.optString("id"), entry.optString("id"))
         }
-        assertEquals(303, File(dir, "d").listFiles()?.size)
+        assertEquals(342, File(dir, "d").listFiles()?.size)
     }
 
     @Test
@@ -68,7 +68,7 @@ class CorpusAssetsTest {
                 options += (rec.optJSONArray("o") ?: JSONArray()).length()
             }
         }
-        assertEquals(835, examples)
+        assertEquals(929, examples)
         assertEquals(1341, records)
         assertEquals(18392, options)
         assertEquals(1324, programs.size)
@@ -90,6 +90,31 @@ class CorpusAssetsTest {
         }
         assertEquals(102, files)
         assertEquals(102, File(dir, "raw").listFiles()?.size)
+    }
+
+    /**
+     * Every tool says which side it is on and where it can run, because those two facts are the
+     * whole point of the screen: a red/blue list that does not say what runs on this phone is a
+     * wish list. A tool marked runnable has to carry the install line that makes that true.
+     */
+    @Test
+    fun everyToolSaysItsSideAndWhereItRuns() {
+        val sides = setOf("red", "blue", "both", "util")
+        val tiers = setOf("proot", "root", "usb", "runner", "no")
+        for (k in 0 until index.length()) {
+            val row = index.getJSONObject(k)
+            val id = row.optString("id")
+            assertTrue("$id has no side", row.optString("s") in sides)
+            assertTrue("$id has no tier", row.optString("x") in tiers)
+            val entry = JSONObject(File(dir, "d/${row.optInt("i")}.json").readText())
+            assertEquals("$id: side differs between index and entry", row.optString("s"), entry.optString("s"))
+            assertEquals("$id: tier differs between index and entry", row.optString("x"), entry.optString("x"))
+            assertTrue("$id has no install line", entry.optString("i").isNotBlank())
+            if (row.optString("s") == "red" || row.optString("s") == "blue" || row.optString("s") == "both") {
+                val e = entry.optJSONArray("e") ?: JSONArray()
+                assertTrue("$id is a security tool with no example command", e.length() > 0)
+            }
+        }
     }
 
     @Test
