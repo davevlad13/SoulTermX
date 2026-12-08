@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Point the app at a new trained mind, in one pass.
+
+The bundled model is described in exactly one place, ModelConfigs.BUNDLED. This rewrites that one
+entry (size, hash, template, context, think flag, display name) and touches nothing else, so the
+swap cannot drift into the prompt, the catalogue or the interface.
+
+  tools/swap-mind.py --size 396704608 --sha <64 hex> [--template chatml] [--ctx 4096]
+                     [--nothink true] [--display "SoulTerm X mind - trained (Q4_K_M)"]
+"""
+import argparse, re, sys
+
+PATH = "app/src/main/java/com/soultechnologies/soultermx/mind/ModelConfig.kt"
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--size", required=True, type=int)
+    ap.add_argument("--sha", required=True)
+    ap.add_argument("--template", default="chatml")
+    ap.add_argument("--ctx", default="4096")
+    ap.add_argument("--nothink", default="true")
+    ap.add_argument("--display", default="SoulTerm X mind - trained (Q4_K_M)")
+    a = ap.parse_args()
+
+    if not re.fullmatch(r"[0-9a-f]{64}", a.sha):
+        sys.exit("sha must be 64 lowercase hex characters")
+    if a.size < 100_000_000:
+        sys.exit("size looks wrong for a quantised model: %d" % a.size)
+    if a.template not in ("chatml", "llama3"):
+        sys.exit("unknown template %r" % a.template)
+
+    s = open(PATH).read()
+    start = s.index("    val BUNDLED = ModelConfig(")
+    end = s.index("\n    )\n", start) + len("\n    )\n")
+    block = s[start:end]
+
+    def sub(pattern, repl, text):
+        new, n = re.subn(pattern, repl, text, count=1)
+        if n != 1:
+            sys.exit("could not rewrite %r in the BUNDLED entry" % pattern)
+        return new
+
+    block = sub(r'displayName = "[^"]*"', 'displayName = "%s"' % a.display.replace('"', "'"), block)
+    block = sub(r'bytes = [0-9_]+L', 'bytes = %sL' % format(a.size, "_").replace("_", "_"), block)
+    # format(396704608, "_") gives 396_704_608, the same shape the file uses
+    block = sub(r'sha256 = "[0-9a-f]*"', 'sha256 = "%s"' % a.sha, block)
+    block = sub(r'templateId = "[a-z0-9]*"', 'templateId = "%s"' % a.template, block)
+    block = sub(r'\n        ctx = [0-9]+', '\n        ctx = %s' % a.ctx, block)
+    block = sub(r'noThink = (true|false)', 'noThink = %s' % ("true" if a.nothink.lower() == "true" else "false"), block)
+
+    open(PATH, "w").write(s[:start] + block + s[end:])
+    print(block)
+
+if __name__ == "__main__":
+    main()
