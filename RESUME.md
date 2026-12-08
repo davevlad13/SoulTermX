@@ -93,3 +93,16 @@ sha256 matches `ModelConfig.kt`.
   the fallback if the final run does not beat it. Both on the private tag `mind-v2-weights`.
 - The final model is trained on the 7,823-char prompt; when it lands the swap is one dispatch of
   build.yml with `mind_url` and `tag=mind-v2`, then delivery is Ahmed's call.
+
+## Runner dispatcher: written, never compiled (Dec 8, ~4:18pm)
+
+- Branch `remote-run-prompt` (head `7570e15`) now carries, on top of the prompt commits, the two
+  dispatcher commits: token resolution plus dispatch (`runner/RemoteToken.kt`, `runner/RemoteRunner.kt`,
+  the two executor cases in `Tools.kt`, `BuildConfig.RUNNER_TOKEN` from the `RUNNER_TOKEN` env var,
+  and the workflow passing `secrets.RUNNER_TOKEN`), then the polling with a hard deadline and the
+  runs-list check that separates "still running" from "the run died without a result". Sixteen tests
+  against a fake transport.
+- **Never compiled.** The first compile of this code will be the swap build. If it fails there, it
+  is my bug, not the model's.
+- If v10 ships instead of the final run, do NOT merge this branch: v10 was trained on the old
+  7,072-character prompt without these tools. v10 = main plus the ModelConfig swap only.
