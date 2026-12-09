@@ -54,7 +54,7 @@ jobs:
       - name: Render the library on the JVM
         # The emulator route needs a usable /dev/kvm and the runners here do not have one, so the
         # screen is drawn by Robolectric instead: same Compose code, real pixels, no device.
-        run: gradle --no-daemon testDebugUnitTest --tests "*LibraryScreenshotTest*" --tests "*SessionScreenshotTest*"
+        run: gradle --no-daemon testDebugUnitTest --tests "*LibraryScreenshotTest*" --tests "*SessionScreenshotTest*" --tests "*SessionTest*"
 
       - name: Keep the pictures on the private release
         # Even when the render test fails, keep whatever it managed to draw: a half-finished run
