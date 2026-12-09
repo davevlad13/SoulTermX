@@ -115,4 +115,26 @@ object Corpus {
     fun manual(ctx: Context, i: Int): String? = runCatching {
         ctx.assets.open("corpus/raw/$i.txt").use { it.readBytes().toString(Charsets.UTF_8) }
     }.getOrNull()
+
+    /**
+     * The flag that can actually be typed, out of the two columns a man page gives us.
+     *
+     * The OPTIONS section of a Debian man page puts the short and the long form on one line:
+     *
+     *     -u, --user <user:password>   Specify the user name and password...
+     *
+     * Our corpus split that line at the first space, so 1,746 of the 18,392 rows carry only "-u,"
+     * as the flag and leave "--user <user:password>" at the front of the description. Composing a
+     * command from "-u," produces `curl -u,`, which is not a command. This puts the long form back
+     * where it belongs, and when there is no long form it at least drops the trailing comma.
+     */
+    fun runnableFlag(flag: String, desc: String): String {
+        val f = flag.trim()
+        val d = desc.trim()
+        if (f.endsWith(",") && d.startsWith("--")) {
+            val long = d.takeWhile { it != ' ' && it != ',' }
+            if (long.length > 2) return long
+        }
+        return f.trimEnd(',').trim()
+    }
 }

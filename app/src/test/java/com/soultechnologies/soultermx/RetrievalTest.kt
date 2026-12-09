@@ -25,7 +25,8 @@ class RetrievalTest {
 
     private fun entry(i: Int): JSONObject = JSONObject(File(dir, "d/$i.json").readText())
 
-    private fun blockFor(q: String): String? = Retrieval.block(Retrieval.score(index, q), q) { entry(it) }
+    private fun blockFor(q: String): String? =
+        Retrieval.block(Retrieval.score(index, q), q, entry = { entry(it) })
 
     @Test
     fun aPingSweepFindsNmapWithRealCommands() {
@@ -51,6 +52,8 @@ class RetrievalTest {
 
     @Test
     fun theBlockStaysSmallForEveryShapeOfRequest() {
+        // Two budgets: 700 when an action phrase found the tool, 1100 when he named the tool and the
+        // block also carries that tool's own option lines plus the routing line.
         val queries = listOf(
             "run a ping sweep on my network",
             "scan my network and tell me the open ports",
@@ -60,9 +63,32 @@ class RetrievalTest {
         )
         for (q in queries) {
             val b = blockFor(q) ?: continue
-            assertTrue("block too long for '$q': ${b.length} chars", b.length <= 700)
+            assertTrue("block too long for '$q': ${b.length} chars", b.length <= 1100)
             assertTrue("block has no header: $b", b.startsWith("Library:"))
         }
+    }
+
+    /**
+     * He names a tool: the block has to carry that tool's own lines, not just two examples, and the
+     * routing line that keeps on-phone work off the off-phone runner.
+     */
+    @Test
+    fun namingAToolBringsItsOwnCommandsAndTheRoutingLine() {
+        val q = "cowpatty"
+        val hits = Retrieval.score(index, q)
+        val b = Retrieval.block(hits, q, entry = { entry(it) }, named = Retrieval.named(hits, q), budget = 1100)
+        println("BLOCK named cowpatty ->\n$b")
+        assertNotNull("a named tool produced no block", b)
+        assertTrue("no option line for the named tool: $b", b!!.contains("cowpatty -r"))
+        assertTrue("the routing line is missing: $b", b.contains("remote_run"))
+        assertTrue("block too long: ${b.length} chars", b.length <= 1100)
+    }
+
+    @Test
+    fun anUnnamedCueHitDoesNotGetTheRoutingLine() {
+        val b = blockFor("امسح الشبكة")
+        assertNotNull(b)
+        assertFalse("a cue hit should not carry the routing line: $b", b!!.contains("remote_run"))
     }
 
     @Test
