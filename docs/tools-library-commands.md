@@ -38,11 +38,22 @@ An entry with nothing to copy carries:
 - `none`: nothing documented was found, or what was found could not be copied verbatim.
 
 Every string in `use`, `ex` and `sub` is copied from the source. A wrapped line is joined with a
-space; a code-block line holding several commands is split at the next program name. Nothing was
+space; a code-block line holding several commands is split at the next program name; a shell or
+console prompt in front of the line (`$`, `kali@kali:~$`, `msf >`) is dropped, because it is the
+page's prompt and not part of the command. Nothing was
 written from memory, and no flag was added to fill a gap.
 
 ## Counts as of this commit
 
-- 315 of 342 entries carry documented commands: 258 from a man page, 51 from a repository README, 6 from a documentation site.
-- 562 documented example command lines and 1101 documented subcommands in total.
-- 27 entries are undocumented and say why: nmap-common, apktool, libsmali-java, frida, python3-venv, python3-requests, libxml-writer-perl, kismet, bettercap, amass, exploitdb, metasploit, dex2jar, impacket, plaso, rarcrack, hashcat-utils, zaproxy, corsy, jwt-tool, objection, mobsf, bundletool, netexec, bloodhound-python, certipy-ad, ligolo-ng.
+- 336 of 342 entries carry documented commands: 258 from a man page, 53 from a repository README, 25 from a documentation site.
+- 674 documented example command lines and 1101 documented subcommands in total.
+- 6 entries are undocumented and say why in `why`:
+  - `python3-requests`, `libxml-writer-perl`: libraries, not command line tools.
+  - `impacket`: upstream ships no usage docs; each `impacket-*` script documents itself only through its own `--help`.
+  - `bloodhound-python`: the README documents options but shows no example command line, and BloodHound's docs site no longer carries a page for it.
+  - `hashcat-utils`: the README documents only how to build the binaries.
+  - `rarcrack`: the SourceForge project pages no longer serve the readme, and Debian ships the binary without a man page.
+
+An entry whose source is a wiki also carries `pages`, naming the wiki page each line came from. A
+placeholder the source itself prints is kept as printed (`<zap-script>` in ZAP's command line docs,
+`JWT_HERE` in jwt_tool's wiki) so the line matches the documentation word for word.
