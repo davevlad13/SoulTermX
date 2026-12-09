@@ -14,7 +14,7 @@ on:
       - '.github/workflows/screen.yml'
       - 'app/src/main/**'
       - 'app/src/test/java/com/soultechnologies/soultermx/LibraryScreenshotTest.kt'
-      - 'app/src/test/java/com/soultechnologies/soultermx/TermScreenshotTest.kt'
+      - 'app/src/test/java/com/soultechnologies/soultermx/SessionScreenshotTest.kt'
       - 'app/build.gradle.kts'
   workflow_dispatch:
     inputs:
@@ -54,7 +54,7 @@ jobs:
       - name: Render the library on the JVM
         # The emulator route needs a usable /dev/kvm and the runners here do not have one, so the
         # screen is drawn by Robolectric instead: same Compose code, real pixels, no device.
-        run: gradle --no-daemon testDebugUnitTest --tests "*LibraryScreenshotTest*" --tests "*TermScreenshotTest*"
+        run: gradle --no-daemon testDebugUnitTest --tests "*LibraryScreenshotTest*" --tests "*SessionScreenshotTest*"
 
       - name: Keep the pictures on the private release
         # Even when the render test fails, keep whatever it managed to draw: a half-finished run

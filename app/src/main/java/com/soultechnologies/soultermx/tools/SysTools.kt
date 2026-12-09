@@ -8,6 +8,7 @@ import android.os.StatFs
 import com.soultechnologies.soultermx.Debian
 import com.soultechnologies.soultermx.Env
 import com.soultechnologies.soultermx.mind.Arabic
+import com.soultechnologies.soultermx.term.Session
 import org.json.JSONObject
 import java.io.File
 
@@ -108,9 +109,21 @@ object SysTools {
         return Exec(which, command, code, out, System.currentTimeMillis() - started)
     }
 
+    private fun busy() = ToolResult(
+        false,
+        "الطرفية مشغولة بأمر من الطرف التاني. جرّب تاني بعد ما يخلص أو يقفله.",
+        summary = "terminal busy"
+    )
+
     fun shell(command: String): ToolResult {
-        val r = exec(Shell.ANDROID, command)
-        if (r.exit == EXIT_EMPTY) return ToolResult(false, "محتاج الأمر اللي أنفذه.", summary = "empty command")
+        if (command.isBlank()) return ToolResult(false, "محتاج الأمر اللي أنفذه.", summary = "empty command")
+        // The mind's command goes into the same live session he is looking at, under the same lock:
+        // one command at a time, and the loser is told so instead of queueing.
+        val r = when (val m = Session.runFromMind(Shell.ANDROID, command)) {
+            is Session.MindRun.Done -> m.exec
+            Session.MindRun.Busy -> return busy()
+            Session.MindRun.Unavailable -> exec(Shell.ANDROID, command)
+        }
         val body = r.output.trim().ifBlank { "(مفيش أي مخرجات)" }
         val sb = StringBuilder()
         sb.append(if (r.exit == 0) "نفّذت الأمر في شل أندرويد.\n" else "الأمر رجّع كود ${r.exit}.\n")
@@ -120,7 +133,11 @@ object SysTools {
 
     fun debian(command: String): ToolResult {
         if (command.isBlank()) return ToolResult(false, "محتاج الأمر اللي أنفذه جوه ديبيان.", summary = "empty command")
-        val r = exec(Shell.DEBIAN, command)
+        val r = when (val m = Session.runFromMind(Shell.DEBIAN, command)) {
+            is Session.MindRun.Done -> m.exec
+            Session.MindRun.Busy -> return busy()
+            Session.MindRun.Unavailable -> exec(Shell.DEBIAN, command)
+        }
         if (r.exit == EXIT_NO_DEBIAN) return ToolResult(false, noDebian, summary = "debian missing")
         val body = r.output.trim().ifBlank { "(مفيش أي مخرجات)" }
         val sb = StringBuilder()

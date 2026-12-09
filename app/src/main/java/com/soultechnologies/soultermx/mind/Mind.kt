@@ -9,6 +9,7 @@ import com.soultechnologies.soultermx.Env
 import com.soultechnologies.soultermx.control.Control
 import com.soultechnologies.soultermx.corpus.Retrieval
 import com.soultechnologies.soultermx.memory.MindDb
+import com.soultechnologies.soultermx.term.Session
 import com.soultechnologies.soultermx.memory.Msg
 import com.soultechnologies.soultermx.mind.Lang
 import com.soultechnologies.soultermx.mind.Txt
@@ -131,13 +132,18 @@ object Mind {
         // the fine-tunes see exactly what they saw before. Nothing is added when nothing matches.
         val guided = runCatching { Retrieval.augment(Env.app, text) }.getOrNull() ?: text
 
+        // 1c) the shared terminal, in the same slot: what he typed there and what came back, and
+        // the mind's own commands too. Appending to the user turn is what keeps the frozen system
+        // prompt byte-identical, exactly like the library block above.
+        val turn = runCatching { Session.inject(guided) }.getOrElse { guided }
+
         // 2) talk about the radio is not a command to it: answer in words, never fire a tool
         if (Router.noTool(text)) {
             if (!Engine.ready) return noModelAnswer()
             status = Txt.t("Answering…", "برد عليك…")
             val words = withContext(Dispatchers.Default) {
                 Engine.generate(
-                    Prompt.talker(guided, null, null),
+                    Prompt.talker(turn, null, null),
                     "",
                     Control.active.talkerMaxTokens,
                     Control.active.temp,
@@ -161,7 +167,7 @@ object Mind {
             // (temperature 0, top_k 1, repeat_penalty 1.0, seed irrelevant once greedy).
             Engine.generateSplit(
                 Prompt.routerPrefix(),
-                Prompt.routerRest(guided),
+                Prompt.routerRest(turn),
                 Prompt.grammar(),
                 Control.active.routerMaxTokens,
                 0.0f,
@@ -172,7 +178,7 @@ object Mind {
         val call = Router.fromModel(raw)
         if (call != null && Tools.spec(call.tool) != null) {
             status = runningLabel(call.tool)
-            return runCall(call, guided, "موديل")
+            return runCall(call, turn, "موديل")
         }
         if (call != null && Tools.spec(call.tool) == null) {
             Diag.log("Mind", "الموديل طلب أداة مش موجودة: ${call.tool}")
@@ -182,7 +188,7 @@ object Mind {
         status = Txt.t("Thinking…", "بيفكر…")
         val free = withContext(Dispatchers.Default) {
             Engine.generate(
-                Prompt.talker(guided, null, null),
+                Prompt.talker(turn, null, null),
                 "",
                 Control.active.talkerMaxTokens,
                 Control.active.temp,
