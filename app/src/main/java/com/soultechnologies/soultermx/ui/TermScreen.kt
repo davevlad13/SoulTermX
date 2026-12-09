@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +41,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.soultechnologies.soultermx.term.Session
 import com.soultechnologies.soultermx.tools.SysTools
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The terminal he asked for: one screen, one session, shared with the mind.
@@ -57,9 +61,20 @@ fun TermScreen() {
     var ctrl by remember { mutableStateOf(false) }
     var web by remember { mutableStateOf<WebView?>(null) }
     val pending = remember { StringBuilder() }
+    val scope = rememberCoroutineScope()
+
+    // The sink goes in first: the shell's first bytes are its prompt, and they arrive as soon as it
+    // starts, so nothing may start it before there is somewhere for that output to land.
+    DisposableEffect(Unit) {
+        Session.sink = { text -> synchronized(pending) { pending.append(text) } }
+        onDispose { Session.sink = null }
+    }
 
     LaunchedEffect(Unit) {
         Session.defaultOnce()
+        // The shell starts when the tab opens, so the prompt is on screen before he types.
+        // Off the main thread: starting it touches the filesystem and the JNI pty.
+        withContext(Dispatchers.IO) { Session.start() }
         while (true) {
             delay(40)
             val chunk = synchronized(pending) {
@@ -72,11 +87,6 @@ fun TermScreen() {
                 web?.post { web?.evaluateJavascript("Term.write('$b64')", null) }
             }
         }
-    }
-
-    DisposableEffect(Unit) {
-        Session.sink = { text -> synchronized(pending) { pending.append(text) } }
-        onDispose { Session.sink = null }
     }
 
     Column(Modifier.fillMaxSize().padding(8.dp)) {
@@ -109,6 +119,8 @@ fun TermScreen() {
                             if (Session.shell != s) {
                                 Session.shell = s
                                 web?.post { web?.evaluateJavascript("Term.clear()", null) }
+                                // The other side gets its own session, and it starts now too.
+                                scope.launch(Dispatchers.IO) { Session.start(s) }
                             }
                         }
                         .padding(horizontal = 9.dp, vertical = 4.dp)

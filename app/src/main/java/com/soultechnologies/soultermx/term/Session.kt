@@ -50,10 +50,15 @@ object Session {
     object Frame {
         const val MARK = "__ST_DONE__"
 
-        /** For a pty: a prompt, and the marker printed after every command with its status. */
+        /**
+         * For a pty: a prompt, and the marker printed after every command with its status.
+         *
+         * One line, ending in a screen clear, because the shell draws its default prompt before it
+         * reads this: separate lines would leave two or three prompts stacked on the first screen.
+         */
         fun bootPty(): String =
-            "PS1='\\w \\\$ '\n" +
-                "PROMPT_COMMAND='printf \"\\n${MARK}%d__\\n\" \"\$?\"'\n"
+            "PS1='\\w \\\$ '; PROMPT_COMMAND='printf \"\\n${MARK}%d__\\n\" \"\$?\"'; " +
+                "printf '\\033[H\\033[2J'\n"
 
         /** For a pipe: no prompt is ever printed, so the marker is a function we call ourselves. */
         fun bootPipe(): String = "PS1=\n__st_mark() { printf '\\n${MARK}%d__\\n' \"\$1\"; }\n"
@@ -201,6 +206,8 @@ object Session {
     @Volatile private var pendingCommand = ""
     @Volatile private var marker = CountDownLatch(1)
     @Volatile private var code: Int? = null
+    /** True while a command the mind sent is waiting for its own marker. */
+    @Volatile private var awaiting = false
     private val capture = StringBuilder()
     private val tail = StringBuilder()
 
@@ -230,7 +237,10 @@ object Session {
 
     private fun ensure(which: SysTools.Shell): Channel? {
         channels[which]?.let { if (it.alive) return it else { it.close(); channels.remove(which) } }
-        if (which == SysTools.Shell.DEBIAN && !Debian.isInstalled()) return null
+        if (which == SysTools.Shell.DEBIAN && !Debian.isInstalled()) {
+            notice = "ديبيان مش متثبت على الجهاز ده، فمفيش شل يفتح. ثبّته من تبويب التطبيق."
+            return null
+        }
         if (which == SysTools.Shell.DEBIAN) runCatching { Debian.ensureAptNet() }
 
         val pty = Pty.start(
@@ -259,6 +269,20 @@ object Session {
         }
         channels[which] = channel
         return channel
+    }
+
+    /**
+     * Start the shell for a side without running anything on it, so its prompt is on screen before
+     * he types. The first thing a terminal shows is a prompt, not a command, and the screen used to
+     * open empty because nothing asked for one.
+     */
+    fun start(which: SysTools.Shell = shell) {
+        if (!lock.tryAcquire()) return
+        try {
+            ensure(which)
+        } finally {
+            lock.release()
+        }
     }
 
     var rows = 40
@@ -306,22 +330,29 @@ object Session {
     }
 
     private fun onMarker(c: Int) {
+        val owned = synchronized(capture) { pendingCommand.isNotBlank() }
+        // A marker with nothing behind it is the shell booting: PROMPT_COMMAND prints one at the
+        // first prompt, before any command exists. Counting it would answer a command that has not
+        // run yet, so it changes nothing here.
+        if (!owned && !awaiting) return
         lastExit = c
-        synchronized(capture) {
-            if (pendingCommand.isNotBlank()) {
+        if (owned) {
+            synchronized(capture) {
                 history.add(Entry(pending, pendingCommand, c))
                 if (history.size > 60) history.removeAt(0)
                 pendingCommand = ""
             }
         }
-        marker.countDown()
+        if (awaiting) marker.countDown()
     }
 
     // ---------------------------------------------------------------- the two authors
 
     /** Keystrokes from the widget: straight into the pty, exactly as typed. */
     fun onInput(bytes: ByteArray) {
-        val ch = channels[shell] ?: return
+        // No channel yet: start it rather than eating the keystroke. Typing into an empty screen
+        // used to do nothing at all, silently.
+        val ch = channels[shell] ?: ensure(shell) ?: return
         ch.sendBytes(bytes)
         // A line ends with CR: that is a command he wrote, so the next exit code is his.
         synchronized(capture) {
@@ -374,11 +405,13 @@ object Session {
             val latch = CountDownLatch(1)
             marker = latch
             code = null
+            awaiting = true
             synchronized(capture) { pending = Author.MIND; pendingCommand = command; capture.setLength(0) }
             val started = System.currentTimeMillis()
             ch.sendCommand(command)
             running = true
             val ok = latch.await(SysTools.capFor(which, command), TimeUnit.MILLISECONDS)
+            awaiting = false
             running = false
             val ms = System.currentTimeMillis() - started
             val out = synchronized(tail) { stripAnsi(tail.toString()) }
@@ -388,6 +421,7 @@ object Session {
             }
             return MindRun.Done(SysTools.Exec(which, command, code ?: 0, out, ms))
         } finally {
+            awaiting = false
             lock.release()
         }
     }
