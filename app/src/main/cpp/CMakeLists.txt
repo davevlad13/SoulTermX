@@ -38,3 +38,8 @@ target_link_libraries(soulmind
         llama
         android
         log)
+
+# The terminal's pty. Its own target, so the terminal cannot take the mind's library down with it
+# and so a change here does not rebuild llama.cpp.
+add_library(termpty SHARED pty.c)
+target_link_libraries(termpty log)
