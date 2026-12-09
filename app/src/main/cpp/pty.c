@@ -10,6 +10,9 @@
  * The window size is set before the shell starts, so bash never draws at 0x0, and resize() lets the
  * screen keep it in step with the widget.
  */
+// _GNU_SOURCE keeps the host build honest (O_CLOEXEC, grantpt, unlockpt, ptsname, strdup are
+// always declared on bionic, but not on glibc without it).
+#define _GNU_SOURCE
 #include <jni.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -58,20 +61,37 @@ Java_com_soultechnologies_soultermx_term_Pty_open(JNIEnv *env, jobject thiz,
                                                   jobjectArray jenvp, jstring jcwd,
                                                   jint rows, jint cols) {
     (void) thiz;
+    // Every JNI string is turned into C before the fork: a forked child of a JVM must not call
+    // back into the VM, so the child only ever touches these plain C strings.
+    char *path = to_c(env, jpath);
+    char **argv = to_argv(env, jargv);
+    char **envp = to_argv(env, jenvp);
+    char *cwd = to_c(env, jcwd);
+    if (path == NULL || argv == NULL || envp == NULL) {
+        free(path); free_argv(argv); free_argv(envp); free(cwd);
+        return NULL;
+    }
+
     int master = open("/dev/ptmx", O_RDWR | O_CLOEXEC);
-    if (master < 0) return NULL;
+    if (master < 0) {
+        free(path); free_argv(argv); free_argv(envp); free(cwd);
+        return NULL;
+    }
     if (grantpt(master) != 0 || unlockpt(master) != 0) {
         close(master);
+        free(path); free_argv(argv); free_argv(envp); free(cwd);
         return NULL;
     }
     const char *slave_name = ptsname(master);
     if (slave_name == NULL) {
         close(master);
+        free(path); free_argv(argv); free_argv(envp); free(cwd);
         return NULL;
     }
     int slave = open(slave_name, O_RDWR | O_CLOEXEC);
     if (slave < 0) {
         close(master);
+        free(path); free_argv(argv); free_argv(envp); free(cwd);
         return NULL;
     }
 
@@ -94,6 +114,7 @@ Java_com_soultechnologies_soultermx_term_Pty_open(JNIEnv *env, jobject thiz,
     if (pid < 0) {
         close(slave);
         close(master);
+        free(path); free_argv(argv); free_argv(envp); free(cwd);
         return NULL;
     }
     if (pid == 0) {
@@ -106,18 +127,13 @@ Java_com_soultechnologies_soultermx_term_Pty_open(JNIEnv *env, jobject thiz,
         if (slave > STDERR_FILENO) close(slave);
         close(master);
 
-        char *cwd = to_c(env, jcwd);
         if (cwd != NULL && cwd[0] != '\0') chdir(cwd);
-        free(cwd);
-
-        char *path = to_c(env, jpath);
-        char **argv = to_argv(env, jargv);
-        char **envp = to_argv(env, jenvp);
-        if (path != NULL && argv != NULL && envp != NULL) execve(path, argv, envp);
+        execve(path, argv, envp);
         _exit(127);
     }
 
     close(slave);
+    free(path); free_argv(argv); free_argv(envp); free(cwd);
     jintArray out = (*env)->NewIntArray(env, 2);
     if (out == NULL) {
         close(master);

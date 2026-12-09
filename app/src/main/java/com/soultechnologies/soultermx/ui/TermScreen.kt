@@ -207,6 +207,14 @@ private fun terminal(
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
     settings.allowFileAccess = true
+    // The widget's own scripts load from the same asset directory; nothing here reaches the network.
+    @Suppress("DEPRECATION")
+    settings.allowFileAccessFromFileURLs = true
+    settings.textZoom = 100
+    settings.builtInZoomControls = false
+    settings.displayZoomControls = false
+    isVerticalScrollBarEnabled = false
+    overScrollMode = android.view.View.OVER_SCROLL_NEVER
     settings.loadWithOverviewMode = false
     settings.useWideViewPort = false
     webViewClient = WebViewClient()
