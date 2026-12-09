@@ -35,6 +35,15 @@ Last updated: 2026-12-10, 12:51am (Africa/Cairo), by the build agent.
 - Release pages carry the current version only; older versions stay in `CHANGELOG.md` and on their
   own release pages.
 
+## Known small defects, next pass, not urgent
+
+- The command history pill above the terminal garbles Arabic. `TermScreen.kt` builds one string,
+  `"${last.author.ar} · ${last.command.take(18)}"`, and draws it in `FontFamily.Monospace` at 9sp,
+  so the Arabic label has no glyphs in that family (it shows as boxes) and the mixed run is bidi
+  ordered with the Latin command wrapped around it. Seen on his phone as roughly `0ls▯▯▯▯ls`. The fix
+  is to draw the label and the command as two Texts, the label in the default family and the command
+  in monospace, or to isolate each part with U+2068/U+2069 and set the direction explicitly.
+
 ## Waiting on
 
 **The corpus pass**, still blocked on his runner token: `<tool> --help` capture on the device, because
