@@ -38,12 +38,37 @@ object Retrieval {
         return out
     }
 
-    /** The block to append to his sentence, or null when nothing in the library fits. */
+    /**
+     * The block to append to his sentence, or null when nothing in the library fits.
+     *
+     * Two budgets, because two different things are being added. A cue hit ("ping sweep") gets the
+     * example commands only, in 700 characters, which is what it always got. A tool he named
+     * outright also gets that tool's own subcommands and options and the routing line, in 1100,
+     * because that is the case where the mind otherwise guesses at the syntax or reaches for the
+     * off-phone runner.
+     */
     fun augment(ctx: Context, text: String, maxTools: Int = 3, maxExamples: Int = 2): String? {
         val hits = score(index(ctx), text, maxTools)
         if (hits.isEmpty()) return null
-        return block(hits, text, entry = { i -> Corpus.entry(ctx, i) })?.let { it.take(700) }
+        val named = named(hits, text)
+        val budget = if (named.isEmpty()) 700 else 1100
+        return block(hits, text, maxExamples = maxExamples, entry = { i -> Corpus.entry(ctx, i) }, named = named, budget = budget)
     }
+
+    /** The hits he actually named: the tool id or one of its programs appears in his sentence. */
+    fun named(hits: List<Idx>, text: String): Set<String> {
+        val tokens = words(text).toSet()
+        return hits.filter { it.id in tokens || it.programs.any { p -> p in tokens } }.map { it.id }.toSet()
+    }
+
+    /**
+     * Where the work belongs, said in the user turn and never in the prefix.
+     *
+     * The system prompt is frozen and pinned by hash, and the two fine-tunes were scored on it, so
+     * a routing rule cannot live there without a retrain. The user turn costs nothing of the sort.
+     */
+    private val routeLine =
+        "على التليفون: debian_run للتثبيت وapt والملفات والشبكة، shell_run لأوامر أندرويد. remote_run للـDocker أو اللي محتاج لينكس حقيقي بس."
 
     private val stop = setOf(
         "the", "and", "for", "you", "your", "with", "that", "this", "from", "have", "want", "need",
@@ -164,25 +189,84 @@ object Retrieval {
      * of the corpus, nothing written for this: an example whose command shares a word with his
      * sentence wins, otherwise the first ones are as good as any.
      */
-    fun block(hits: List<Idx>, text: String, maxExamples: Int = 2, entry: (Int) -> JSONObject?): String? {
+    fun block(
+        hits: List<Idx>,
+        text: String,
+        maxExamples: Int = 2,
+        entry: (Int) -> JSONObject?,
+        named: Set<String> = emptySet(),
+        maxOptions: Int = 4,
+        budget: Int = 1100,
+    ): String? {
         val tokens = words(text)
         val sb = StringBuilder("Library:\n")
         var any = false
+        fun room(): Int = budget - sb.length
         for (hit in hits) {
             val e = entry(hit.i) ?: continue
-            val examples = e.optJSONArray("e") ?: continue
-            val picked = ArrayList<String>()
-            for (k in 0 until examples.length()) {
-                val cmd = examples.optJSONObject(k)?.optString("c").orEmpty().trim()
-                if (cmd.isBlank()) continue
-                val fits = tokens.any { t -> t.length >= 3 && cmd.lowercase().contains(t) }
-                if (fits) picked.add(0, cmd) else picked.add(cmd)
+            val examples = e.optJSONArray("e")
+            if (examples != null) {
+                val picked = ArrayList<String>()
+                for (k in 0 until examples.length()) {
+                    val cmd = examples.optJSONObject(k)?.optString("c").orEmpty().trim()
+                    if (cmd.isBlank()) continue
+                    val fits = tokens.any { t -> t.length >= 3 && cmd.lowercase().contains(t) }
+                    if (fits) picked.add(0, cmd) else picked.add(cmd)
+                }
+                for (cmd in picked.take(maxExamples)) {
+                    val line = hit.id + ": " + cmd + "\n"
+                    if (line.length + 40 > room()) continue
+                    sb.append(line)
+                    any = true
+                }
             }
-            for (cmd in picked.take(maxExamples)) {
-                sb.append(hit.id).append(": ").append(cmd).append('\n')
-                any = true
+            // Only a tool he named gets its option lines: for a cue hit the examples are the point,
+            // and the block stays at the size it was.
+            if (hit.id in named) {
+                for (line in optionLines(e, tokens, maxOptions)) {
+                    val row = hit.id + ": " + line + "\n"
+                    if (row.length + 20 > room()) break
+                    sb.append(row)
+                    any = true
+                }
             }
         }
-        return if (any) sb.toString().trimEnd() else null
+        if (!any) return null
+        if (named.isNotEmpty() && routeLine.length + 2 <= room()) sb.append(routeLine).append('\n')
+        return sb.toString().trimEnd()
+    }
+
+    /**
+     * The tool's own command lines: the options that share a word with his sentence first, then a
+     * couple of plain ones so the shape of the syntax is visible either way.
+     */
+    private fun optionLines(entry: JSONObject, tokens: List<String>, max: Int): List<String> {
+        val modes = entry.optJSONArray("m") ?: return emptyList()
+        val best = LinkedHashSet<String>()
+        val rest = ArrayList<String>()
+        for (k in 0 until modes.length()) {
+            val rec = modes.optJSONObject(k) ?: continue
+            val base = rec.optString("b").trim()
+            val opts = rec.optJSONArray("o") ?: continue
+            for (j in 0 until opts.length()) {
+                val pair = opts.optJSONArray(j) ?: continue
+                val flag = pair.optString(0).trim()
+                if (flag.isEmpty()) continue
+                val desc = pair.optString(1)
+                val line = if (base.isEmpty()) flag else "$base $flag"
+                val fits = tokens.any { t -> t.length >= 3 && (flag.lowercase().contains(t) || desc.lowercase().contains(t)) }
+                if (fits) best.add(line) else if (rest.size < 2) rest.add(line)
+            }
+        }
+        val out = ArrayList<String>()
+        for (l in best) {
+            if (out.size >= max) return out
+            out.add(l)
+        }
+        for (l in rest) {
+            if (out.size >= max) return out
+            if (l !in out) out.add(l)
+        }
+        return out
     }
 }

@@ -74,7 +74,9 @@ object SysTools {
                 summary = "debian missing"
             )
         }
-        val (code, out) = run(listOf(Env.debianScript.path, "/bin/bash", "-lc", command), timeoutMs = 60_000)
+        // apt and dpkg get ten minutes, everything else keeps the minute: a first apt update
+        // cannot finish in 60s on this phone, and the kill is what stopped the install.
+        val (code, out) = run(listOf(Env.debianScript.path, "/bin/bash", "-lc", command), timeoutMs = Timeouts.capFor(command))
         val body = out.trim().ifBlank { "(مفيش أي مخرجات)" }
         val sb = StringBuilder()
         sb.append(if (code == 0) "نفّذت الأمر جوه ديبيان.\n" else "ديبيان رجّع كود $code.\n")

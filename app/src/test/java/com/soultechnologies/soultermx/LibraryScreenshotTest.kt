@@ -110,6 +110,70 @@ class LibraryScreenshotTest {
         shot("library-360")
     }
 
+    /**
+     * Robolectric does not pump a background coroutine on its own: the command search reads the
+     * assets off the main thread, so the test has to keep the looper moving until the rows appear.
+     */
+    private fun awaitText(substring: String, tries: Int = 400) {
+        repeat(tries) {
+            compose.waitForIdle()
+            ShadowLooper.idleMainLooper()
+            if (compose.onAllNodesWithText(substring, substring = true).fetchSemanticsNodes().isNotEmpty()) return
+            Thread.sleep(50)
+        }
+        throw AssertionError("the screen never showed \"$substring\"")
+    }
+
+    /** The thin end of the library: two subcommand lines and two options. */
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun aThinToolReadsAt360dp() {
+        compose.setContent { CorpusScreen() }
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("cowpatty")
+        compose.waitForIdle()
+        compose.onNodeWithText("cowpatty - كسر WPA").performClick()
+        compose.waitForIdle()
+        println("TREE thin detail:\n" + compose.onRoot().printToString(maxDepth = 8))
+        shot("library-detail-thin")
+
+        compose.onAllNodesWithText("خيارات", substring = true).onFirst().performClick()
+        compose.waitForIdle()
+        shot("library-detail-thin-options")
+    }
+
+    /** The heavy end: git carries 153 subcommand lines and 2,301 options. */
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun theBiggestToolReadsAt360dp() {
+        compose.setContent { CorpusScreen() }
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("git")
+        compose.waitForIdle()
+        compose.onNodeWithText("Git - إدارة نسخ الكود").performClick()
+        compose.waitForIdle()
+        println("TREE git detail:\n" + compose.onRoot().printToString(maxDepth = 8))
+        shot("library-detail-git")
+
+        compose.onAllNodesWithText("خيارات", substring = true).onFirst().performClick()
+        compose.waitForIdle()
+        shot("library-detail-git-options")
+    }
+
+    /** A word that lives inside the commands, not in any tool name. */
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun theCommandSearchFindsAWordInsideCommands() {
+        compose.setContent { CorpusScreen() }
+        compose.waitForIdle()
+        compose.onNodeWithText("ابحث في الأوامر").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("kerberos")
+        awaitText("أداة فيها أوامر")
+        println("TREE command search:\n" + compose.onRoot().printToString(maxDepth = 8))
+        shot("library-commands")
+    }
+
     private fun render() {
         compose.setContent { CorpusScreen() }
         compose.waitForIdle()

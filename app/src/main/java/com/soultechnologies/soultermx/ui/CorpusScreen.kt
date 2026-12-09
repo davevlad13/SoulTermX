@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.soultechnologies.soultermx.corpus.CmdSearch
 import com.soultechnologies.soultermx.corpus.Corpus
 import org.json.JSONObject
 
@@ -42,6 +45,13 @@ import org.json.JSONObject
  * The library: every tool the old SoulTerm app carried plus the red and blue team tools added
  * later, with its examples, its options and its man page, searchable by name or description and
  * filtered by side (red / blue / both / utility) and by where it can actually run.
+ *
+ * The detail view is split into three segments, because a tool carries three different things: the
+ * commands it runs, the options each subcommand accepts, and the man page. They were one flat
+ * scroll before, which is why two or three examples read as the whole tool. The commands segment
+ * ends with one copy-ready line per subcommand, and the options segment gives every option its own
+ * copy-ready line (the subcommand plus that option), so the 18,392 option rows in the corpus become
+ * commands instead of a table of flags. Long lists page in fifties.
  *
  * Read straight from the assets, never from the network, and never fed to the model: the prompt,
  * the grammar and the tool catalogue are untouched. What he does with a command he copies is his
@@ -54,17 +64,33 @@ fun CorpusScreen() {
     var query by remember { mutableStateOf("") }
     var side by remember { mutableStateOf<Corpus.Side?>(null) }
     var tier by remember { mutableStateOf<Corpus.Tier?>(null) }
-    var open by remember { mutableStateOf<Corpus.Row?>(null) }
+    var open by remember { mutableStateOf<Int?>(null) }
+    var inCommands by remember { mutableStateOf(false) }
+    var hits by remember { mutableStateOf<List<CmdSearch.Hit>?>(null) }
+    var searching by remember { mutableStateOf(false) }
 
     val current = open
     if (current != null) {
-        CorpusDetail(current.i, onBack = { open = null }, onCopy = { clipboard.setText(AnnotatedString(it)) })
+        CorpusDetail(current, onBack = { open = null }, onCopy = { clipboard.setText(AnnotatedString(it)) })
         return
     }
 
     val all = remember { Corpus.rows(ctx) }
     val rows = remember(query, side, tier) { Corpus.search(ctx, query, side, tier) }
     val runnable = all.count { it.tier == Corpus.Tier.PROOT }
+
+    // Searching every command line is only worth doing once he has typed something: the whole
+    // library is 5 MB of entries and reading them for a one-letter query is wasted work.
+    LaunchedEffect(inCommands, query) {
+        if (!inCommands || query.trim().length < 2) {
+            hits = null
+            searching = false
+            return@LaunchedEffect
+        }
+        searching = true
+        hits = CmdSearch.run(ctx, query)
+        searching = false
+    }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Text("مكتبة الأدوات", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -73,18 +99,33 @@ fun CorpusScreen() {
             value = query,
             onValueChange = { query = it },
             singleLine = true,
-            placeholder = { Text("دوّر باسم الأداة أو وصفها", color = Dim, fontSize = 12.sp) },
+            placeholder = {
+                Text(
+                    if (inCommands) "دوّر في أوامر كل الأدوات" else "دوّر باسم الأداة أو وصفها",
+                    color = Dim,
+                    fontSize = 12.sp,
+                )
+            },
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Chip("الكل", side == null) { side = null }
-            Chip("أحمر", side == Corpus.Side.RED) { side = Corpus.Side.RED }
-            Chip("أزرق", side == Corpus.Side.BLUE) { side = Corpus.Side.BLUE }
-            Chip("أحمر وأزرق", side == Corpus.Side.BOTH) { side = Corpus.Side.BOTH }
-            Chip("مساعدة", side == Corpus.Side.UTIL) { side = Corpus.Side.UTIL }
+            Chip("ابحث في الأوامر", inCommands) { inCommands = !inCommands }
+            if (!inCommands) {
+                Chip("الكل", side == null) { side = null }
+                Chip("أحمر", side == Corpus.Side.RED) { side = Corpus.Side.RED }
+                Chip("أزرق", side == Corpus.Side.BLUE) { side = Corpus.Side.BLUE }
+                Chip("أحمر وأزرق", side == Corpus.Side.BOTH) { side = Corpus.Side.BOTH }
+                Chip("مساعدة", side == Corpus.Side.UTIL) { side = Corpus.Side.UTIL }
+            }
         }
         Spacer(Modifier.height(4.dp))
+
+        if (inCommands) {
+            CommandHits(hits, searching, query, onCopy = { clipboard.setText(AnnotatedString(it)) }, onOpen = { open = it })
+            return@Column
+        }
+
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip("كل الأماكن", tier == null) { tier = null }
             Chip("شغال دلوقتي", tier == Corpus.Tier.PROOT) { tier = Corpus.Tier.PROOT }
@@ -94,6 +135,7 @@ fun CorpusScreen() {
             Chip("مش عملي", tier == Corpus.Tier.NOGO) { tier = Corpus.Tier.NOGO }
         }
         Spacer(Modifier.height(6.dp))
+
         // One count per chip. As a single interpunct string the bidi reordering put the blue count
         // first and the total last, which read as nonsense; separate chips cannot be reordered
         // inside themselves.
@@ -119,7 +161,7 @@ fun CorpusScreen() {
                 Column(
                     Modifier.fillMaxWidth()
                         .background(Panel, RoundedCornerShape(10.dp))
-                        .clickable { open = r }
+                        .clickable { open = r.i }
                         .padding(9.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -143,6 +185,56 @@ fun CorpusScreen() {
                         }
                     }
                     Text(r.what, color = Dim, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 2)
+                }
+            }
+        }
+    }
+}
+
+/** The command search: one card per tool, the lines in it that match what he typed, copy and open. */
+@Composable
+private fun ColumnScope.CommandHits(
+    hits: List<CmdSearch.Hit>?,
+    searching: Boolean,
+    query: String,
+    onCopy: (String) -> Unit,
+    onOpen: (Int) -> Unit,
+) {
+    when {
+        query.trim().length < 2 ->
+            Text("اكتب كلمتين على الأقل، وهدوّر في أوامر المكتبة كلها.", color = Dim, fontSize = 12.sp)
+        searching -> Text("بيدوّر…", color = Dim, fontSize = 12.sp)
+        hits == null || hits.isEmpty() -> Text("مفيش أمر فيه الكلمة دي.", color = Dim, fontSize = 12.sp)
+        else -> {
+            Text("${hits.size} أداة فيها أوامر بالكلمة دي", color = Dim, fontSize = 11.sp)
+            Spacer(Modifier.height(6.dp))
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                items(hits, key = { it.i }) { hit ->
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .background(Panel, RoundedCornerShape(10.dp))
+                            .clickable { onOpen(hit.i) }
+                            .padding(9.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(hit.title, color = Color(0xFFDCE4F7), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.weight(1f))
+                            Text(hit.id, color = Mint, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                        }
+                        for (line in hit.lines) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    line,
+                                    color = Color(0xFFDCE4F7),
+                                    fontSize = 10.sp,
+                                    lineHeight = 14.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { onCopy(line) }) { Text("نسخ", color = Mint, fontSize = 9.sp) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -192,23 +284,31 @@ private fun tierColor(tier: Corpus.Tier): Color = when (tier) {
     else -> Color(0xFFE5C07B)
 }
 
-private sealed class D {
+/** One subcommand of a tool: the line that runs it, and every option it takes. */
+internal data class Mode(val base: String, val name: String, val synopsis: String, val opts: List<Pair<String, String>>)
+
+internal sealed class D {
     data class Head(val title: String, val id: String, val cat: String, val what: String, val use: String) : D()
     data class Where(val side: String, val sideColor: Color, val tier: String, val tierColor: Color, val line: String) : D()
     data class Cmd(val label: String, val value: String) : D()
     data class Section(val text: String) : D()
     data class Ex(val command: String, val what: String) : D()
-    data class Rec(val program: String, val name: String, val synopsis: String) : D()
-    data class Opt(val flag: String, val text: String) : D()
+    data class Opt(val base: String, val flag: String, val text: String) : D()
     data class Manual(val text: String) : D()
     data class Note(val text: String) : D()
 }
+
+/** How many rows one page of a long list shows before "المزيد". */
+private const val PAGE = 50
 
 @Composable
 private fun CorpusDetail(i: Int, onBack: () -> Unit, onCopy: (String) -> Unit) {
     val ctx = LocalContext.current
     val entry = remember(i) { Corpus.entry(ctx, i) }
     val manual = remember(i) { Corpus.manual(ctx, i) }
+    var seg by remember(i) { mutableStateOf(0) }
+    var q by remember(i) { mutableStateOf("") }
+    var shown by remember(i, seg, q) { mutableStateOf(PAGE) }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -220,67 +320,47 @@ private fun CorpusDetail(i: Int, onBack: () -> Unit, onCopy: (String) -> Unit) {
             Text("مقدرتش أقرا الأداة دي.", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
             return@Column
         }
-        val detail = remember(i) { detailItems(entry, manual) }
+        val modes = remember(i) { modesOf(entry) }
+        val examples = remember(i) { examplesOf(entry) }
+        val opts = remember(i) { modes.sumOf { it.opts.size } }
+        val head = remember(i) { headOf(entry) }
+
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Chip("أوامر · ${examples.size + modes.size}", seg == 0) { seg = 0 }
+            Chip("خيارات · $opts", seg == 1) { seg = 1 }
+            Chip("الدليل", seg == 2) { seg = 2 }
+        }
+        if (seg != 2) {
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = q,
+                onValueChange = { q = it },
+                singleLine = true,
+                placeholder = { Text(if (seg == 0) "دوّر في أوامر الأداة" else "دوّر في خياراتها", color = Dim, fontSize = 11.sp) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+
+        val rows = remember(i, seg, q) {
+            when (seg) {
+                0 -> commandRows(head, entry, examples, modes, q)
+                1 -> optionRows(head, modes, q)
+                else -> manualRows(head, manual, entry)
+            }
+        }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            items(detail) { d ->
-                when (d) {
-                    is D.Head -> Column {
-                        Text(d.title, color = Color(0xFFF3F5F8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        if (d.cat.isNotBlank()) Text(d.cat, color = Dim, fontSize = 10.sp)
-                        Spacer(Modifier.height(4.dp))
-                        Text(d.what, color = Color(0xFFDCE4F7), fontSize = 12.sp, lineHeight = 18.sp)
-                        if (d.use.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(d.use, color = Dim, fontSize = 11.sp, lineHeight = 16.sp)
-                        }
-                    }
-                    is D.Where -> Column(Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(8.dp)).padding(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(d.side, color = d.sideColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Text(" · ", color = Dim, fontSize = 10.sp)
-                            Text(d.tier, color = d.tierColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Text(d.line, color = Color(0xFFDCE4F7), fontSize = 10.sp, lineHeight = 15.sp)
-                    }
-                    is D.Section -> Text(d.text, color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-                    is D.Cmd -> Row(
-                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(d.label, color = Dim, fontSize = 9.sp)
-                            Text(d.value, color = Color(0xFFDCE4F7), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                        }
-                        TextButton(onClick = { onCopy(d.value) }) { Text("نسخ", color = Mint, fontSize = 10.sp) }
-                    }
-                    is D.Ex -> Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(d.command, color = Color(0xFFDCE4F7), fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { onCopy(d.command) }) { Text("نسخ", color = Mint, fontSize = 10.sp) }
-                        }
-                        if (d.what.isNotBlank()) Text(d.what, color = Dim, fontSize = 10.sp, lineHeight = 14.sp)
-                    }
-                    is D.Rec -> Column(Modifier.padding(top = 8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(d.program, color = Mint, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(6.dp))
-                            Text(d.name, color = Color(0xFFDCE4F7), fontSize = 11.sp)
-                        }
-                        if (d.synopsis.isNotBlank()) Text(d.synopsis, color = Dim, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                    }
-                    is D.Opt -> Row(Modifier.fillMaxWidth().padding(start = 6.dp)) {
-                        Text(d.flag, color = Color(0xFF9FE8D2), fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(96.dp))
-                        Text(d.text, color = Dim, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.weight(1f))
-                    }
-                    is D.Manual -> Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(8.dp)) {
-                        Text(d.text, color = Dim, fontSize = 9.sp, fontFamily = FontFamily.Monospace, lineHeight = 13.sp)
-                    }
-                    is D.Note -> Column(Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(8.dp)).padding(8.dp)) {
-                        Text("على أندرويد", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(d.text, color = Color(0xFFDCE4F7), fontSize = 10.sp, lineHeight = 15.sp)
+            items(rows.take(shown)) { d -> DrawRow(d, onCopy) }
+            if (rows.size > shown) {
+                item {
+                    TextButton(onClick = { shown += PAGE }) {
+                        Text("المزيد · فاضل ${rows.size - shown}", color = Mint, fontSize = 11.sp)
                     }
                 }
             }
@@ -289,57 +369,191 @@ private fun CorpusDetail(i: Int, onBack: () -> Unit, onCopy: (String) -> Unit) {
     }
 }
 
-/** Flattens one entry into rows so the list stays lazy even for a tool with hundreds of options. */
-private fun detailItems(entry: JSONObject, manual: String?): List<D> {
-    val out = ArrayList<D>()
-    out.add(
-        D.Head(
-            title = entry.optString("a"),
-            id = entry.optString("id"),
-            cat = entry.optString("c"),
-            what = entry.optString("w"),
-            use = entry.optString("u"),
-        )
-    )
-    val side = Corpus.Side.of(entry.optString("s"))
-    val tier = Corpus.Tier.of(entry.optString("x"))
-    out.add(D.Where(sideLabel(side), sideColor(side), tier.ar, tierColor(tier), tier.line))
-
-    val install = entry.optString("i")
-    if (install.isNotBlank()) out.add(D.Cmd("التثبيت", install))
-    val version = entry.optString("v")
-    if (version.isNotBlank()) out.add(D.Cmd("الإصدار", version))
-    val source = entry.optString("g")
-    if (source.isNotBlank()) out.add(D.Cmd("المصدر", source))
-
-    val examples = entry.optJSONArray("e")
-    if (examples != null && examples.length() > 0) {
-        out.add(D.Section("أوامر جاهزة · ${examples.length()} مثال"))
-        for (k in 0 until examples.length()) {
-            val o = examples.optJSONObject(k) ?: continue
-            out.add(D.Ex(o.optString("c"), o.optString("w")))
-        }
-    }
-
-    val records = entry.optJSONArray("m")
-    if (records != null && records.length() > 0) {
-        out.add(D.Section("الدليل والخيارات · ${records.length()} سطر"))
-        for (k in 0 until records.length()) {
-            val rec = records.optJSONObject(k) ?: continue
-            out.add(D.Rec(rec.optString("b"), rec.optString("n"), rec.optString("y")))
-            val opts = rec.optJSONArray("o") ?: continue
-            for (j in 0 until opts.length()) {
-                val pair = opts.optJSONArray(j) ?: continue
-                out.add(D.Opt(pair.optString(0), pair.optString(1)))
+@Composable
+private fun DrawRow(d: D, onCopy: (String) -> Unit) {
+    when (d) {
+        is D.Head -> Column {
+            Text(d.title, color = Color(0xFFF3F5F8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            if (d.cat.isNotBlank()) Text(d.cat, color = Dim, fontSize = 10.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(d.what, color = Color(0xFFDCE4F7), fontSize = 12.sp, lineHeight = 18.sp)
+            if (d.use.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(d.use, color = Dim, fontSize = 11.sp, lineHeight = 16.sp)
             }
         }
+        is D.Where -> Column(Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(8.dp)).padding(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(d.side, color = d.sideColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(" · ", color = Dim, fontSize = 10.sp)
+                Text(d.tier, color = d.tierColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(d.line, color = Color(0xFFDCE4F7), fontSize = 10.sp, lineHeight = 15.sp)
+        }
+        is D.Section -> Text(d.text, color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+        is D.Cmd -> Row(
+            Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(d.label, color = Dim, fontSize = 9.sp)
+                Text(d.value, color = Color(0xFFDCE4F7), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            }
+            TextButton(onClick = { onCopy(d.value) }) { Text("نسخ", color = Mint, fontSize = 10.sp) }
+        }
+        is D.Ex -> Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(d.command, color = Color(0xFFDCE4F7), fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onCopy(d.command) }) { Text("نسخ", color = Mint, fontSize = 10.sp) }
+            }
+            if (d.what.isNotBlank()) Text(d.what, color = Dim, fontSize = 10.sp, lineHeight = 14.sp)
+        }
+        is D.Opt -> Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(d.flag, color = Color(0xFF9FE8D2), fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                // The copy is the whole command with this option on it, not the flag alone: a flag
+                // on its own is not something he can run.
+                TextButton(onClick = { onCopy(withFlag(d.base, d.flag)) }) { Text("نسخ", color = Mint, fontSize = 9.sp) }
+            }
+            if (d.text.isNotBlank()) Text(d.text, color = Dim, fontSize = 10.sp, lineHeight = 14.sp)
+        }
+        is D.Manual -> Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(8.dp)) {
+            Text(d.text, color = Dim, fontSize = 9.sp, fontFamily = FontFamily.Monospace, lineHeight = 13.sp)
+        }
+        is D.Note -> Column(Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(8.dp)).padding(8.dp)) {
+            Text("على أندرويد", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(d.text, color = Color(0xFFDCE4F7), fontSize = 10.sp, lineHeight = 15.sp)
+        }
     }
+}
 
+/** A subcommand line with one option appended, which is the smallest thing worth copying. */
+internal fun withFlag(base: String, flag: String): String {
+    val b = base.trim()
+    val f = flag.trim()
+    return when {
+        f.isEmpty() -> b
+        b.isEmpty() -> f
+        else -> "$b $f"
+    }
+}
+
+internal fun modesOf(entry: JSONObject): List<Mode> {
+    val records = entry.optJSONArray("m") ?: return emptyList()
+    val out = ArrayList<Mode>(records.length())
+    for (k in 0 until records.length()) {
+        val rec = records.optJSONObject(k) ?: continue
+        val pairs = ArrayList<Pair<String, String>>()
+        val opts = rec.optJSONArray("o")
+        if (opts != null) {
+            for (j in 0 until opts.length()) {
+                val pair = opts.optJSONArray(j) ?: continue
+                val flag = pair.optString(0).trim()
+                if (flag.isEmpty()) continue
+                pairs.add(flag to pair.optString(1).trim())
+            }
+        }
+        out.add(Mode(rec.optString("b").trim(), rec.optString("n").trim(), rec.optString("y").trim(), pairs))
+    }
+    return out
+}
+
+internal fun examplesOf(entry: JSONObject): List<Pair<String, String>> {
+    val arr = entry.optJSONArray("e") ?: return emptyList()
+    val out = ArrayList<Pair<String, String>>(arr.length())
+    for (k in 0 until arr.length()) {
+        val o = arr.optJSONObject(k) ?: continue
+        val cmd = o.optString("c").trim()
+        if (cmd.isEmpty()) continue
+        out.add(cmd to o.optString("w").trim())
+    }
+    return out
+}
+
+private fun headOf(entry: JSONObject): D.Head = D.Head(
+    title = entry.optString("a"),
+    id = entry.optString("id"),
+    cat = entry.optString("c"),
+    what = entry.optString("w"),
+    use = entry.optString("u"),
+)
+
+private fun whereOf(entry: JSONObject): D.Where {
+    val side = Corpus.Side.of(entry.optString("s"))
+    val tier = Corpus.Tier.of(entry.optString("x"))
+    return D.Where(sideLabel(side), sideColor(side), tier.ar, tierColor(tier), tier.line)
+}
+
+private fun matches(q: String, vararg parts: String): Boolean {
+    if (q.isBlank()) return true
+    val needle = q.trim().lowercase()
+    return parts.any { it.lowercase().contains(needle) }
+}
+
+/**
+ * The commands segment: what to install it with, the curated examples, then one copy-ready line
+ * per subcommand. Every line here runs as written.
+ */
+internal fun commandRows(head: D.Head, entry: JSONObject, examples: List<Pair<String, String>>, modes: List<Mode>, q: String): List<D> {
+    val out = ArrayList<D>()
+    out.add(head)
+    out.add(whereOf(entry))
+    val install = entry.optString("i")
+    if (install.isNotBlank() && matches(q, install, "التثبيت")) out.add(D.Cmd("التثبيت", install))
+    val version = entry.optString("v")
+    if (version.isNotBlank() && matches(q, version, "الإصدار")) out.add(D.Cmd("الإصدار", version))
+    val source = entry.optString("g")
+    if (source.isNotBlank() && matches(q, source, "المصدر")) out.add(D.Cmd("المصدر", source))
+
+    val ex = examples.filter { matches(q, it.first, it.second) }
+    if (ex.isNotEmpty()) {
+        out.add(D.Section("أوامر جاهزة · ${ex.size}"))
+        for ((cmd, why) in ex) out.add(D.Ex(cmd, why))
+    }
+    val ms = modes.filter { m -> matches(q, m.base, m.name, m.synopsis) || m.opts.any { matches(q, it.first, it.second) } }
+    if (ms.isNotEmpty()) {
+        out.add(D.Section("أوامر فرعية · ${ms.size}"))
+        for (m in ms) {
+            if (m.base.isBlank()) continue
+            val label = buildString {
+                append("أمر")
+                if (m.name.isNotBlank()) append(" · ").append(m.name)
+                if (m.opts.isNotEmpty()) append(" · ").append(m.opts.size).append(" خيار")
+            }
+            out.add(D.Cmd(label, m.base))
+        }
+    }
+    return out
+}
+
+/** The options segment: every option of every subcommand, each with the line that runs it. */
+internal fun optionRows(head: D.Head, modes: List<Mode>, q: String): List<D> {
+    val out = ArrayList<D>()
+    out.add(head)
+    for (m in modes) {
+        val kept = m.opts.filter { matches(q, it.first, it.second) }
+        if (kept.isEmpty()) continue
+        val label = buildString {
+            append(m.base.ifBlank { m.name })
+            if (m.name.isNotBlank() && m.base.isNotBlank()) append(" · ").append(m.name)
+            append(" · ").append(kept.size).append(" خيار")
+        }
+        out.add(D.Section(label))
+        for ((flag, text) in kept) out.add(D.Opt(m.base, flag, text))
+    }
+    return out
+}
+
+private fun manualRows(head: D.Head, manual: String?, entry: JSONObject): List<D> {
+    val out = ArrayList<D>()
+    out.add(head)
+    out.add(whereOf(entry))
     if (!manual.isNullOrBlank()) {
         out.add(D.Section("صفحة الدليل"))
         out.add(D.Manual(if (manual.length > 60_000) manual.take(60_000) + "\n…" else manual))
+    } else {
+        out.add(D.Section("مفيش صفحة دليل محفوظة للأداة دي."))
     }
-
     val note = entry.optString("n")
     if (note.isNotBlank()) out.add(D.Note(note))
     return out
