@@ -410,7 +410,8 @@ private fun DrawRow(d: D, onCopy: (String) -> Unit) {
         }
         is D.Opt -> Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(d.flag, color = Color(0xFF9FE8D2), fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                // The whole line, not the bare flag: this is what he copies and runs.
+                Text(withFlag(d.base, d.flag), color = Color(0xFF9FE8D2), fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
                 // The copy is the whole command with this option on it, not the flag alone: a flag
                 // on its own is not something he can run.
                 TextButton(onClick = { onCopy(withFlag(d.base, d.flag)) }) { Text("نسخ", color = Mint, fontSize = 9.sp) }
@@ -448,9 +449,11 @@ internal fun modesOf(entry: JSONObject): List<Mode> {
         if (opts != null) {
             for (j in 0 until opts.length()) {
                 val pair = opts.optJSONArray(j) ?: continue
-                val flag = pair.optString(0).trim()
+                val raw = pair.optString(0).trim()
+                val desc = pair.optString(1).trim()
+                val flag = Corpus.runnableFlag(raw, desc)
                 if (flag.isEmpty()) continue
-                pairs.add(flag to pair.optString(1).trim())
+                pairs.add(flag to desc)
             }
         }
         out.add(Mode(rec.optString("b").trim(), rec.optString("n").trim(), rec.optString("y").trim(), pairs))
@@ -482,6 +485,15 @@ private fun whereOf(entry: JSONObject): D.Where {
     val side = Corpus.Side.of(entry.optString("s"))
     val tier = Corpus.Tier.of(entry.optString("x"))
     return D.Where(sideLabel(side), sideColor(side), tier.ar, tierColor(tier), tier.line)
+}
+
+/** The man pages repeat the subcommand in its own name; do not print it twice. */
+private fun shortName(base: String, name: String): String {
+    if (base.isBlank()) return name
+    if (name.startsWith(base)) {
+        return name.removePrefix(base).trimStart(' ', '-', ':', '·').trim()
+    }
+    return name
 }
 
 private fun matches(q: String, vararg parts: String): Boolean {
@@ -517,7 +529,8 @@ internal fun commandRows(head: D.Head, entry: JSONObject, examples: List<Pair<St
             if (m.base.isBlank()) continue
             val label = buildString {
                 append("أمر")
-                if (m.name.isNotBlank()) append(" · ").append(m.name)
+                val short = shortName(m.base, m.name)
+                if (short.isNotBlank()) append(" · ").append(short)
                 if (m.opts.isNotEmpty()) append(" · ").append(m.opts.size).append(" خيار")
             }
             out.add(D.Cmd(label, m.base))
@@ -535,7 +548,8 @@ internal fun optionRows(head: D.Head, modes: List<Mode>, q: String): List<D> {
         if (kept.isEmpty()) continue
         val label = buildString {
             append(m.base.ifBlank { m.name })
-            if (m.name.isNotBlank() && m.base.isNotBlank()) append(" · ").append(m.name)
+            val short = shortName(m.base, m.name)
+            if (short.isNotBlank() && m.base.isNotBlank()) append(" · ").append(short)
             append(" · ").append(kept.size).append(" خيار")
         }
         out.add(D.Section(label))

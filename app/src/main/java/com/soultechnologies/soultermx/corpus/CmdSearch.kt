@@ -48,9 +48,9 @@ object CmdSearch {
                 val opts = rec.optJSONArray("o") ?: continue
                 for (j in 0 until opts.length()) {
                     val pair = opts.optJSONArray(j) ?: continue
-                    val flag = pair.optString(0).trim()
-                    if (flag.isEmpty()) continue
                     val desc = pair.optString(1)
+                    val flag = Corpus.runnableFlag(pair.optString(0), desc)
+                    if (flag.isEmpty()) continue
                     if (flag.lowercase().contains(q) || desc.lowercase().contains(q)) {
                         // A flag on its own is not runnable; the subcommand plus the flag is.
                         out.add(if (base.isEmpty()) flag else "$base $flag")

@@ -74,6 +74,9 @@ object SysTools {
                 summary = "debian missing"
             )
         }
+        // apt must not try the v6 addresses it cannot reach, and the settings are re-checked here
+        // so a Debian installed before this fix picks them up without a reinstall.
+        runCatching { Debian.ensureAptNet() }
         // apt and dpkg get ten minutes, everything else keeps the minute: a first apt update
         // cannot finish in 60s on this phone, and the kill is what stopped the install.
         val (code, out) = run(listOf(Env.debianScript.path, "/bin/bash", "-lc", command), timeoutMs = Timeouts.capFor(command))

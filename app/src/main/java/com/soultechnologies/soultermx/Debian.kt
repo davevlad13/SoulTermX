@@ -193,9 +193,37 @@ object Debian {
         File(Env.root, "etc/resolv.conf").apply { runCatching { Os.remove(path) }; writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n") }
         File(Env.root, "etc/hosts").apply { runCatching { Os.remove(path) }; writeText("127.0.0.1 localhost\n::1 localhost\n") }
         File(Env.root, "etc/hostname").apply { runCatching { Os.remove(path) }; writeText("soultermx\n") }
-        val conf = File(Env.root, "etc/apt/apt.conf.d/99soultermx")
-        conf.parentFile?.mkdirs()
-        conf.writeText("APT::Sandbox::User \"root\";\n")
+        ensureAptNet()
         ensureExtras()
+    }
+
+    /**
+     * The apt settings that have to hold for every call, written once and re-checked before each
+     * run, so the Debian already on his phone picks them up without being reinstalled.
+     *
+     * ForceIPv4: deb.debian.org answers with four AAAA addresses as well as four A records, and
+     * glibc hands the v6 ones to apt first. With no usable v6 route every connection stalls until
+     * the timeout, which is a silent cut with no error line. Forcing IPv4 makes apt use the four A
+     * addresses. If the A records ever stop resolving, apt then fails at once with "Temporary
+     * failure resolving" instead of hanging, so the failure is legible either way.
+     *
+     * The short timeouts and the single retry keep a bad network from turning into a ten minute
+     * wait with nothing printed.
+     */
+    fun ensureAptNet() {
+        val f = File(Env.root, "etc/apt/apt.conf.d/99soultermx")
+        val want = buildString {
+            append("APT::Sandbox::User \"root\";\n")
+            append("Acquire::ForceIPv4 \"true\";\n")
+            append("Acquire::http::Timeout \"30\";\n")
+            append("Acquire::https::Timeout \"30\";\n")
+            append("Acquire::Retries \"1\";\n")
+        }
+        runCatching {
+            val dir = f.parentFile ?: return
+            if (!dir.exists()) return
+            if (f.exists() && f.readText() == want) return
+            f.writeText(want)
+        }
     }
 }

@@ -250,9 +250,9 @@ object Retrieval {
             val opts = rec.optJSONArray("o") ?: continue
             for (j in 0 until opts.length()) {
                 val pair = opts.optJSONArray(j) ?: continue
-                val flag = pair.optString(0).trim()
-                if (flag.isEmpty()) continue
                 val desc = pair.optString(1)
+                val flag = Corpus.runnableFlag(pair.optString(0), desc)
+                if (flag.isEmpty()) continue
                 val line = if (base.isEmpty()) flag else "$base $flag"
                 val fits = tokens.any { t -> t.length >= 3 && (flag.lowercase().contains(t) || desc.lowercase().contains(t)) }
                 if (fits) best.add(line) else if (rest.size < 2) rest.add(line)
