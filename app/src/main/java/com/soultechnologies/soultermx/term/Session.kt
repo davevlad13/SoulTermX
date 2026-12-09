@@ -62,7 +62,9 @@ object Session {
             val end = rest.indexOf("__")
             if (end <= 0) return null
             val code = rest.substring(0, end).trim().toIntOrNull() ?: return null
-            return Triple(raw.substring(0, i).trim('\n'), code, rest.substring(end + 2))
+            // The marker is written as a line of its own, so what follows it starts with a
+            // newline: drop it, or the next command's output opens with a blank line.
+            return Triple(raw.substring(0, i).trim('\n'), code, rest.substring(end + 2).trimStart('\n'))
         }
     }
 
