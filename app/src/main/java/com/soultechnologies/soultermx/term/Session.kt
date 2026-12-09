@@ -1,5 +1,6 @@
 package com.soultechnologies.soultermx.term
 
+import android.os.ParcelFileDescriptor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -7,7 +8,10 @@ import androidx.compose.runtime.setValue
 import com.soultechnologies.soultermx.Debian
 import com.soultechnologies.soultermx.Env
 import com.soultechnologies.soultermx.tools.SysTools
-import java.io.BufferedWriter
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
@@ -15,43 +19,46 @@ import java.util.concurrent.TimeUnit
 /**
  * The one session he and the mind share.
  *
- * One live shell per environment, kept alive between commands, piped: no pty, so no line editing
- * and no full-screen programs, but commands, cwd, variables and installed state all persist the way
- * he expects a terminal to behave.
+ * A real pty, opened from the app itself (see [Pty]) and handed to proot as fd 0/1/2, so it is a
+ * terminal and not a pipe: line editing, Ctrl-C, and full-screen programs all work the way they do
+ * in any other terminal. When no pty can be opened the session falls back to the piped shell and
+ * says so on screen, rather than leaving him with a dead window.
  *
- * Both authors write into the same stream. He types in the terminal screen; the mind's shell_run
- * and debian_run come through here too, so a mind command lands in the transcript he is reading and
- * runs in the same shell. Only one command runs at a time, across both of them: the lock is the
- * whole concurrency model, and the loser is told "the other side is busy" instead of waiting.
+ * Both authors write into it. He types into the widget; the mind's shell_run and debian_run go
+ * through the same channel under the same lock, so a mind command appears in the stream he is
+ * looking at. One command at a time across both: the loser is told "the other side is busy"
+ * instead of queueing behind him.
  *
- * The end of a command is found by framing, not by a prompt: after every command the shell prints
- * a marker line with its exit code, and the reader cuts the output there. That is the price of
- * having no pty, and it is why an interactive program in here would eat the marker and look hung.
+ * Exit codes without a prompt to scrape: the shell prints a marker line with `$?` after every
+ * command (PROMPT_COMMAND on a pty, an explicit marker line on the pipe), the reader takes the code
+ * out of it and never lets the marker reach the screen.
  */
 object Session {
 
-    enum class Author(val ar: String) { ME("أنا"), MIND("العقل"), NOTE("النظام") }
+    enum class Author(val ar: String) { ME("أنا"), MIND("العقل") }
 
-    data class Block(
-        val id: Long,
+    /** One command that finished, and who ran it. */
+    data class Entry(
         val author: Author,
-        val shell: SysTools.Shell,
         val command: String,
-        val output: String,
         val exit: Int?,
-        val ms: Long,
         val cut: Boolean = false,
         val at: Long = System.currentTimeMillis(),
     )
 
-    /** Framing: what goes down the pipe, and how the end of a command is recognised. */
+    /** Framing: the line that carries the exit code, and how it is parsed back out. */
     object Frame {
         const val MARK = "__ST_DONE__"
 
-        /** Sent once when a shell starts: no prompt, and the function that prints the marker. */
-        fun boot(): String = "PS1=\n__st_mark() { printf '\\n${MARK}%d__\\n' \"\$1\"; }\n"
+        /** For a pty: a prompt, and the marker printed after every command with its status. */
+        fun bootPty(): String =
+            "PS1='\\w \\\$ '\n" +
+                "PROMPT_COMMAND='printf \"\\n${MARK}%d__\\n\" \"\$?\"'\n"
 
-        /** One command, then the line that prints its exit code. */
+        /** For a pipe: no prompt is ever printed, so the marker is a function we call ourselves. */
+        fun bootPipe(): String = "PS1=\n__st_mark() { printf '\\n${MARK}%d__\\n' \"\$1\"; }\n"
+
+        /** One command on the pipe, then the line that prints its exit code. */
         fun frame(command: String): String = command.trimEnd() + "\n__st_mark \$?\n"
 
         /** The output before the marker, the exit code, and whatever came after the marker. */
@@ -66,36 +73,136 @@ object Session {
             // newline: drop it, or the next command's output opens with a blank line.
             return Triple(raw.substring(0, i).trim('\n'), code, rest.substring(end + 2).trimStart('\n'))
         }
+
+        /**
+         * How many characters at the end of [s] could be the start of a marker. That is the only
+         * output the reader holds back, so typing in the terminal is not a few characters late.
+         */
+        fun heldBack(s: String): Int {
+            val max = minOf(s.length, MARK.length)
+            for (n in max downTo 1) {
+                if (s.regionMatches(s.length - n, MARK, 0, n)) return n
+            }
+            return 0
+        }
     }
 
-    private class Live(val which: SysTools.Shell, val proc: Process, val w: BufferedWriter) {
-        val sb = StringBuilder()
-        @Volatile var latch = CountDownLatch(1)
-        @Volatile var code: Int? = null
-        @Volatile var out: String = ""
-        @Volatile var partial: String = ""
-        /** True while a command he typed is running, so the screen can show the output live. */
-        @Volatile var toScreen = false
-        @Volatile var dead = false
+    private val ansi = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]|\u001B\\][^\u0007]*\u0007|\u001B[@-_]")
+
+    fun stripAnsi(s: String): String = s.replace(ansi, "")
+
+    // ---------------------------------------------------------------- channel
+
+    /** What a session talks to: a pty, or a pipe when no pty can be opened. */
+    private interface Channel {
+        val isPty: Boolean
+        val alive: Boolean
+        fun sendCommand(command: String)
+        fun sendBytes(bytes: ByteArray)
+        fun resize(rows: Int, cols: Int)
+        fun signal(sig: Int)
+        fun close()
     }
 
-    val blocks = mutableStateListOf<Block>()
+    private class PtyChannel(private val which: SysTools.Shell, private val handle: Pty.Handle) : Channel {
+        private val pfd = ParcelFileDescriptor.adoptFd(handle.fd)
+        private val out: OutputStream = FileOutputStream(pfd.fileDescriptor)
+        val input: InputStream = FileInputStream(pfd.fileDescriptor)
+
+        override val isPty = true
+        override val alive: Boolean get() = true
+
+        override fun sendCommand(command: String) = sendBytes((command.trimEnd() + "\n").toByteArray())
+
+        override fun sendBytes(bytes: ByteArray) {
+            runCatching { out.write(bytes); out.flush() }
+        }
+
+        override fun resize(rows: Int, cols: Int) = Pty.resize(handle.fd, rows, cols)
+
+        override fun signal(sig: Int) = Pty.signalGroup(handle.pid, sig)
+
+        override fun close() {
+            runCatching { out.close() }
+            runCatching { input.close() }
+            runCatching { pfd.close() }
+            Pty.kill(handle.pid)
+        }
+    }
+
+    private class PipeChannel(private val which: SysTools.Shell) : Channel {
+        private var proc: Process? = null
+        private var out: OutputStream? = null
+        var input: InputStream? = null
+
+        override val isPty = false
+        override val alive: Boolean get() = proc?.isAlive == true
+
+        fun start(): Boolean {
+            val cmd = when (which) {
+                SysTools.Shell.DEBIAN -> listOf(Env.debianScript.path, "/bin/bash")
+                SysTools.Shell.ANDROID -> listOf("/system/bin/sh")
+            }
+            return runCatching {
+                val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
+                proc = p
+                input = p.inputStream
+                out = p.outputStream
+                out!!.write(Frame.bootPipe().toByteArray())
+                out!!.flush()
+                true
+            }.getOrDefault(false)
+        }
+
+        override fun sendCommand(command: String) {
+            runCatching { out?.write(Frame.frame(command).toByteArray()); out?.flush() }
+        }
+
+        override fun sendBytes(bytes: ByteArray) {
+            runCatching { out?.write(bytes); out?.flush() }
+        }
+
+        override fun resize(rows: Int, cols: Int) = Unit
+
+        override fun signal(sig: Int) {
+            if (sig == Pty.SIGKILL) runCatching { proc?.destroyForcibly() }
+        }
+
+        override fun close() {
+            runCatching { out?.close() }
+            runCatching { proc?.destroyForcibly() }
+        }
+    }
+
+    // ---------------------------------------------------------------- state
+
+    val history = mutableStateListOf<Entry>()
 
     var shell by mutableStateOf(SysTools.Shell.ANDROID)
 
-    /** The command in flight, drawn at the end of the stream until it finishes. */
-    var running by mutableStateOf<Block?>(null)
+    /** "pty" or "pipe", shown on screen so he knows which terminal he got. */
+    var mode by mutableStateOf("")
 
-    /** Its output so far, for the screen. */
-    var liveText by mutableStateOf("")
+    var running by mutableStateOf(false)
 
-    /** The last thing the session itself has to say: a cut, or a shell that would not open. */
+    var lastExit by mutableStateOf<Int?>(null)
+
     var notice by mutableStateOf("")
 
+    /** The screen hooks this up to push output into the widget. Called off the main thread. */
+    @Volatile
+    var sink: ((String) -> Unit)? = null
+
     private val lock = Semaphore(1, true)
-    private val lives = HashMap<SysTools.Shell, Live>()
-    private var seq = 0L
+    private val channels = HashMap<SysTools.Shell, Channel>()
     private var defaulted = false
+
+    @Volatile private var pending: Author = Author.ME
+    @Volatile private var pendingCommand = ""
+    @Volatile private var marker = CountDownLatch(1)
+    @Volatile private var code: Int? = null
+    private val capture = StringBuilder()
+    private val tail = StringBuilder()
 
     fun defaultOnce() {
         if (defaulted) return
@@ -104,143 +211,151 @@ object Session {
     }
 
     fun clear() {
-        blocks.clear()
+        history.clear()
         notice = ""
+        tail.setLength(0)
+        lastExit = null
+        sink?.invoke("\u001B[2J\u001B[H")
     }
 
-    private fun nextId(): Long = ++seq
+    // ---------------------------------------------------------------- start / read
 
-    private fun start(which: SysTools.Shell): Live? {
-        lives[which]?.let { if (it.proc.isAlive && !it.dead) return it else lives.remove(which) }
-        val cmd = when (which) {
-            SysTools.Shell.DEBIAN -> {
-                if (!Debian.isInstalled()) return null
-                // The apt settings are re-checked here so a Debian installed before the fix picks
-                // them up without a reinstall, exactly as the one-shot path does.
-                runCatching { Debian.ensureAptNet() }
-                listOf(Env.debianScript.path, "/bin/bash")
-            }
-            SysTools.Shell.ANDROID -> listOf("/system/bin/sh")
+    private fun envFor(which: SysTools.Shell): Array<String> = arrayOf(
+        "PATH=/system/bin:/system/xbin",
+        "HOME=${Env.home.path}",
+        "TMPDIR=${Env.tmp.path}",
+        "TERM=xterm-256color",
+        "LANG=en_US.UTF-8",
+    )
+
+    private fun ensure(which: SysTools.Shell): Channel? {
+        channels[which]?.let { if (it.alive) return it else { it.close(); channels.remove(which) } }
+        if (which == SysTools.Shell.DEBIAN && !Debian.isInstalled()) return null
+        if (which == SysTools.Shell.DEBIAN) runCatching { Debian.ensureAptNet() }
+
+        val pty = Pty.start(
+            path = if (which == SysTools.Shell.DEBIAN) Env.debianScript.path else "/system/bin/sh",
+            argv = if (which == SysTools.Shell.DEBIAN) arrayOf("/bin/bash") else arrayOf("/system/bin/sh"),
+            env = envFor(which),
+            cwd = if (which == SysTools.Shell.DEBIAN) "" else Env.home.path,
+            rows = rows,
+            cols = cols,
+        )
+        val channel: Channel
+        if (pty != null) {
+            channel = PtyChannel(which, pty)
+            mode = "pty"
+            val p = channel as PtyChannel
+            Thread { pump(p.input) }.also { it.isDaemon = true }.start()
+            p.sendBytes(Frame.bootPty().toByteArray())
+        } else {
+            val pipe = PipeChannel(which)
+            if (!pipe.start()) return null
+            channel = pipe
+            mode = "pipe"
+            notice = "الشل ده مش عارف يفتح pty على الجهاز، فشغال بأنبوبة: الأوامر بتمشي، بس مفيش nano ولا vim ولا Ctrl-C."
+            val p = pipe
+            Thread { pump(p.input!!) }.also { it.isDaemon = true }.start()
         }
-        return runCatching {
-            val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
-            val w = p.outputStream.bufferedWriter(Charsets.UTF_8)
-            val l = Live(which, p, w)
-            w.write(Frame.boot())
-            w.flush()
-            lives[which] = l
-            Thread { pump(l) }.also { it.isDaemon = true; it.start() }
-            l
-        }.getOrNull()
+        channels[which] = channel
+        return channel
     }
 
-    private fun pump(l: Live) {
-        val r = runCatching { l.proc.inputStream.bufferedReader(Charsets.UTF_8) }.getOrNull()
-        if (r == null) {
-            l.dead = true
-            l.latch.countDown()
-            return
+    var rows = 40
+    var cols = 100
+
+    private fun emit(text: String) {
+        if (text.isEmpty()) return
+        synchronized(tail) {
+            tail.append(text)
+            if (tail.length > 40_000) tail.delete(0, tail.length - 40_000)
         }
+        sink?.invoke(text)
+    }
+
+    /** Read the channel, hold back only a possible partial marker, and take exit codes out. */
+    private fun pump(input: InputStream) {
+        val reader = runCatching { input.bufferedReader(Charsets.UTF_8) }.getOrNull() ?: return
         val buf = CharArray(2048)
+        var hold = ""
         while (true) {
             val n = try {
-                r.read(buf)
+                reader.read(buf)
             } catch (t: Throwable) {
                 -1
             }
             if (n <= 0) break
-            val text: String
-            synchronized(l.sb) {
-                l.sb.append(buf, 0, n)
-                text = l.sb.toString()
-            }
-            val m = Frame.cut(text)
-            if (m != null) {
-                synchronized(l.sb) {
-                    l.sb.setLength(0)
-                    l.sb.append(m.third)
+            var text = hold + String(buf, 0, n)
+            while (true) {
+                val cut = Frame.cut(text)
+                if (cut != null) {
+                    emit(cut.first)
+                    code = cut.second
+                    onMarker(cut.second)
+                    text = cut.third
+                    continue
                 }
-                l.out = m.first
-                l.partial = ""
-                l.code = m.second
-                l.latch.countDown()
-            } else {
-                l.partial = text.takeLast(20_000)
-                if (l.toScreen) liveText = l.partial
+                val keep = Frame.heldBack(text)
+                emit(text.substring(0, text.length - keep))
+                hold = text.substring(text.length - keep)
+                break
             }
         }
-        l.dead = true
-        l.latch.countDown()
+        running = false
+        marker.countDown()
     }
 
-    /**
-     * Write one command and wait for its marker. The lock must be held by the caller.
-     * A null answer means the shell would not open at all.
-     */
-    private fun runLocked(
-        which: SysTools.Shell,
-        command: String,
-        author: Author,
-        timeoutMs: Long,
-    ): Block? {
-        val l = start(which) ?: return null
-        val latch = CountDownLatch(1)
-        l.latch = latch
-        l.code = null
-        l.out = ""
-        l.partial = ""
-        l.toScreen = author == Author.ME
-        val started = System.currentTimeMillis()
-        val wrote = runCatching {
-            l.w.write(Frame.frame(command))
-            l.w.flush()
-        }.isSuccess
-        if (!wrote) {
-            kill(which)
-            return Block(nextId(), author, which, command, "الجلسة اتقفلت.", SysTools.EXIT_NO_PROCESS, 0, cut = true)
-        }
-        val finished = latch.await(timeoutMs, TimeUnit.MILLISECONDS)
-        val ms = System.currentTimeMillis() - started
-        l.toScreen = false
-        if (!finished || l.code == null) {
-            // Out of time, or the shell died under the command: either way nothing else may run in
-            // it, so it is killed and the next command opens a fresh one.
-            val partial = l.partial
-            kill(which)
-            return Block(nextId(), author, which, command, partial, null, ms, cut = true)
-        }
-        return Block(nextId(), author, which, command, l.out, l.code, ms)
-    }
-
-    /** A command he typed on the terminal screen. No card: he wrote it, so it is already his yes. */
-    fun runMine(text: String) {
-        val command = text.trim()
-        if (command.isEmpty() || running != null) return
-        val which = shell
-        val placeholder = Block(nextId(), Author.ME, which, command, "", null, 0)
-        running = placeholder
-        liveText = ""
-        notice = ""
-        Thread {
-            if (!lock.tryAcquire()) {
-                running = null
-                notice = "في أمر شغال بالفعل. استنى يخلص أو اقفله."
-                return@Thread
+    private fun onMarker(c: Int) {
+        lastExit = c
+        synchronized(capture) {
+            if (pendingCommand.isNotBlank()) {
+                history.add(Entry(pending, pendingCommand, c))
+                if (history.size > 60) history.removeAt(0)
+                pendingCommand = ""
             }
-            try {
-                val b = runLocked(which, command, Author.ME, SysTools.capFor(which, command))
-                blocks.add(
-                    b ?: Block(placeholder.id, Author.ME, which, command, "الجلسة مش عرفت تفتح.", SysTools.EXIT_NO_PROCESS, 0)
-                )
-            } finally {
-                running = null
-                liveText = ""
-                lock.release()
-            }
-        }.also { it.isDaemon = true }.start()
+        }
+        marker.countDown()
     }
 
-    /** What the mind's shell_run and debian_run get back. */
+    // ---------------------------------------------------------------- the two authors
+
+    /** Keystrokes from the widget: straight into the pty, exactly as typed. */
+    fun onInput(bytes: ByteArray) {
+        val ch = channels[shell] ?: return
+        ch.sendBytes(bytes)
+        // A line ends with CR: that is a command he wrote, so the next exit code is his.
+        synchronized(capture) {
+            typed.append(String(bytes, Charsets.UTF_8))
+            val i = typed.indexOf('\r')
+            if (i >= 0) {
+                val line = typed.substring(0, i).trim()
+                typed.setLength(0)
+                if (line.isNotEmpty()) {
+                    pending = Author.ME
+                    pendingCommand = line
+                }
+            }
+            if (typed.length > 4000) typed.setLength(0)
+        }
+    }
+
+    private val typed = StringBuilder()
+
+    fun resize(rows: Int, cols: Int) {
+        this.rows = rows
+        this.cols = cols
+        channels[shell]?.resize(rows, cols)
+    }
+
+    /** A command he ran from a button rather than the keyboard (nothing today, kept for symmetry). */
+    fun runMine(command: String) {
+        if (command.isBlank()) return
+        val ch = ensure(shell) ?: return
+        pending = Author.ME
+        pendingCommand = command
+        ch.sendCommand(command)
+    }
+
     sealed interface MindRun {
         data class Done(val exec: SysTools.Exec) : MindRun
         data object Busy : MindRun
@@ -248,64 +363,78 @@ object Session {
     }
 
     /**
-     * A command the mind picked, in the same session and under the same lock. Busy is an answer, not
-     * a wait: if he is running something, the mind is told so instead of queueing behind him.
+     * A command the mind picked: same session, same lock, and its echo lands in the stream he is
+     * reading. Busy is an answer, not a wait.
      */
     fun runFromMind(which: SysTools.Shell, command: String): MindRun {
         if (command.isBlank()) return MindRun.Done(SysTools.Exec(which, command, SysTools.EXIT_EMPTY, "", 0))
         if (!lock.tryAcquire()) return MindRun.Busy
-        return try {
-            val b = runLocked(which, command, Author.MIND, SysTools.capFor(which, command))
-            if (b == null) {
-                MindRun.Unavailable
-            } else {
-                blocks.add(b)
-                MindRun.Done(SysTools.Exec(which, command, b.exit ?: SysTools.EXIT_TIMEOUT, b.output, b.ms))
+        try {
+            val ch = ensure(which) ?: return MindRun.Unavailable
+            val latch = CountDownLatch(1)
+            marker = latch
+            code = null
+            synchronized(capture) { pending = Author.MIND; pendingCommand = command; capture.setLength(0) }
+            val started = System.currentTimeMillis()
+            ch.sendCommand(command)
+            running = true
+            val ok = latch.await(SysTools.capFor(which, command), TimeUnit.MILLISECONDS)
+            running = false
+            val ms = System.currentTimeMillis() - started
+            val out = synchronized(tail) { stripAnsi(tail.toString()) }
+            if (!ok || code == null) {
+                ch.signal(Pty.SIGINT)
+                return MindRun.Done(SysTools.Exec(which, command, SysTools.EXIT_TIMEOUT, out, ms))
             }
+            return MindRun.Done(SysTools.Exec(which, command, code ?: 0, out, ms))
         } finally {
             lock.release()
         }
     }
 
     /**
-     * The stop. Killing the shell is the only way to stop a command with no pty: there is no
-     * interrupt to send, and a signal to the child alone would leave whatever it started running.
-     * proot is started with --kill-on-exit, so the whole tree goes, and the next command opens a
-     * fresh shell.
+     * The stop. Ctrl-C first, the way a terminal does it, then SIGTERM, then SIGKILL, because a
+     * command that ignores the interrupt must still not own the session.
      */
     fun stop() {
-        val which = running?.shell ?: shell
-        kill(which)
-        notice = "قتلت الأمر اللي كان شغال. الجلسة اتقفلت وأول أمر جديد هيفتحها من جديد (الـcwd بيرجع /root)."
+        val ch = channels[runningShell()] ?: return
+        notice = "بعتّ Ctrl-C. لو الأمر لسه شغال بعد ثانية، هياخد SIGTERM وبعده SIGKILL."
+        Thread {
+            ch.signal(Pty.SIGINT)
+            Thread.sleep(1200)
+            if (running) ch.signal(Pty.SIGTERM)
+            Thread.sleep(1200)
+            if (running) {
+                ch.signal(Pty.SIGKILL)
+                notice = "الأمر اتقتل. الشل هيتفتح من جديد مع أول أمر."
+            }
+        }.also { it.isDaemon = true }.start()
     }
 
-    private fun kill(which: SysTools.Shell) {
-        val l = lives.remove(which) ?: return
-        runCatching { l.w.close() }
-        runCatching { l.proc.destroyForcibly() }
-    }
+    private fun runningShell(): SysTools.Shell = shell
 
-    /** Close the shells without touching the transcript. */
     fun close() {
-        lives.keys.toList().forEach { kill(it) }
+        channels.keys.toList().forEach { channels.remove(it)?.close() }
     }
 
-    /**
-     * The last few commands, for the user turn the mind reads. Appended the same way the library
-     * retrieval is, so the frozen system prompt stays byte-identical and nothing needs a retrain.
-     */
+    // ---------------------------------------------------------------- what the mind reads
+
+    /** The last few commands, for the user turn the mind reads. */
     fun transcript(maxChars: Int = 900): String? {
-        val last = blocks.filter { it.author != Author.NOTE }.takeLast(6)
-        if (last.isEmpty()) return null
+        val last = history.takeLast(6)
+        val screen = synchronized(tail) { stripAnsi(tail.toString()) }
+            .lines().filter { it.isNotBlank() }.takeLast(12).joinToString("\n")
+        if (last.isEmpty() && screen.isBlank()) return null
         val sb = StringBuilder()
-        sb.append("الطرفية المشتركة بينك وبينه (هو بيكتب فيها كمان، وده آخر اللي حصل فيها):\n")
-        for (b in last) {
-            val who = if (b.author == Author.MIND) "أنا" else "هو"
-            sb.append("• [$who · ${b.shell.ar} · ")
-            sb.append(if (b.cut) "اتقطع" else exitLabel(b.exit ?: 0))
-            sb.append("] ").append(b.command.take(160)).append('\n')
-            val tail = b.output.trim().lines().takeLast(3).joinToString(" ⏎ ")
-            if (tail.isNotBlank()) sb.append("   ").append(tail.take(240)).append('\n')
+        sb.append("الطرفية المشتركة بينك وبينه (هو بيكتب فيها كمان):\n")
+        for (e in last) {
+            val who = if (e.author == Author.MIND) "أنا" else "هو"
+            sb.append("• [$who · ")
+            sb.append(if (e.cut) "اتقطع" else exitLabel(e.exit ?: 0))
+            sb.append("] ").append(e.command.take(160)).append('\n')
+        }
+        if (screen.isNotBlank()) {
+            sb.append("آخر اللي على الشاشة:\n").append(screen.take(400)).append('\n')
         }
         val text = sb.toString()
         return if (text.length <= maxChars) text else text.takeLast(maxChars)

@@ -33,7 +33,7 @@ import java.io.FileOutputStream
 /**
  * Draws the shared terminal at 360dp, the phone he has, so the screen is looked at rather than
  * assumed. The blocks are put in by hand: nothing is executed here, the screen only draws
- * [Session.blocks] and [Session.running], which is also how it works on the phone.
+ * [Session.history] and [Session.running], which is also how it works on the phone.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -52,10 +52,11 @@ class SessionScreenshotTest {
     @Before
     fun setUp() {
         Env.app = ApplicationProvider.getApplicationContext()
-        Session.blocks.clear()
-        Session.running = null
+        Session.history.clear()
+        Session.running = false
         Session.notice = ""
-        Session.liveText = ""
+        Session.lastExit = null
+        Session.mode = ""
     }
 
     private fun shot(name: String) {
@@ -90,6 +91,7 @@ class SessionScreenshotTest {
     @Test
     fun theFirstLookAtTheSharedTerminal() {
         Session.shell = SysTools.Shell.DEBIAN
+        Session.mode = "pty"
         render()
         shot("term-empty")
     }
@@ -98,28 +100,17 @@ class SessionScreenshotTest {
     @Test
     fun bothAuthorsInOneStreamAt360dp() {
         Session.shell = SysTools.Shell.DEBIAN
-        Session.blocks.addAll(
+        Session.mode = "pty"
+        Session.history.addAll(
             listOf(
-                Session.Block(
-                    1, Session.Author.ME, SysTools.Shell.DEBIAN, "apt install -y cowpatty", 
-                    "Reading package lists...\nBuilding dependency tree...\n" +
-                        "Setting up cowpatty (4.8-3+b3) ...\nProcessing triggers for libc-bin ...",
-                    0, 24_300, at = 1
-                ),
-                Session.Block(
-                    2, Session.Author.MIND, SysTools.Shell.DEBIAN, "cd /root && ls -la",
-                    "total 20\ndrwx------ 2 root root 4096 Dec  9 21:02 .\n-rw-r--r-- 1 root root  220 Dec  6 13:20 .bashrc",
-                    0, 90, at = 2
-                ),
-                Session.Block(
-                    3, Session.Author.ME, SysTools.Shell.ANDROID, "ls /root", "ls: /root: Permission denied", 2, 40, at = 3
-                ),
-                Session.Block(
-                    4, Session.Author.MIND, SysTools.Shell.DEBIAN, "apt update", "", null, 600_000, cut = true, at = 4
-                ),
+                Session.Entry(Session.Author.ME, "apt install -y cowpatty", 0),
+                Session.Entry(Session.Author.MIND, "cd /root && ls -la", 0),
+                Session.Entry(Session.Author.ME, "ls /root", 2),
+                Session.Entry(Session.Author.MIND, "apt update", null, cut = true),
             )
         )
-        Session.notice = "قتلت الأمر اللي كان شغال. الجلسة اتقفلت وأول أمر جديد هيفتحها من جديد (الـcwd بيرجع /root)."
+        Session.lastExit = 2
+        Session.notice = "بعتّ Ctrl-C. لو الأمر لسه شغال بعد ثانية، هياخد SIGTERM وبعده SIGKILL."
         render()
         shot("term-360")
     }
@@ -128,12 +119,10 @@ class SessionScreenshotTest {
     @Test
     fun aRunningCommandShowsTheStop() {
         Session.shell = SysTools.Shell.DEBIAN
-        Session.blocks.add(Session.Block(1, Session.Author.ME, SysTools.Shell.DEBIAN, "cd /root", "", 0, 12, at = 1))
-        Session.running = Session.Block(
-            2, Session.Author.MIND, SysTools.Shell.DEBIAN, "nmap -sT 192.168.1.0/24", "", null, 0, at = 2
-        )
-        Session.liveText = "Starting Nmap 7.95 ( https://nmap.org )\nNmap scan report for 192.168.1.1\n" +
-            "Host is up (0.0042s latency).\nNot shown: 998 closed tcp ports (conn-refused)"
+        Session.mode = "pty"
+        Session.history.add(Session.Entry(Session.Author.ME, "cd /root", 0))
+        Session.history.add(Session.Entry(Session.Author.MIND, "nmap -sT 192.168.1.0/24", null))
+        Session.running = true
         render()
         shot("term-running")
     }

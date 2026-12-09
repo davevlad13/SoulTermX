@@ -1,8 +1,16 @@
 package com.soultechnologies.soultermx.ui
 
+import android.annotation.SuppressLint
+import android.util.Base64
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,15 +19,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,64 +33,68 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.soultechnologies.soultermx.term.Session
 import com.soultechnologies.soultermx.tools.SysTools
-import java.util.Locale
+import kotlinx.coroutines.delay
 
 /**
  * The terminal he asked for: one screen, one session, shared with the mind.
  *
- * He types, the mind's commands land in the same stream, and each block says who ran it, which
- * shell it ran in and how it ended. The session is live, so cwd and variables carry from one command
- * to the next - which is the thing that makes it a terminal rather than a command box.
+ * The window itself is a real terminal widget (xterm.js, MIT, vendored in assets), fed from the
+ * pty, so escape sequences, colours, cursor movement, Ctrl keys and full-screen programs work the
+ * same way they do in any other terminal. What it is not: a text field pretending to be one.
  *
- * While a command runs the input is locked and the stop button takes its place, because with no pty
- * there is nothing to interrupt: the only stop is killing the shell.
+ * The strip above it is the part the widget cannot say: which shell, whether it is a real pty or the
+ * piped fallback, who ran the last command and how it ended.
  */
 @Composable
 fun TermScreen() {
-    var text by remember { mutableStateOf("") }
-    val list = rememberLazyListState()
-    val running = Session.running
+    var ctrl by remember { mutableStateOf(false) }
+    var web by remember { mutableStateOf<WebView?>(null) }
+    val pending = remember { StringBuilder() }
 
-    LaunchedEffect(Unit) { Session.defaultOnce() }
-    LaunchedEffect(Session.blocks.size, running != null, Session.liveText.length) {
-        val count = Session.blocks.size + if (running != null) 1 else 0
-        if (count > 0) runCatching { list.animateScrollToItem(count - 1) }
+    LaunchedEffect(Unit) {
+        Session.defaultOnce()
+        while (true) {
+            delay(40)
+            val chunk = synchronized(pending) {
+                val s = pending.toString()
+                pending.setLength(0)
+                s
+            }
+            if (chunk.isNotEmpty()) {
+                val b64 = Base64.encodeToString(chunk.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+                web?.post { web?.evaluateJavascript("Term.write('$b64')", null) }
+            }
+        }
     }
 
-    Column(Modifier.fillMaxSize().padding(10.dp)) {
+    DisposableEffect(Unit) {
+        Session.sink = { text -> synchronized(pending) { pending.append(text) } }
+        onDispose { Session.sink = null }
+    }
+
+    Column(Modifier.fillMaxSize().padding(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("الطرفية", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Spacer(Modifier.width(6.dp))
-            Text("مشتركة مع العقل", color = Violet, fontSize = 9.sp)
+            Text(
+                if (Session.mode == "pty") "pty" else if (Session.mode == "pipe") "أنبوبة" else "—",
+                color = if (Session.mode == "pty") Mint else Amber, fontSize = 9.sp,
+                modifier = Modifier.background(PanelHi, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)
+            )
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { Session.clear() }) { Text("امسح", color = Dim, fontSize = 11.sp) }
-        }
-
-        if (Session.blocks.isEmpty() && running == null) {
-            Column(
-                Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(10.dp)).padding(10.dp)
-            ) {
-                Text("جلسة واحدة، للاتنين", color = Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "الأوامر بتكمل في نفس الجلسة، فـ«cd /tmp» بيفضل للأمر اللي بعده. " +
-                        "العقل بيشوف اللي بتكتبه واللي بيرجع، وأوامره بتظهر هنا كمان.",
-                    color = Color(0xFFDCE4F7), fontSize = 11.sp, lineHeight = 17.sp,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
+            TextButton(onClick = { Session.clear(); web?.post { web?.evaluateJavascript("Term.clear()", null) } }) {
+                Text("امسح", color = Dim, fontSize = 11.sp)
             }
-            Spacer(Modifier.height(8.dp))
         }
 
+        // Which side, and what ran last on it.
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             SysTools.Shell.values().forEach { s ->
                 val on = Session.shell == s
@@ -96,154 +105,151 @@ fun TermScreen() {
                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier
                         .background(if (on) shellColor(s) else Panel, RoundedCornerShape(6.dp))
-                        .clickable { Session.shell = s }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .clickable {
+                            if (Session.shell != s) {
+                                Session.shell = s
+                                web?.post { web?.evaluateJavascript("Term.clear()", null) }
+                            }
+                        }
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
                 )
             }
             Spacer(Modifier.weight(1f))
-            Text(
-                if (Session.shell == SysTools.Shell.DEBIAN) "proot · bash" else "/system/bin/sh",
-                color = Dim, fontSize = 9.sp
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        LazyColumn(
-            state = list,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(Session.blocks, key = { it.id }) { b -> BlockCard(b, live = null) }
-            if (running != null) {
-                item(key = "running") { BlockCard(running, live = Session.liveText) }
-            }
-            if (Session.notice.isNotBlank()) {
-                item(key = "notice") {
+            val last = Session.history.lastOrNull()
+            if (last != null) {
+                Text(
+                    "${last.author.ar} · ${last.command.take(18)}",
+                    color = Dim, fontSize = 9.sp, fontFamily = FontFamily.Monospace
+                )
+                Spacer(Modifier.width(4.dp))
+                Session.lastExit?.let {
                     Text(
-                        Session.notice,
-                        color = Amber, fontSize = 10.sp, lineHeight = 15.sp,
-                        modifier = Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(8.dp)).padding(8.dp)
+                        Session.exitLabel(it),
+                        color = Color(Session.chipColor(it)), fontSize = 9.sp,
+                        modifier = Modifier.background(PanelHi, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)
                     )
                 }
             }
         }
 
-        // The stop is the only control he has while something runs, so it takes the input's place
-        // rather than sitting beside it as one more small button.
-        if (running != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Danger, RoundedCornerShape(10.dp))
-                    .clickable { Session.stop() }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                Text("اقفل الأمر اللي شغال", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    running.command.take(40),
-                    color = Ink, fontSize = 10.sp, fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Spacer(Modifier.height(6.dp))
+        if (Session.notice.isNotBlank()) {
+            Text(
+                Session.notice,
+                color = Amber, fontSize = 10.sp, lineHeight = 14.sp,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                    .background(PanelHi, RoundedCornerShape(8.dp)).padding(7.dp)
+            )
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    modifier = Modifier.weight(1f),
-                    enabled = running == null,
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Left,
-                        color = Color(0xFFDCE4F7)
-                    ),
-                    placeholder = {
-                        Text(
-                            if (running != null) "مقفول لحد ما الأمر يخلص" else
-                                if (Session.shell == SysTools.Shell.DEBIAN) "apt update" else "getprop ro.product.model",
-                            color = Dim, fontSize = 11.sp, fontFamily = FontFamily.Monospace
-                        )
-                    }
-                )
-            }
-            Spacer(Modifier.width(6.dp))
-            TextButton(
-                onClick = { Session.runMine(text); text = "" },
-                enabled = running == null && text.isNotBlank()
+        Box(
+            Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp)
+                .background(Color(0xFF0B1020), RoundedCornerShape(8.dp))
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { c ->
+                    runCatching { terminal(c, { ctrl }, { ctrl = false }) }.getOrElse { e ->
+                        android.widget.TextView(c).apply {
+                            text = "مفيش WebView على الجهاز ده: ${e.message}"
+                            setTextColor(0xFFFFC46B.toInt())
+                            textSize = 11f
+                        }
+                    }.also { v -> if (v is WebView) web = v }
+                },
+                update = { }
+            )
+        }
+
+        // Ctrl, Esc, Tab and the arrows, because a phone keyboard has none of them and nano needs
+        // Ctrl-O to save and Ctrl-X to leave.
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Key("Ctrl", active = ctrl) { ctrl = !ctrl }
+            Key("Esc") { Session.onInput(byteArrayOf(0x1b)) }
+            Key("Tab") { Session.onInput(byteArrayOf(0x09)) }
+            Key("^C") { Session.onInput(byteArrayOf(0x03)) }
+            Key("^D") { Session.onInput(byteArrayOf(0x04)) }
+            Key("^O") { Session.onInput(byteArrayOf(0x0f)) }
+            Key("^X") { Session.onInput(byteArrayOf(0x18)) }
+            Key("^Z") { Session.onInput(byteArrayOf(0x1a)) }
+            Key("←") { Session.onInput(byteArrayOf(0x1b, 0x5b, 0x44)) }
+            Key("↑") { Session.onInput(byteArrayOf(0x1b, 0x5b, 0x41)) }
+            Key("↓") { Session.onInput(byteArrayOf(0x1b, 0x5b, 0x42)) }
+            Key("→") { Session.onInput(byteArrayOf(0x1b, 0x5b, 0x43)) }
+        }
+
+        if (Session.running) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    .background(Danger, RoundedCornerShape(10.dp))
+                    .clickable { Session.stop() }
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
             ) {
-                Text("نفّذ", color = if (running == null && text.isNotBlank()) Mint else Dim, fontSize = 12.sp)
+                Text("اقفل الأمر اللي شغال", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text("Ctrl-C وبعده SIGTERM", color = Ink, fontSize = 9.sp)
             }
         }
     }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun terminal(
+    c: android.content.Context,
+    ctrlNow: () -> Boolean,
+    onCtrlUsed: () -> Unit,
+): WebView = WebView(c).apply {
+    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    setBackgroundColor(0xFF0B1020.toInt())
+    settings.javaScriptEnabled = true
+    settings.domStorageEnabled = true
+    settings.allowFileAccess = true
+    settings.loadWithOverviewMode = false
+    settings.useWideViewPort = false
+    webViewClient = WebViewClient()
+    addJavascriptInterface(Bridge(ctrlNow, onCtrlUsed), "AndroidTerm")
+    loadUrl("file:///android_asset/term/index.html")
+}
+
+/** What the widget says back: keystrokes in, window size out. */
+private class Bridge(private val ctrlNow: () -> Boolean, private val used: () -> Unit) {
+
+    @JavascriptInterface
+    fun input(b64: String) {
+        val bytes = runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull() ?: return
+        if (ctrlNow() && bytes.size == 1) {
+            val ch = bytes[0].toInt() and 0xff
+            val upper = Character.toUpperCase(ch.toChar()).code
+            if (upper in 'A'.code..'Z'.code || ch == '['.code || ch == ' '.code) {
+                used()
+                Session.onInput(byteArrayOf((upper and 0x1f).toByte()))
+                return
+            }
+        }
+        Session.onInput(bytes)
+    }
+
+    @JavascriptInterface
+    fun resize(rows: Int, cols: Int) {
+        Session.resize(rows, cols)
+    }
+}
+
+@Composable
+private fun Key(label: String, active: Boolean = false, onTap: () -> Unit) {
+    Text(
+        label,
+        color = if (active) Ink else Mint,
+        fontSize = 11.sp,
+        modifier = Modifier
+            .background(if (active) Mint else PanelHi, RoundedCornerShape(6.dp))
+            .clickable { onTap() }
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    )
 }
 
 private fun shellColor(s: SysTools.Shell): Color =
     if (s == SysTools.Shell.DEBIAN) Violet else Mint
-
-private fun authorColor(a: Session.Author): Color = when (a) {
-    Session.Author.ME -> Amber
-    Session.Author.MIND -> Violet
-    Session.Author.NOTE -> Dim
-}
-
-@Composable
-private fun BlockCard(b: Session.Block, live: String?) {
-    val exit = b.exit
-    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(9.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // Who ran it, and on which side: the two things that were missing and made a line
-            // impossible to place.
-            Text(
-                b.author.ar,
-                color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .background(authorColor(b.author), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                b.shell.ar,
-                color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .background(shellColor(b.shell), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
-            )
-            Spacer(Modifier.width(6.dp))
-            when {
-                live != null -> Text("بيشتغل…", color = Amber, fontSize = 10.sp)
-                b.cut -> Text("اتقطع", color = Danger, fontSize = 10.sp)
-                exit != null -> Text(Session.exitLabel(exit), color = Color(Session.chipColor(exit)), fontSize = 10.sp)
-            }
-            Spacer(Modifier.weight(1f))
-            if (live == null && !b.cut && exit != null) {
-                Text(String.format(Locale.US, "%.1f ث", b.ms / 1000.0), color = Dim, fontSize = 9.sp)
-            }
-        }
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text(
-                "$ " + b.command,
-                color = Color(0xFFDCE4F7), fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace, textAlign = TextAlign.Left,
-                modifier = Modifier.fillMaxWidth().padding(top = 5.dp)
-            )
-            val body = live ?: b.output
-            if (body.isNotBlank()) {
-                Text(
-                    body.take(6000),
-                    color = if (live != null || exit == 0) Color(0xFFC7D0E6) else Color(0xFFFFD9DE),
-                    fontSize = 10.sp, lineHeight = 14.sp,
-                    fontFamily = FontFamily.Monospace, textAlign = TextAlign.Left,
-                    modifier = Modifier.fillMaxWidth().padding(top = 3.dp)
-                )
-            }
-        }
-    }
-}

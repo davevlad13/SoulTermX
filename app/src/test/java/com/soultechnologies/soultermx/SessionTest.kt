@@ -17,11 +17,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The shared session's own rules, without a phone and without running anything.
+ * The session's rules, without a phone and without running anything.
  *
- * The one that matters most is the framing: with no pty there is no prompt to wait for, so the end
- * of a command is the marker line the shell prints with its exit code. If that parsing is wrong the
- * terminal either hangs or reports the wrong command's output as the current one.
+ * The two that matter most are the framing and what the reader holds back. With a real pty there is
+ * no prompt to scrape, so the end of a command is the marker line the shell prints with its exit
+ * code; and the reader must hold back only a *possible* start of that marker, or every character he
+ * types would appear in the terminal a few characters late.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = Application::class)
@@ -30,12 +31,12 @@ class SessionTest {
     @Before
     fun setUp() {
         Env.app = ApplicationProvider.getApplicationContext()
-        Session.blocks.clear()
+        Session.history.clear()
     }
 
     @After
     fun tearDown() {
-        Session.blocks.clear()
+        Session.history.clear()
     }
 
     @Test
@@ -53,8 +54,8 @@ class SessionTest {
 
     @Test
     fun aHalfWrittenMarkerIsNotTheEnd() {
-        // The reader sees the pipe in chunks: a marker split across two reads must not be taken
-        // as a finished command, or the output would be cut mid-line.
+        // The reader sees the pty in chunks: a marker split across two reads must not be taken as
+        // a finished command, or the output would be cut mid-line.
         assertNull(Session.Frame.cut("still running..."))
         assertNull(Session.Frame.cut("x\n__ST_DONE__"))
         assertNull(Session.Frame.cut("x\n__ST_DONE__1"))
@@ -68,6 +69,25 @@ class SessionTest {
     }
 
     @Test
+    fun onlyAPossibleMarkerStartIsHeldBack() {
+        // Nothing held back in the normal case: typing has to appear at once.
+        assertEquals(0, Session.Frame.heldBack("apt update"))
+        assertEquals(0, Session.Frame.heldBack(""))
+        // Only a suffix that could still become the marker is kept back.
+        assertEquals(2, Session.Frame.heldBack("apt update__"))
+        assertEquals(4, Session.Frame.heldBack("apt update__ST"))
+        assertEquals(Session.Frame.MARK.length, Session.Frame.heldBack(Session.Frame.MARK))
+        // A single underscore that is not the marker's start is not held back for long.
+        assertEquals(1, Session.Frame.heldBack("echo _"))
+    }
+
+    @Test
+    fun ansiIsStrippedBeforeTheMindReadsIt() {
+        assertEquals("ok", Session.stripAnsi("\u001B[32mok\u001B[0m"))
+        assertEquals("plain", Session.stripAnsi("plain"))
+    }
+
+    @Test
     fun theFrameAsksForTheExitCodeAfterTheCommand() {
         assertEquals("ls -la\n__st_mark \$?\n", Session.Frame.frame("ls -la"))
         // A trailing newline he typed must not turn into a second empty command.
@@ -75,11 +95,17 @@ class SessionTest {
     }
 
     @Test
-    fun theBootSilencesThePromptAndDefinesTheMarker() {
-        val boot = Session.Frame.boot()
-        assertTrue("the prompt has to be off, there is no pty to draw it on", boot.startsWith("PS1="))
-        assertTrue(boot.contains("__st_mark()"))
-        assertTrue(boot.contains(Session.Frame.MARK))
+    fun bothBootsGiveTheShellAWayToReportStatus() {
+        // On a pty the shell prompts, so the marker rides on the prompt.
+        val pty = Session.Frame.bootPty()
+        assertTrue(pty.contains("PS1="))
+        assertTrue(pty.contains("PROMPT_COMMAND"))
+        assertTrue(pty.contains(Session.Frame.MARK))
+        // On a pipe no prompt is ever printed, so the marker is a function we call ourselves.
+        val pipe = Session.Frame.bootPipe()
+        assertTrue(pipe.startsWith("PS1="))
+        assertTrue(pipe.contains("__st_mark()"))
+        assertTrue(pipe.contains(Session.Frame.MARK))
     }
 
     @Test
@@ -108,10 +134,10 @@ class SessionTest {
 
     @Test
     fun theTranscriptCarriesBothAuthorsAndStaysInBudget() {
-        Session.blocks.addAll(
+        Session.history.addAll(
             listOf(
-                Session.Block(1, Session.Author.ME, SysTools.Shell.DEBIAN, "cd /tmp", "", 0, 5),
-                Session.Block(2, Session.Author.MIND, SysTools.Shell.DEBIAN, "ls -la", "total 0", 0, 7),
+                Session.Entry(Session.Author.ME, "cd /tmp", 0),
+                Session.Entry(Session.Author.MIND, "ls -la", 0),
             )
         )
         val t = Session.transcript(900)!!
@@ -129,7 +155,7 @@ class SessionTest {
 
     @Test
     fun theTranscriptGoesIntoTheUserTurnNotThePrompt() {
-        Session.blocks.add(Session.Block(1, Session.Author.ME, SysTools.Shell.DEBIAN, "nmap -sT 10.0.0.0/24", "", 0, 9))
+        Session.history.add(Session.Entry(Session.Author.ME, "nmap -sT 10.0.0.0/24", 0))
         val turn = Session.inject("امسح الشبكة")
         assertTrue("his own words stay first", turn.startsWith("امسح الشبكة"))
         assertTrue("the session rides after them", turn.contains("nmap -sT 10.0.0.0/24"))
