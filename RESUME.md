@@ -1,26 +1,47 @@
 # Where this work stopped
 
-Last updated: 2026-12-08, 1:40pm (Africa/Cairo), by the build agent.
+Last updated: 2026-12-10, 12:51am (Africa/Cairo), by the build agent.
 
 ## Shipped and installable now
 
-- Release `gate-test-ar-ui` (prerelease, private): `SoulTermX-1.0.0.apk`, 451,902,170 bytes,
-  sha256 `cfc9f5025f26c27d5b2b470a063e49590808ea1b115c2be3cc9b55704fe66692`, built from `88d2d2a`.
-  Arabic interface, every command asks for a tap, English mind with the frozen prompt.
-- Earlier: `gate-test-3a22057` (the pre-Arabic-interface build), `mind1` (pre-gate), `latest` (no mind
-  inside), `mind-weights` (the GGUF), `diag` (old test APKs). Do not move or delete any of them.
+- `library-1.0.4` (full release, Latest, private): `SoulTermX-1.0.4.apk`, 55,454,264 bytes,
+  sha256 `51d7b75c06c5e4c09077bcc06d5d379dba7b671bed9701ae515fe1c7e7bea840`, from `a7505a4` on
+  `term-start`, versionCode 5. The terminal starts when the tab opens, the prompt is on screen before
+  he types, switching sides starts the new session, and no keystroke or paste is eaten.
+- Before it, `library-1.0.3` (55,453,962 bytes, sha256 `d4fe175c...`, versionCode 4) put the real pty
+  and the xterm.js widget in. `library-1.0.2`, `library-1.0.1`, `library-1.0.0` and `mind-v3` stay as
+  they are. The mind tags (`mind-v3`, `mind-v2`) stay prereleases on purpose.
+- Every library build shares one signing certificate, fingerprint
+  `3C:95:46:B4:08:00:23:05:31:4D:97:03:DA:E6:CA:58:5D:6B:90:F6:68:D9:65:57:38:D6:C2:21:05:B0:77:5F`,
+  so each installs in place over the one before it. The APKs carry no weights; `mind_delivery=download`
+  fetches them once on first run.
+
+## Proven on the phone (recorded 12:50am, from his own screenshot)
+
+- **The pty works on the Redmi Note 7 under proot.** 1.0.4 opened the terminal with the chip reading
+  `pty`, the prompt `~ #` on screen before he typed, and his typing reaching bash. This is settled:
+  nothing may be planned around "the pty might not work", and the piped fallback is a fallback, not
+  the expected path.
+- The blank screen in 1.0.3 was not the pty. Nothing called `Session.ensure()`, so no session ever
+  started, and `onInput` dropped every keystroke at its early return.
+- `nano` is not in the rootfs, so it answers `bash: nano: command not found` (exit 127). That is a
+  missing package, not a defect: `apt update && apt install -y nano`.
+
+## Queued for the next workflow pass (his call, not tonight)
+
+- Publishing travels through Actions artifacts, which share a 500 MB quota with the Gradle caches, so
+  step 15 is red on every run and a release only ships because step 17 publishes from the build job
+  where the signed file already sits. Make that the only path and drop the artifact upload.
+- Release pages carry the current version only; older versions stay in `CHANGELOG.md` and on their
+  own release pages.
 
 ## Waiting on
 
-**The trained English model.** The moment it exists, one dispatch turns it into the installable APK:
-see `docs/swap-mind.md`. Nothing else about the app needs to change for it.
+**The corpus pass**, still blocked on his runner token: `<tool> --help` capture on the device, because
+Debian man pages are stubs for many of the tools. Nothing else is blocking.
 
-Still unproven: the tap on his phone. He will install once, when the final model is in, and that
-install is what proves the card appears and that nothing runs without it.
-
-Deferred by him, do not ask: bundle the weights in the APK or ship them as a first-run download.
-Both are one input (`mind_delivery`), default is bundled. Put the real numbers to him when the file
-size is known.
+The tap rule is unchanged and is the shipped behaviour: every command the mind picks asks first, reads
+included; his own typing in the terminal does not. 1.0.4 changed none of that.
 
 ## The hand-off from the training side (recorded 1:41pm)
 
