@@ -6,11 +6,13 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToString
 import androidx.test.core.app.ApplicationProvider
 import com.soultechnologies.soultermx.ui.CorpusScreen
@@ -82,6 +84,20 @@ class LibraryScreenshotTest {
             t.printStackTrace(System.out)
             throw t
         }
+    }
+
+    /**
+     * The six entries that have no commands upstream must read as an ordinary row with no badge,
+     * not as a broken one. This searches for one of them by name and keeps the picture.
+     */
+    @Test
+    fun anUndocumentedToolRenders() {
+        compose.setContent { CorpusScreen() }
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("impacket")
+        compose.waitForIdle()
+        println("TREE undocumented:\n" + compose.onRoot().printToString(maxDepth = 6))
+        shot("library-undocumented")
     }
 
     /** He is on a 360dp phone; the chip rows have to be checked at that width, not at 411dp. */
