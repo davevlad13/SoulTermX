@@ -14,8 +14,9 @@ android {
         // targetSdk 28 on purpose: the mind executes binaries and shell tools from app storage,
         // which Android 10+ blocks for targetSdk >= 29. Same trick Termux and SoulTerm use.
         targetSdk = 28
-        versionCode = 1
-        versionName = "1.0.0"
+        // 2 / 1.0.1: the Debian-state fix. It has to install over library-1.0.0 on his phone.
+        versionCode = 2
+        versionName = "1.0.1"
         // Baked at build time from the RUNNER_TOKEN environment variable, which CI fills from a
         // repository secret. Empty in every local build and in the repo, and empty is fine: the
         // app says so at the moment the runner is used, because a missing token must never block a

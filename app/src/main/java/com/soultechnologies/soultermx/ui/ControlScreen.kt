@@ -28,6 +28,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -361,6 +362,10 @@ private fun AppTab(
     }
 
     Section("ديبيان (شل كامل)") {
+        // The application refreshes this at start; this covers the case where Debian was installed
+        // while this process was already running, which is the common one: he taps install, it
+        // finishes, and the screen has to say so.
+        LaunchedEffect(Unit) { Debian.refresh() }
         val dstate = Debian.state
         val txt = when (dstate) {
             is DState.Ready -> "متثبت وجاهز"

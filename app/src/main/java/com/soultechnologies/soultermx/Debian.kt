@@ -79,6 +79,13 @@ object Debian {
 
     fun install() {
         if (state is DState.Working) return
+        // Debian is already on disk: what was wrong was the label, not the install. Re-extracting
+        // over a working tree is what turned a stale state into a lost rootfs.
+        if (isInstalled()) {
+            refresh()
+            lastMessage = "ديبيان متثبت بالفعل."
+            return
+        }
         MindService.start(Env.app, "بثبّت ديبيان…")
         state = DState.Working("تحضير", 0f)
         scope.launch {
@@ -93,6 +100,10 @@ object Debian {
                 rm(tmpRoot)
                 tmpRoot.mkdirs()
                 extract(tmpRoot)
+                // Only remove what is there once the new tree is complete and has a shell in it.
+                if (!File(tmpRoot, "usr/bin/bash").exists() && !File(tmpRoot, "bin/bash").exists()) {
+                    error("الفك خلص من غير شل — النسخة القديمة زي ما هي")
+                }
                 rm(Env.root)
                 if (!tmpRoot.renameTo(Env.root)) error("تعذر نقل المجلد بعد الفك")
                 postSetup()
