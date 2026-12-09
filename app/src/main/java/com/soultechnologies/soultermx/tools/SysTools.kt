@@ -55,36 +55,78 @@ object SysTools {
         }
     }
 
+    /** Which shell a command runs in. Two of them, and both are real on an unrooted phone. */
+    enum class Shell(val ar: String, val en: String) {
+        ANDROID("أندرويد", "Android"),
+        DEBIAN("ديبيان", "Debian"),
+    }
+
+    /** One finished command: where it ran, what it printed, how it ended, how long it took. */
+    data class Exec(
+        val shell: Shell,
+        val command: String,
+        val exit: Int,
+        val output: String,
+        val ms: Long,
+    )
+
+    const val EXIT_TIMEOUT = -1
+    const val EXIT_NO_PROCESS = -2
+    const val EXIT_EMPTY = -3
+    const val EXIT_NO_DEBIAN = -4
+
+    private const val noDebian =
+        "ديبيان لسه مش متثبت على الجهاز. افتح الإعدادات → ديبيان → ثبّت، وبعدها الأمر هينفذ عادي."
+
+    /**
+     * The one cap for a command, whichever side it runs on. The Android shell used to take run()'s
+     * 30 second default while Debian took a minute, so the same slow command was cut at a different
+     * moment depending on which side he happened to be standing on. One rule now, for both.
+     */
+    fun capFor(which: Shell, command: String): Long = Timeouts.capFor(command)
+
+    /**
+     * The single way a command is run: the mind's tools and the terminal screen both come through
+     * here, so what he types behaves exactly like what the mind runs - same proot, same
+     * ensureAptNet, same cap.
+     */
+    fun exec(which: Shell, command: String): Exec {
+        if (command.isBlank()) return Exec(which, command, EXIT_EMPTY, "", 0)
+        val started = System.currentTimeMillis()
+        val (code, out) = when (which) {
+            Shell.ANDROID -> run(listOf("/system/bin/sh", "-c", command), capFor(which, command))
+            Shell.DEBIAN -> {
+                if (!Debian.isInstalled()) {
+                    return Exec(which, command, EXIT_NO_DEBIAN, noDebian, System.currentTimeMillis() - started)
+                }
+                // apt must not try the v6 addresses it cannot reach, and the settings are re-checked
+                // here so a Debian installed before this fix picks them up without a reinstall.
+                runCatching { Debian.ensureAptNet() }
+                run(listOf(Env.debianScript.path, "/bin/bash", "-lc", command), capFor(which, command))
+            }
+        }
+        return Exec(which, command, code, out, System.currentTimeMillis() - started)
+    }
+
     fun shell(command: String): ToolResult {
-        if (command.isBlank()) return ToolResult(false, "محتاج الأمر اللي أنفذه.", summary = "empty command")
-        val (code, out) = run(listOf("/system/bin/sh", "-c", command))
-        val body = out.trim().ifBlank { "(مفيش أي مخرجات)" }
+        val r = exec(Shell.ANDROID, command)
+        if (r.exit == EXIT_EMPTY) return ToolResult(false, "محتاج الأمر اللي أنفذه.", summary = "empty command")
+        val body = r.output.trim().ifBlank { "(مفيش أي مخرجات)" }
         val sb = StringBuilder()
-        sb.append(if (code == 0) "نفّذت الأمر في شل أندرويد.\n" else "الأمر رجّع كود $code.\n")
+        sb.append(if (r.exit == 0) "نفّذت الأمر في شل أندرويد.\n" else "الأمر رجّع كود ${r.exit}.\n")
         sb.append("```\n").append(body.take(4000)).append("\n```")
-        return ToolResult(code == 0, sb.toString(), JSONObject().put("exit", code).put("output", body.take(8000)), "shell exit=$code")
+        return ToolResult(r.exit == 0, sb.toString(), JSONObject().put("exit", r.exit).put("output", body.take(8000)), "shell exit=${r.exit}")
     }
 
     fun debian(command: String): ToolResult {
         if (command.isBlank()) return ToolResult(false, "محتاج الأمر اللي أنفذه جوه ديبيان.", summary = "empty command")
-        if (!Debian.isInstalled()) {
-            return ToolResult(
-                false,
-                "ديبيان لسه مش متثبت على الجهاز. افتح الإعدادات → ديبيان → ثبّت، وبعدها الأمر هينفذ عادي.",
-                summary = "debian missing"
-            )
-        }
-        // apt must not try the v6 addresses it cannot reach, and the settings are re-checked here
-        // so a Debian installed before this fix picks them up without a reinstall.
-        runCatching { Debian.ensureAptNet() }
-        // apt and dpkg get ten minutes, everything else keeps the minute: a first apt update
-        // cannot finish in 60s on this phone, and the kill is what stopped the install.
-        val (code, out) = run(listOf(Env.debianScript.path, "/bin/bash", "-lc", command), timeoutMs = Timeouts.capFor(command))
-        val body = out.trim().ifBlank { "(مفيش أي مخرجات)" }
+        val r = exec(Shell.DEBIAN, command)
+        if (r.exit == EXIT_NO_DEBIAN) return ToolResult(false, noDebian, summary = "debian missing")
+        val body = r.output.trim().ifBlank { "(مفيش أي مخرجات)" }
         val sb = StringBuilder()
-        sb.append(if (code == 0) "نفّذت الأمر جوه ديبيان.\n" else "ديبيان رجّع كود $code.\n")
+        sb.append(if (r.exit == 0) "نفّذت الأمر جوه ديبيان.\n" else "ديبيان رجّع كود ${r.exit}.\n")
         sb.append("```\n").append(body.take(4000)).append("\n```")
-        return ToolResult(code == 0, sb.toString(), JSONObject().put("exit", code).put("output", body.take(8000)), "debian exit=$code")
+        return ToolResult(r.exit == 0, sb.toString(), JSONObject().put("exit", r.exit).put("output", body.take(8000)), "debian exit=${r.exit}")
     }
 
     fun deviceInfo(): ToolResult {

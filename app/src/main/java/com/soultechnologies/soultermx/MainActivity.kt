@@ -40,6 +40,7 @@ import com.soultechnologies.soultermx.ui.ControlScreen
 import com.soultechnologies.soultermx.ui.LogScreen
 import com.soultechnologies.soultermx.ui.RadioScreen
 import com.soultechnologies.soultermx.ui.SkillsScreen
+import com.soultechnologies.soultermx.ui.TermScreen
 import com.soultechnologies.soultermx.ui.ToolsScreen
 import com.soultechnologies.soultermx.ui.SoulTheme
 import com.soultechnologies.soultermx.voice.Voice
@@ -63,12 +64,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val TABS = listOf(
+internal val TABS = listOf(
     "المحادثة" to "💬",
     "الراديو" to "📡",
     "المهارات" to "🧠",
     "السجل" to "🧾",
     "الأدوات" to "🛠",
+    "الطرفية" to "▮",
     "التحكم" to "⚙",
 )
 
@@ -127,6 +129,7 @@ private fun AppRoot() {
                     2 -> SkillsScreen()
                     3 -> LogScreen()
                     4 -> ToolsScreen()
+                    5 -> TermScreen()
                     else -> ControlScreen()
                 }
             }
