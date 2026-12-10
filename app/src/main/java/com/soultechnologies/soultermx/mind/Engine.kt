@@ -1,5 +1,7 @@
 package com.soultechnologies.soultermx.mind
 
+import com.soultechnologies.soultermx.radio.wardrive.Wardrive
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -53,6 +55,10 @@ object Engine {
                 sb.append(" · ").append(genTokens).append(" tok")
             }
             if (reused > 0) sb.append(" · cached ").append(reused)
+            // Whether the card was capturing while the model ran. The same question asked with the
+            // radio stopped and with it running is the measurement that says whether the slowness
+            // is the prompt or the contention, and this line is where it is recorded.
+            runCatching { if (Wardrive.running) sb.append(" · radio on") }
             return sb.toString()
         }
 
