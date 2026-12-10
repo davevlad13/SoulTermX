@@ -360,7 +360,10 @@ object Radio {
                     .filter { it.kind == "WIFI" }
                     .map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid) }
                 if (snap.isNotEmpty()) RadioMemory.record(snap)
-                note = Wardrive.status.ifBlank { "${snap.size} شبكة من الكارت" }
+                note = Wardrive.status.ifBlank {
+                    if (snap.isEmpty()) "الكارت اشتغل بس مفيش إطارات في الـ${secs} ثانية دول."
+                    else "${snap.size} شبكة من الكارت"
+                }
                 snap
             }
 
