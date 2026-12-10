@@ -5,7 +5,10 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
 import androidx.compose.runtime.getValue
@@ -16,6 +19,8 @@ import com.soultechnologies.soultermx.Env
 import com.soultechnologies.soultermx.radio.wardrive.UsbBeast
 import com.soultechnologies.soultermx.radio.wardrive.Wardrive
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The radio, with two eyes.
@@ -43,6 +48,15 @@ object Radio {
     var note by mutableStateOf("")
         private set
     var adapterName by mutableStateOf("")
+        private set
+
+    /** How old the Wi-Fi list on screen is, whether this turn asked for a new scan, and whether
+     *  Android refused one. A second scan inside thirty seconds is cached, and says so. */
+    var wifiAgeMs by mutableStateOf(-1L)
+        private set
+    var wifiFresh by mutableStateOf(false)
+        private set
+    var wifiThrottled by mutableStateOf(false)
         private set
 
     private var sessionId = 0L
@@ -103,12 +117,24 @@ object Radio {
 
         // Android's own radio: visible access points, then Bluetooth neighbours.
         val out = ArrayList<Obs>()
-        val wifi = wifiScan(ctx)
+        val scan = scanWifi(ctx)
+        wifiAgeMs = scan.ageMs
+        wifiFresh = scan.fresh
+        wifiThrottled = scan.throttled
+        val wifi = scan.nets
         out.addAll(wifi)
         if (includeBluetooth) out.addAll(bluetoothScan(ctx, seconds.coerceAtMost(12)))
         live = out
         RadioMemory.record(out)
-        note = if (wifi.isEmpty()) "أندرويد مارجّعش شبكات — اتأكد إن صلاحية الموقع مفعّلة وإن الواي فاي شغال." else "مسح براديو الأندرويد: ${wifi.size} شبكة"
+        note = when {
+            wifi.isEmpty() -> scan.why.ifBlank {
+                "أندرويد مارجّعش شبكات — اتأكد إن صلاحية الموقع مفعّلة وإن الواي فاي شغال."
+            }
+            scan.fresh -> "مسح براديو الأندرويد: ${wifi.size} شبكة"
+            scan.ageMs >= 0 ->
+                "الشبكات دي من آخر مسح عند أندرويد، عمرها ${scan.ageMs / 1000} ثانية — مش مسح جديد."
+            else -> "مسح براديو الأندرويد: ${wifi.size} شبكة (من غير وقت معروف)."
+        }
         return Eye.ANDROID to out
     }
 
@@ -134,7 +160,11 @@ object Radio {
                         note = Wardrive.status
                         if (snap.isNotEmpty()) RadioMemory.record(snap)
                     } else {
-                        val snap = wifiScan(ctx)
+                        val scan = scanWifi(ctx)
+                        wifiAgeMs = scan.ageMs
+                        wifiFresh = scan.fresh
+                        wifiThrottled = scan.throttled
+                        val snap = scan.nets
                         val ble = if (includeBluetooth) bluetoothScan(ctx, 3) else emptyList()
                         val all = snap + ble
                         live = all
@@ -160,30 +190,99 @@ object Radio {
         note = "المسح وقف. اللي اتشاف محفوظ في السجل."
     }
 
-    private fun wifiScan(ctx: Context): List<Obs> {
-        val out = ArrayList<Obs>()
+    /** What Android's own radio answered, and how old that answer is. */
+    data class WifiScan(
+        val nets: List<Obs>,
+        val ageMs: Long,
+        val fresh: Boolean,
+        val throttled: Boolean,
+        val why: String = "",
+    )
+
+    /** Android allows a foreground scan about once every thirty seconds. */
+    private const val SCAN_THROTTLE_MS = 30_000L
+
+    /** How long to wait for the results broadcast before giving up on this turn. */
+    private const val SCAN_WAIT_MS = 12_000L
+
+    @Volatile private var lastScanAt = 0L
+
+    /**
+     * Ask Android for a scan and wait for the answer.
+     *
+     * This used to call startScan() and read scanResults on the next line, which returns the
+     * previous scan - or nothing at all on a first run - and then told him Android had no networks.
+     * Now the scan waits for SCAN_RESULTS_AVAILABLE_ACTION, and whatever comes back carries its own
+     * age and whether it is really fresh, because inside Android's thirty-second window a second
+     * scan is answered from the cache and that must not look like a new one.
+     */
+    private fun scanWifi(ctx: Context): WifiScan {
         val fine = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!fine) {
-            note = "صلاحية الموقع مرفوضة — أندرويد مش هيدّي أسماء الشبكات من غيرها."
-            return out
+            return WifiScan(
+                emptyList(), -1L, false, false,
+                "صلاحية الموقع مرفوضة — أندرويد مش هيدّي أسماء الشبكات من غيرها."
+            )
         }
-        runCatching {
-            val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            runCatching { wm.startScan() }
-            val results = wm.scanResults ?: emptyList()
-            for (r in results) {
-                val ssid = runCatching { r.SSID }.getOrNull()
-                val bssid = runCatching { r.BSSID }.getOrNull() ?: continue
-                val freq = runCatching { r.frequency }.getOrDefault(0)
-                val ch = when {
-                    freq in 2412..2484 -> (freq - 2407) / 5
-                    freq in 5150..5900 -> (freq - 5000) / 5
-                    else -> 0
+        val wm = runCatching {
+            ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        }.getOrNull() ?: return WifiScan(emptyList(), -1L, false, false, "مفيش واي فاي على الجهاز ده.")
+
+        val since = if (lastScanAt == 0L) Long.MAX_VALUE else System.currentTimeMillis() - lastScanAt
+        val mayAsk = since >= SCAN_THROTTLE_MS
+        var fresh = false
+        var refused = false
+        if (mayAsk) {
+            val latch = CountDownLatch(1)
+            val rx = object : BroadcastReceiver() {
+                override fun onReceive(c: Context?, i: Intent?) {
+                    if (i?.action == WifiManager.SCAN_RESULTS_AVAILABLE_ACTION) latch.countDown()
                 }
-                out.add(Obs(bssid, ssid?.takeIf { it.isNotBlank() }, r.level, ch.takeIf { it > 0 }, "WIFI", true))
             }
-        }.onFailure { Diag.error("Radio", "مسح الواي فاي فشل", it) }
-        return out
+            val registered = runCatching {
+                ctx.applicationContext.registerReceiver(
+                    rx, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
+                )
+                true
+            }.getOrDefault(false)
+            try {
+                val started = runCatching { wm.startScan() }.getOrDefault(false)
+                if (!started) {
+                    refused = true
+                } else {
+                    fresh = runCatching { latch.await(SCAN_WAIT_MS, TimeUnit.MILLISECONDS) }
+                        .getOrDefault(false)
+                    if (fresh) lastScanAt = System.currentTimeMillis()
+                }
+            } finally {
+                if (registered) runCatching { ctx.applicationContext.unregisterReceiver(rx) }
+            }
+        }
+
+        val results = runCatching { wm.scanResults }.getOrNull() ?: emptyList()
+        val nets = ArrayList<Obs>()
+        for (r in results) {
+            val ssid = runCatching { r.SSID }.getOrNull()
+            val bssid = runCatching { r.BSSID }.getOrNull() ?: continue
+            val freq = runCatching { r.frequency }.getOrDefault(0)
+            val ch = when {
+                freq in 2412..2484 -> (freq - 2407) / 5
+                freq in 5150..5900 -> (freq - 5000) / 5
+                else -> 0
+            }
+            nets.add(Obs(bssid, ssid?.takeIf { it.isNotBlank() }, r.level, ch.takeIf { it > 0 }, "WIFI", true))
+        }
+        if (nets.isNotEmpty() && lastScanAt == 0L) lastScanAt = System.currentTimeMillis()
+
+        val age = if (lastScanAt == 0L) -1L else System.currentTimeMillis() - lastScanAt
+        val why = when {
+            nets.isNotEmpty() -> ""
+            refused -> "أندرويد رفض يبدأ مسح جديد دلوقتي — جرّب بعد ٣٠ ثانية."
+            !mayAsk -> "مفيش نتايج لسه، وأندرويد مش بيسمح بمسح جديد قبل ٣٠ ثانية من اللي قبله."
+            fresh -> "أندرويد رد بمسح فاضي — مفيش شبكات ظاهرة دلوقتي."
+            else -> "أندرويد ما ردّش بنتايج المسح في الوقت المتوقع."
+        }
+        return WifiScan(nets, age, fresh, throttled = !fresh, why = why)
     }
 
     private fun bluetoothScan(ctx: Context, seconds: Int): List<Obs> {

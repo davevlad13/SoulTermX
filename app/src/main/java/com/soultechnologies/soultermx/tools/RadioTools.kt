@@ -30,6 +30,11 @@ object RadioTools {
             put("eye", if (eye == Radio.Eye.USB) "usb" else "android")
             put("eye_ar", eye.ar)
             put("count", items.size)
+            // A scan inside Android's thirty-second window is answered from its cache: say so,
+            // with the age, instead of letting a stale list pass for a fresh one.
+            put("wifi_fresh", Radio.wifiFresh)
+            put("wifi_age_s", if (Radio.wifiAgeMs >= 0) Radio.wifiAgeMs / 1000 else -1)
+            put("wifi_throttled", Radio.wifiThrottled)
             put("access_points", JSONArray(aps.sortedByDescending { it.rssi }.take(40).map { obsJson(it) }))
             put("devices", JSONArray(clients.take(40).map { obsJson(it) }))
         }
@@ -39,6 +44,16 @@ object RadioTools {
             sb.append("الكارت سامع إطارات خام، فالأرقام دي تشمل أجهزة مش متصلة بأي شبكة.\n")
         } else {
             sb.append("من غير كارت، الراديو الداخلي بيشوف الشبكات الظاهرة بس — مش بيشوف الأجهزة المخفية ولا البروب.\n")
+        }
+        if (eye == Radio.Eye.ANDROID && !Radio.wifiFresh) {
+            val age = Radio.wifiAgeMs
+            sb.append(
+                if (age >= 0) {
+                    "الواي فاي: الشبكات دي من آخر مسح عند أندرويد وعمرها ${age / 1000} ثانية، مش مسح جديد — أندرويد بيسمح بمسح كل ٣٠ ثانية.\n"
+                } else {
+                    "الواي فاي: مفيش مسح جديد من أندرويد في الوقت ده.\n"
+                }
+            )
         }
         sb.append("لقيت ${aps.size} شبكة و${clients.size} جهاز.\n")
         aps.sortedByDescending { it.rssi }.take(8).forEach { o ->
