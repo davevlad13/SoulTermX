@@ -245,9 +245,9 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
             val permitted = Target.cardPermission(ctx)
             Text(
                 when {
-                    !present -> "الكارت مش متوصل دلوقتي — وصّله بالـOTG وارجع للشاشة."
-                    !permitted -> "الكارت متوصل بس محتاج إذن — دوس امسح ووافق على الرسالة."
-                    else -> "الكارت متوصل وجاهز."
+                    !present -> "الكارت مش متوصل"
+                    !permitted -> "الكارت محتاج إذن"
+                    else -> "الكارت متوصل وجاهز"
                 },
                 color = if (present && permitted) Mint else Amber,
                 fontSize = 10.sp
@@ -317,7 +317,7 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
                 "اللي في المدى دلوقتي · آخر ٦٠ ثانية · اللي يبعد يسقط من هنا ويفضل في السجل"
             } else {
                 val age = Target.ageMs(d)
-                if (age >= 0) "آخر مسح قبل ${age / 1000} ثانية · اللي تحت هو نتيجة آخر مسح، مش بسمع دلوقتي"
+                if (age >= 0) "آخر مسح قبل ${age / 1000} ثانية · مش بسمع دلوقتي"
                 else "لسه مفيش مسح على ${d.ar} · دوس امسح"
             },
             color = Dim, fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp)

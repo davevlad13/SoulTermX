@@ -197,7 +197,7 @@ object Radio {
             RadioMemory.endSession(sessionId, RadioMemory.countNets(), RadioMemory.countDevices())
             sessionId = 0L
         }
-        note = "المسح وقف. اللي اتشاف محفوظ في السجل."
+        note = "المسح وقف — اللي اتشاف محفوظ"
     }
 
     /** What Android's own radio answered, and how old that answer is. */
@@ -302,14 +302,14 @@ object Radio {
             // Every early return here used to be silent, so "permission refused", "no Bluetooth"
             // and "nothing out there" all reached the screen as the same 0.
             if (ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                note = "صلاحية الموقع مرفوضة — أندرويد مش بيدّي أجهزة البلوتوث من غيرها."
+                note = "صلاحية الموقع مرفوضة"
                 return out
             }
             val bm = ctx.applicationContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
             if (bm == null) { note = "الجهاز مش فيه بلوتوث."; return out }
             val ad = bm.adapter
             if (ad == null) { note = "الجهاز مش فيه بلوتوث."; return out }
-            if (!ad.isEnabled) { note = "البلوتوث مقفول. شغّله من إعدادات الموبايل وجرّب تاني."; return out }
+            if (!ad.isEnabled) { note = "البلوتوث مقفول — شغّله"; return out }
             // Already-known devices still count as "around" for the census.
             ad.bondedDevices?.forEach { d ->
                 found.add(Obs(d.address ?: return@forEach, d.name, 0, null, "BLE", false))
@@ -361,8 +361,7 @@ object Radio {
                     .map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid) }
                 if (snap.isNotEmpty()) RadioMemory.record(snap)
                 note = Wardrive.status.ifBlank {
-                    if (snap.isEmpty()) "الكارت اشتغل بس مفيش إطارات في الـ${secs} ثانية دول."
-                    else "${snap.size} شبكة من الكارت"
+                    if (snap.isEmpty()) "الكارت شغال ومفيش إطارات" else "${snap.size} شبكة من الكارت"
                 }
                 snap
             }
@@ -401,7 +400,7 @@ object Radio {
                     .filter { it.kind == "CELL" }
                     .map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid) }
                 note = CellScan.note.ifBlank {
-                    if (snap.isEmpty()) "مفيش أبراج في آخر مسح." else "أبراج المحمول: ${snap.size}"
+                    if (snap.isEmpty()) "مفيش أبراج" else "أبراج المحمول: ${snap.size}"
                 }
                 snap
             }

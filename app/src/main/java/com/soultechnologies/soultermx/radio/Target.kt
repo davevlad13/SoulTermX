@@ -70,8 +70,12 @@ object Target {
 
     enum class Level { DEVICES, DEVICE, NET }
 
-    /** A scan longer than this is treated as dead, so its button cannot stay disabled forever. */
-    private const val SCAN_MAX_MS = 90_000L
+    /**
+     * Every scan here is bounded: twelve seconds on the screen, sixty at the very most. Three
+     * minutes therefore cannot trip on a scan that is still working, and it stops a scan that died
+     * outside its own finally from holding the button down for the life of the process.
+     */
+    private const val SCAN_MAX_MS = 180_000L
 
     var level by mutableStateOf(Level.DEVICES)
         private set
@@ -130,7 +134,8 @@ object Target {
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
-                note = "المسح وقع: " + (t.message ?: t.javaClass.simpleName)
+                // One line, and the full error is on the log screen.
+                note = "المسح وقع — جرّب تاني."
             } finally {
                 if (scanToken == token) {
                     busy = false

@@ -28,7 +28,7 @@ object CellScan {
             return false
         }
         run = true
-        note = "فحص أبراج المحمول شغال (كل ٢٠ ثانية)."
+        note = "بقرا الأبراج…"
         worker = Thread {
             while (run) {
                 runCatching {
@@ -42,7 +42,7 @@ object CellScan {
                 }.onFailure {
                     // Without the location permission this throws every pass and reads as "no
                     // towers", which is a different thing from a phone that sees none.
-                    note = "أندرويد رفض قراءة الأبراج — محتاج صلاحية الموقع."
+                    note = "صلاحية الموقع مرفوضة"
                 }
                 runCatching { Thread.sleep(20_000L) }
             }
