@@ -48,6 +48,7 @@ import com.soultechnologies.soultermx.radio.Obs
 import com.soultechnologies.soultermx.radio.Radio
 import com.soultechnologies.soultermx.radio.RadioMemory
 import com.soultechnologies.soultermx.radio.Target
+import com.soultechnologies.soultermx.radio.wardrive.Rt3070Monitor
 import com.soultechnologies.soultermx.term.Session
 import com.soultechnologies.soultermx.tools.SysTools
 import kotlinx.coroutines.Dispatchers
@@ -487,6 +488,33 @@ private fun NetLevel(onOpenTerminal: () -> Unit) {
                     }
                 }
             }
+        }
+
+        if (d is Dev.Usb) {
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    val ch = n.channel
+                    if (ch == null) {
+                        note = "مفيش قناة معروفة للشبكة دي، فمش عارف أرسل عليها."
+                    } else {
+                        Radio.lockChannel(ch)
+                        scope.launch {
+                            note = "بجرّب أبعت ٤ إطارات على قناة $ch…"
+                            val out = withContext(Dispatchers.IO) {
+                                Thread.sleep(300)
+                                Rt3070Monitor.txTest(ch, n.mac, 4)
+                            }
+                            note = out.line
+                        }
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+            ) { Text("اختبر الإرسال", fontSize = 12.sp) }
+            Text(
+                "بيبعت ٤ إطارات deauth على قناة الشبكة دي، على شبكتك انت بس. النتيجة في السطر اللي تحت وفي السجل.",
+                color = Dim, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 2.dp)
+            )
         }
 
         Spacer(Modifier.weight(1f))
