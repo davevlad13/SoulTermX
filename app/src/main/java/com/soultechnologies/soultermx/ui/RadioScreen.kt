@@ -76,6 +76,7 @@ private fun DevicesLevel() {
     var refresh by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(1000); refresh++ } }
     val devices = remember(refresh) { Target.devices(ctx) }
+    val port = remember(refresh) { UsbBeast.port(ctx) }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Text("الأجهزة", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -89,6 +90,11 @@ private fun DevicesLevel() {
             items(devices, key = { it.key }) { d ->
                 DeviceRow(d) {
                     Target.enter(d)
+                    // Tapping the card asks Android for USB permission and starts the first scan,
+                    // which is what he expects from a tap: the dialog used to appear right here.
+                    if (d is Dev.Usb && Target.list(d).isEmpty() && Target.activeDevice == null) {
+                        Target.scan(d, ctx, 12)
+                    }
                 }
             }
         }
@@ -98,11 +104,15 @@ private fun DevicesLevel() {
             "$memory شبكة و${RadioMemory.countDevices()} جهاز في الذاكرة · الأقدم والأحدث محفوظين",
             color = Dim, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp)
         )
-        // A card that is not plugged in has no row in this list, and a missing row with no
-        // sentence under it is how a loose OTG reads as the app losing the card.
-        if (devices.none { it is Dev.Usb }) {
-            Text("مفيش كارت USB موصول · " + UsbBeast.census(ctx), color = Amber, fontSize = 11.sp)
-        }
+        // One line that names the state of the port, always: nothing plugged in, a USB device that
+        // is not one of our cards (with its ids), a card waiting for permission, or a ready card.
+        Text(
+            UsbBeast.census(port),
+            color = if (port.port == UsbBeast.Port.READY) Dim else Amber,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            modifier = Modifier.padding(top = 4.dp)
+        )
     }
 }
 

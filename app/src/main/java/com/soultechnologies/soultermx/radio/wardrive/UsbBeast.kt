@@ -137,18 +137,62 @@ object UsbBeast {
         if (path == null) adapters(ctx).firstOrNull() else adapters(ctx).firstOrNull { it.deviceName == path }
 
     /**
-     * One short line about what the phone itself enumerates. "The card is gone" is not one state:
-     * nothing on the port is a cable or power problem, and a device that is there but not in the
-     * table above is a different one. From the screen those look identical.
+     * The card a scan should use. The path he picked wins; if that path is gone and the phone has
+     * exactly one supported card, that card is the one. Two cards and a stale path is ambiguous,
+     * and then nothing is chosen rather than the wrong one.
      */
-    fun census(ctx: Context): String {
-        val list = runCatching { manager(ctx).deviceList.values.toList() }.getOrElse { emptyList() }
-        if (list.isEmpty()) return "الموبايل مش شايف أي USB"
-        val supported = list.filter { isSupported(it) }
-        if (supported.isNotEmpty()) return supported.size.toString() + " كارت متوصل"
-        val d = list.first()
-        return "جهاز USB مش مدعوم " + "%04x:%04x".format(d.vendorId, d.productId)
+    fun resolve(ctx: Context, path: String?): UsbDevice? {
+        val list = adapters(ctx)
+        if (path != null) list.firstOrNull { it.deviceName == path }?.let { return it }
+        return list.singleOrNull()
     }
+
+    /**
+     * The card as it comes back after its firmware upload. A Ralink resets into new firmware and
+     * re-enumerates, sometimes under a new product id (5370 -> 5390) and a new path, so the handle
+     * from before the upload is dead. Same path first, then the same ids, then the only card on the
+     * port: that is still the same card, and stopping there left a working card looking broken.
+     */
+    fun rebooted(ctx: Context, before: UsbDevice): UsbDevice? {
+        val list = adapters(ctx)
+        list.firstOrNull { it.deviceName == before.deviceName }?.let { return it }
+        list.firstOrNull { it.vendorId == before.vendorId && it.productId == before.productId }?.let { return it }
+        return list.singleOrNull()
+    }
+
+    /** What the port holds, as four states that look identical from the screen otherwise. */
+    enum class Port { NOTHING, UNSUPPORTED, NEEDS_PERMISSION, READY }
+
+    data class PortState(val port: Port, val vid: Int = 0, val pid: Int = 0)
+
+    /** Pure, so the four states can be tested without a phone. */
+    fun classify(ids: List<Pair<Int, Int>>, permitted: Boolean): PortState {
+        if (ids.isEmpty()) return PortState(Port.NOTHING)
+        val card = ids.firstOrNull { SUPPORTED[it.first]?.contains(it.second) == true }
+            ?: return PortState(Port.UNSUPPORTED, ids[0].first, ids[0].second)
+        return PortState(if (permitted) Port.READY else Port.NEEDS_PERMISSION, card.first, card.second)
+    }
+
+    fun port(ctx: Context): PortState {
+        val list = runCatching { manager(ctx).deviceList.values.toList() }.getOrElse { emptyList() }
+        val card = list.firstOrNull { isSupported(it) }
+        return classify(list.map { it.vendorId to it.productId }, card != null && hasPermission(ctx, card))
+    }
+
+    /**
+     * One line about what the phone itself enumerates: nothing on the port, a device that is not in
+     * the table above (with its ids), or a card that is waiting for the Android permission. Those
+     * used to read the same from the screen, which is why the card looked absent.
+     */
+    fun census(state: PortState): String = when (state.port) {
+        Port.NOTHING -> "الموبايل مش شايف أي USB — اتأكد من الوصلة والـOTG"
+        Port.UNSUPPORTED ->
+            "جهاز USB مش مدعوم %04x:%04x — مش من الكروت اللي التطبيق بيعرفها".format(state.vid, state.pid)
+        Port.NEEDS_PERMISSION -> "الكارت متوصل ومستني إذن أندرويد — دوس عليه"
+        Port.READY -> "الكارت متوصل وجاهز"
+    }
+
+    fun census(ctx: Context): String = census(port(ctx))
 
     fun hasPermission(ctx: Context, d: UsbDevice): Boolean =
         runCatching { manager(ctx).hasPermission(d) }.getOrDefault(false)

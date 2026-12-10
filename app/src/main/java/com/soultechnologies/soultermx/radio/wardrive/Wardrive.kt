@@ -191,7 +191,7 @@ object Wardrive {
     }
 
     private fun startGuarded(ctx: Context, path: String): Boolean {
-        val d = UsbBeast.findAdapter(ctx, path)
+        val d = UsbBeast.resolve(ctx, path)
         if (d == null) {
             status = "مفيش كارت مدعوم موصول. وصّل الكارت وجرّب تاني."
             return false
@@ -227,7 +227,7 @@ object Wardrive {
                             // instead of reusing the pre-firmware one, or every register write
                             // times out while the dongle still looks present.
                             Thread.sleep(1500)
-                            val booted = if (stopWanted) null else UsbBeast.findAdapter(ctx, path)
+                            val booted = if (stopWanted) null else UsbBeast.rebooted(ctx, d)
                             if (booted == null) {
                                 status = "الكارت اتعاد تعريفه. اختاره تاني."
                             } else if (!UsbBeast.hasPermission(ctx, booted)) {
@@ -252,7 +252,7 @@ object Wardrive {
                     UsbBeast.Chipset.AR9271 -> {
                         Ar9271Loader.upload(ctx, d) { s -> status = s }
                         Thread.sleep(3500)
-                        val booted = if (stopWanted) null else UsbBeast.findAdapter(ctx, path)
+                        val booted = if (stopWanted) null else UsbBeast.rebooted(ctx, d)
                         if (booted == null) {
                             status = "الكارت اتعاد تعريفه. اختاره تاني."
                         } else if (UsbBeast.hasPermission(ctx, booted)) {
@@ -283,6 +283,27 @@ object Wardrive {
             }.also { it.start() }
         }
         return true
+    }
+
+    /**
+     * A read that passed its deadline. The worker may still be sitting in a USB call that never
+     * returned, so it is not joined: its references are dropped and the session is marked over, or
+     * one stuck transfer would refuse every later scan until the app restarted.
+     */
+    fun abandon() {
+        stopWanted = true
+        running = false
+        runCatching { Rt3070Monitor.abort() }
+        runCatching { Mt7612uMonitor.abort() }
+        runCatching { Rtl8821auMonitor.abort() }
+        runCatching { Rtl8814auMonitor.abort() }
+        runCatching { MonitorCapture.abort() }
+        worker = null
+        poller = null
+        runCatching { History.endSession(Env.app, nets.size, pmkidCount()) }
+        runCatching { Geo.stop() }
+        releaseWake()
+        status = "المسح على الكارت اتعلّق ومردّش. وقفته — جرّب تاني."
     }
 
     fun stop() {

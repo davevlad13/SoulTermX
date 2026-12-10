@@ -269,28 +269,7 @@ object Radio {
         try {
             val secs = seconds.coerceIn(3, 60)
             return when (which) {
-                is Dev.Usb -> {
-                    if (!Wardrive.startSelected(ctx, which.path)) {
-                        return DeviceRead(emptyList(), Wardrive.status)
-                    }
-                    try {
-                        fun snapshot(): DeviceRead {
-                            val rows = Wardrive.snapshot().filter { it.kind == "WIFI" }.map {
-                                Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid)
-                            }
-                            if (rows.isNotEmpty()) RadioMemory.record(rows)
-                            return DeviceRead(rows, if (rows.isEmpty()) Wardrive.status.ifBlank { "مفيش نتايج من الكارت" } else "")
-                        }
-                        val end = android.os.SystemClock.elapsedRealtime() + secs * 1000L
-                        while (Wardrive.running && (onUsbUpdate != null || android.os.SystemClock.elapsedRealtime() < end)) {
-                            if (onUsbUpdate != null) onUsbUpdate(snapshot())
-                            Thread.sleep(if (onUsbUpdate == null) 200L else 2_000L)
-                        }
-                        snapshot()
-                    } finally {
-                        Wardrive.stop()
-                    }
-                }
+                is Dev.Usb -> readUsb(which, ctx, secs, onUsbUpdate)
                 Dev.Internal -> {
                     val scan = scanWifi(ctx)
                     wifiAgeMs = scan.ageMs
@@ -312,6 +291,75 @@ object Radio {
             }
         } finally {
             deviceGate.unlock()
+        }
+    }
+
+    /** How long the driver gets to come up before the read is called stuck. */
+    private const val USB_START_MS = 25_000L
+
+    /** Grace on top of the scan window before a one-shot read is called stuck. */
+    private const val USB_READ_GRACE_MS = 15_000L
+
+    /**
+     * One USB read with a hard deadline.
+     *
+     * The driver runs on its own thread, and a driver call that never returns used to hold this
+     * gate forever: every radio then answered "في مسح تاني شغال" until the app was restarted. The
+     * deadline is checked here, the session is abandoned, and the screen says it timed out.
+     */
+    private fun readUsb(which: Dev.Usb, ctx: Context, secs: Int, onUsbUpdate: ((DeviceRead) -> Unit)?): DeviceRead {
+        val path = UsbBeast.resolve(ctx, which.path)?.deviceName ?: which.path
+        val started = java.util.concurrent.atomic.AtomicBoolean(false)
+        val out = java.util.concurrent.atomic.AtomicReference<DeviceRead>()
+        val work = Thread {
+            out.set(runCatching { usbSession(ctx, path, secs, started, onUsbUpdate) }.getOrElse { e ->
+                DeviceRead(emptyList(), "المسح وقف على الكارت: " + (e.message ?: e.javaClass.simpleName))
+            })
+        }
+        work.isDaemon = true
+        work.start()
+        work.join(USB_START_MS)
+        if (work.isAlive && !started.get()) {
+            Wardrive.abandon()
+            return DeviceRead(emptyList(), "الكارت مردّش وهو بيبدأ (${USB_START_MS / 1000} ثانية). وقفت المحاولة — جرّب تاني.")
+        }
+        if (onUsbUpdate == null) {
+            work.join(secs * 1000L + USB_READ_GRACE_MS)
+            if (work.isAlive) {
+                Wardrive.abandon()
+                return DeviceRead(emptyList(), "المسح على الكارت عدّى وقته من غير رد. وقفته — جرّب تاني.")
+            }
+        } else {
+            work.join()
+        }
+        return out.get() ?: DeviceRead(emptyList(), "المسح مردّش بحاجة. جرّب تاني.")
+    }
+
+    private fun usbSession(
+        ctx: Context,
+        path: String,
+        secs: Int,
+        started: java.util.concurrent.atomic.AtomicBoolean,
+        onUsbUpdate: ((DeviceRead) -> Unit)?,
+    ): DeviceRead {
+        if (!Wardrive.startSelected(ctx, path)) return DeviceRead(emptyList(), Wardrive.status)
+        started.set(true)
+        try {
+            fun snapshot(): DeviceRead {
+                val rows = Wardrive.snapshot().filter { it.kind == "WIFI" }.map {
+                    Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid)
+                }
+                if (rows.isNotEmpty()) RadioMemory.record(rows)
+                return DeviceRead(rows, if (rows.isEmpty()) Wardrive.status.ifBlank { "مفيش نتايج من الكارت" } else "")
+            }
+            val end = android.os.SystemClock.elapsedRealtime() + secs * 1000L
+            while (Wardrive.running && (onUsbUpdate != null || android.os.SystemClock.elapsedRealtime() < end)) {
+                if (onUsbUpdate != null) onUsbUpdate(snapshot())
+                Thread.sleep(if (onUsbUpdate == null) 200L else 2_000L)
+            }
+            return snapshot()
+        } finally {
+            Wardrive.stop()
         }
     }
 
