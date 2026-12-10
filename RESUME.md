@@ -188,13 +188,3 @@ path that `targetSdk = 28` keeps available on Android 10.
 
 Compile status: not compiled here (no Android SDK on the agent side). The first compile is the CI
 build, and the first proof is his install. Nothing dispatched.
-
-## The card, as it actually reports itself (from his own bring-up log)
-
-His "RT5370" enumerates as pid 5370 but reports chip id **0x5390** in MAC_CSR0 (rev 0x0502), so the
-monitor takes the RT5390 route (`rt2800_init_rfcsr_5390` + `init_bbp_53xx`). The device exposes one
-bulk-IN endpoint (0x81) and **six bulk-OUT endpoints (0x01-0x06, 512 B)**, one per AC queue, which
-is what rt2x00usb expects; so transmit is not blocked by a missing pipe. `USB_DMA_CFG` already has
-`tx_bulk=1 rx_bulk=1` and `MAC_SYS_CTRL` is 0x0c (ENABLE_TX | ENABLE_RX). What is missing for TX is
-the TXINFO/TXWI frame path, TX power (the EEPROM did not read back cleanly: NIC_CONF/LNA/RSSI words
-are 0xffff), and TX_STA_FIFO polling. 1.0.6 carries one button for exactly that test.

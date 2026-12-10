@@ -153,12 +153,6 @@ read-only view. It still has to be proven on his phone: Android 10 can refuse an
 UI must say it refused rather than pretend it worked. That check is one line of the build's proof
 list.
 
-One exception, added at his request: a single **اختبر الإرسال** button inside a network on the card
-sends four deauth frames on that channel and reports which of three things happened (USB refused
-the transfer, the card reported no TX status, or the card reported success or failure). It is a
-probe, not a feature: nothing else depends on it, and the screen keeps saying the card does not
-transmit until that probe comes back green.
-
 The transmit row is a fact about the hardware, not a gate on the design: the design does not
 depend on transmit anywhere. If a card that transmits ever works on this phone, it becomes one more
 capability row and one more button.

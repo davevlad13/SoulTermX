@@ -53,7 +53,6 @@ object Rt3070Monitor {
     private const val GF40_PROT_CFG = 0x1378; private const val EXP_ACK_TIME = 0x1380
     private const val RX_FILTR_CFG = 0x1400; private const val AUTO_RSP_CFG = 0x1404
     private const val LEGACY_BASIC_RATE = 0x1408; private const val HT_BASIC_RATE = 0x140c; private const val TXOP_HLDR_ET = 0x1608
-    private const val TX_PWR_CFG_0 = 0x1314; private const val TX_STA_FIFO = 0x1718
     private const val US_CYC_CNT = 0x02a4
     private const val H2M_MAILBOX_CSR = 0x7010; private const val H2M_MAILBOX_STATUS = 0x701c
     private const val H2M_INT_SRC = 0x7024
@@ -102,10 +101,6 @@ object Rt3070Monitor {
     private var chipId = 0
     private val eeWords = IntArray(256)
     private var efuseMac: ByteArray = ByteArray(0)
-
-    /** The live connection and the bulk-OUT pipe, kept so the transmit test can use them. */
-    @Volatile private var txConn: UsbDeviceConnection? = null
-    @Volatile private var txEp: UsbEndpoint? = null
 
     fun abort() { stop = true }
 
@@ -187,20 +182,6 @@ object Rt3070Monitor {
             }
             BeastDiag.log("RT3070: RX EP=0x%02x".format(rx.address))
 
-            // The transmit test needs a bulk-OUT pipe. This card reports six of them, one per AC
-            // queue; rt2x00usb takes them in order, so the first one is what we use.
-            var out: UsbEndpoint? = null
-            for (i in 0 until intf.endpointCount) {
-                val e = intf.getEndpoint(i)
-                if (e.type == UsbConstants.USB_ENDPOINT_XFER_BULK && e.direction == UsbConstants.USB_DIR_OUT) {
-                    out = e
-                    break
-                }
-            }
-            txEp = out
-            txConn = conn
-            BeastDiag.log("RT3070: TX EP=" + (out?.let { "0x%02x".format(it.address) } ?: "none"))
-
             var t0 = System.currentTimeMillis()
             onStatus("RT3070 · reading calibration…")
             CrashGuard.checkpoint("monitor: before readEeprom")
@@ -266,8 +247,6 @@ object Rt3070Monitor {
             BeastDiag.log("RT3070: bring-up error — ${e.message}")
             onStatus("RT3070: خطأ · ${e.message}")
         } finally {
-            txConn = null
-            txEp = null
             runCatching { conn.close() }
             running = false
         }
@@ -1183,107 +1162,6 @@ object Rt3070Monitor {
                 "adapter stopped answering after $failRun failed transfers (last 0x%04x)".format(lastFailAt)
             )
         }
-    }
-
-    // ---------------------------------------------------------------- transmit test
-
-    /**
-     * What one deauth frame did, with the three outcomes kept apart.
-     *
-     * "USB took it", "the card reported a TX status", and "that status said success" are three
-     * different facts, and collapsing them is how a dead transmit path looks like a working one.
-     */
-    data class TxOutcome(
-        val usbBytes: Int,
-        val sta: Long,
-        val valid: Boolean,
-        val success: Boolean,
-        val channel: Int,
-        val frames: Int,
-        val line: String,
-    )
-
-    private fun macBytes(s: String): ByteArray? {
-        val parts = s.trim().split(":", "-", ".")
-        if (parts.size != 6) return null
-        val out = ByteArray(6)
-        for (i in 0 until 6) {
-            val v = parts[i].toIntOrNull(16) ?: return null
-            out[i] = (v and 0xff).toByte()
-        }
-        return out
-    }
-
-    /**
-     * Send deauth frames on the channel the card is sitting on and read the chip's own answer.
-     *
-     * The frame is the standard 26-byte management frame: the AP's BSSID as source and BSSID,
-     * broadcast as destination, reason 7. No ACK is asked for, because no station entry is
-     * programmed; the status we read is the card's word on whether the frame left the radio.
-     *
-     * TX power is a placeholder. The real values come from the EEPROM per rate and per channel, and
-     * this card's EEPROM did not read back cleanly, so a mid-range index is written and logged as a
-     * placeholder. That is the most likely explanation for "sent, nobody heard".
-     */
-    fun txTest(channel: Int, bssid: String, frames: Int = 4): TxOutcome {
-        val conn = txConn
-        val ep = txEp
-        if (conn == null || ep == null) {
-            return TxOutcome(-1, 0, false, false, channel, 0,
-                "مفيش قناة إرسال: الكارت مش شغال في المراقبة دلوقتي.")
-        }
-        val ap = macBytes(bssid) ?: return TxOutcome(-1, 0, false, false, channel, 0, "عنوان الشبكة مش مقروء.")
-
-        val frame = ByteArray(26)
-        frame[0] = 0xC0.toByte(); frame[1] = 0x00
-        for (i in 0 until 6) frame[4 + i] = 0xFF.toByte()   // destination: broadcast
-        for (i in 0 until 6) frame[10 + i] = ap[i]          // source: the AP, spoofed
-        for (i in 0 until 6) frame[16 + i] = ap[i]          // bssid
-        frame[24] = 7; frame[25] = 0                        // reason 7
-
-        val txwi = 16
-        val body = 4 + txwi + frame.size
-        val pktLen = (body + 3) / 4 * 4
-        val buf = ByteArray(pktLen + 4)
-
-        // TXINFO word0: length, WIV (frame is not encrypted), QSEL 2.
-        putLe32(buf, 0, (pktLen - 4) or (1 shl 24) or (2 shl 25))
-        // TXWI word0: legacy CCK 1 Mbps (PHYMODE 0, MCS 0), no timestamp, no fragment.
-        putLe32(buf, 4, 0)
-        // TXWI word1: no ACK, no hardware sequence, no crypto entry, length, queue 0, entry 1.
-        putLe32(buf, 8, 0x0000ff00 or (frame.size shl 16) or (1 shl 30))
-        putLe32(buf, 12, 0)
-        putLe32(buf, 16, 0)
-        System.arraycopy(frame, 0, buf, 20, frame.size)
-
-        val before = regRd(conn, TX_PWR_CFG_0)
-        for (r in intArrayOf(TX_PWR_CFG_0, TX_PWR_CFG_0 + 4, TX_PWR_CFG_0 + 8, TX_PWR_CFG_0 + 12, TX_PWR_CFG_0 + 16)) {
-            regWr(conn, r, 0x77777777)
-        }
-        BeastDiag.log("RT3070: TX test ch$channel — TX_PWR_CFG_0 was 0x%08x, placeholder written, readback 0x%08x"
-            .format(before, regRd(conn, TX_PWR_CFG_0)))
-
-        var sent = 0
-        var bytes = -1
-        for (i in 0 until frames.coerceIn(1, 8)) {
-            bytes = runCatching { conn.bulkTransfer(ep, buf, buf.size, 200) }.getOrDefault(-1)
-            if (bytes > 0) sent++
-            Thread.sleep(30)
-        }
-        Thread.sleep(20)
-        val sta = regRd(conn, TX_STA_FIFO).toLong() and 0xffffffffL
-        val valid = (sta and 0x1L) != 0L
-        val success = (sta and 0x20L) != 0L
-        BeastDiag.log("RT3070: TX test done — frames=$sent usb=$bytes TX_STA_FIFO=0x%08x valid=$valid success=$success"
-            .format(sta))
-
-        val line = when {
-            sent == 0 -> "الكارت ما قبلش الإرسال على USB (rc=$bytes). المشكلة في المسار نفسه، مش في الراديو."
-            !valid -> "USB قبل $sent إطار، والكارت مدّاش أي حالة إرسال. الإطار ما دخلش مسار الإرسال — قوة الإرسال أو الديسكربتور."
-            !success -> "الكارت بعت وقال إنه فشل (status=0x%08x). الإطار خرج ومحدش رد.".format(sta)
-            else -> "الكارت بعت ونجح (status=0x%08x). مسار الإرسال شغال.".format(sta)
-        }
-        return TxOutcome(bytes, sta, valid, success, channel, sent, line)
     }
 
     private fun regWr(conn: UsbDeviceConnection, addr: Int, v: Int) {
