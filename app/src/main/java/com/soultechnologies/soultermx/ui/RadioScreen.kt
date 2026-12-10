@@ -53,6 +53,7 @@ import com.soultechnologies.soultermx.radio.Target
 import com.soultechnologies.soultermx.radio.wardrive.Channels
 import com.soultechnologies.soultermx.radio.wardrive.Rt3070Monitor
 import com.soultechnologies.soultermx.radio.wardrive.RxSignal
+import com.soultechnologies.soultermx.radio.wardrive.UsbBeast
 import com.soultechnologies.soultermx.term.Session
 import com.soultechnologies.soultermx.tools.SysTools
 import kotlinx.coroutines.Dispatchers
@@ -115,7 +116,7 @@ private fun DevicesLevel() {
         // A card that is not plugged in has no row in this list, and a missing row with no
         // sentence under it is how a loose OTG reads as the app losing the card.
         if (!Target.hasCard(ctx)) {
-            Text("مفيش كارت USB موصول", color = Amber, fontSize = 11.sp)
+            Text("مفيش كارت USB موصول · " + UsbBeast.census(ctx), color = Amber, fontSize = 11.sp)
         }
         if (Target.note.isNotBlank()) Text(Target.note, color = Amber, fontSize = 11.sp)
     }

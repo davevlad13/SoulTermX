@@ -393,14 +393,20 @@ object Radio {
             Dev.Cell -> {
                 CellScan.start(ctx)
                 Thread.sleep(minOf(secs, 8) * 1000L)
-                // One-shot scan: the reader's own loop would otherwise keep polling every twenty
-                // seconds for as long as the app lives, writing towers he never asked for.
+                // Read the reason before stopping: stop() writes its own note, and that used to
+                // overwrite "permission refused" or "location is off" with "scan stopped", which is
+                // how a refused read reached the screen looking like a quiet empty one.
+                val why = CellScan.reason()
+                // One-shot scan: the reader's own loop would otherwise keep polling for as long as
+                // the app lives, writing towers he never asked for.
                 CellScan.stop()
                 val snap = Wardrive.snapshot(freshOnly = false)
                     .filter { it.kind == "CELL" }
                     .map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid) }
-                note = CellScan.note.ifBlank {
-                    if (snap.isEmpty()) "مفيش أبراج" else "أبراج المحمول: ${snap.size}"
+                note = when {
+                    why.isNotBlank() -> why
+                    snap.isEmpty() -> "مفيش أبراج"
+                    else -> "أبراج المحمول: ${snap.size}"
                 }
                 snap
             }

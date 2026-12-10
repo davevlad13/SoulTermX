@@ -40,7 +40,7 @@ object UsbBeast {
         d.vendorId == 0x0bda && d.productId == 0x8813 -> Chipset.RTL8814AU
         d.vendorId == 0x0e8d && (d.productId == 0x7612 || d.productId == 0x7610) -> Chipset.MT7612U
 
-        d.vendorId == 0x148f && (d.productId == 0x3070 || d.productId == 0x5370 || d.productId == 0x5372) -> Chipset.RT3070
+        d.vendorId == 0x148f && (d.productId == 0x3070 || d.productId == 0x5370 || d.productId == 0x5372 || d.productId == 0x5390) -> Chipset.RT3070
 
         d.vendorId == 0x10c4 && d.productId == 0xea60 -> Chipset.KOKO
 
@@ -53,7 +53,9 @@ object UsbBeast {
     private val SUPPORTED: Map<Int, Set<Int>> = mapOf(
         0x0cf3 to setOf(0x9271, 0x1006),
         0x0bda to setOf(0x8187, 0x0811, 0x8812, 0x881a, 0x8813),
-        0x148f to setOf(0x5370, 0x3070, 0x5372),
+        // 0x5390 is the same silicon as the 5370 stick and turns up on cards that relabel
+        // themselves after a firmware reset; leaving it out made a working card look absent.
+        0x148f to setOf(0x5370, 0x3070, 0x5372, 0x5390),
         0x0e8d to setOf(0x7612, 0x7610),
         0x10c4 to setOf(0xea60),
         0x303a to setOf(0x1001),
@@ -131,6 +133,20 @@ object UsbBeast {
             .maxWithOrNull(compareBy({ adapterPriority(it) }, { it.deviceId }))
     }.getOrNull()
 
+    /**
+     * One short line about what the phone itself enumerates. "The card is gone" is not one state:
+     * nothing on the port is a cable or power problem, and a device that is there but not in the
+     * table above is a different one. From the screen those look identical.
+     */
+    fun census(ctx: Context): String {
+        val list = runCatching { manager(ctx).deviceList.values.toList() }.getOrElse { emptyList() }
+        if (list.isEmpty()) return "الموبايل مش شايف أي USB"
+        val supported = list.filter { isSupported(it) }
+        if (supported.isNotEmpty()) return supported.size.toString() + " كارت متوصل"
+        val d = list.first()
+        return "جهاز USB مش مدعوم " + "%04x:%04x".format(d.vendorId, d.productId)
+    }
+
     fun hasPermission(ctx: Context, d: UsbDevice): Boolean =
         runCatching { manager(ctx).hasPermission(d) }.getOrDefault(false)
 
@@ -165,6 +181,7 @@ object UsbBeast {
         d.vendorId == 0x148f && d.productId == 0x5370 -> "Ralink RT5370"
         d.vendorId == 0x148f && d.productId == 0x3070 -> "Ralink RT3070"
         d.vendorId == 0x148f && d.productId == 0x5372 -> "Ralink RT5372"
+        d.vendorId == 0x148f && d.productId == 0x5390 -> "Ralink RT5390"
         d.vendorId == 0x0e8d && d.productId == 0x7612 -> "MediaTek MT7612U · mt76x2u"
         d.vendorId == 0x0e8d && d.productId == 0x7610 -> "MediaTek MT7610U · mt76x0u"
 
