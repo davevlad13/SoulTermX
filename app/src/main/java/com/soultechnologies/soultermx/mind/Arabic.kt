@@ -1,5 +1,7 @@
 package com.soultechnologies.soultermx.mind
 
+import com.soultechnologies.soultermx.radio.wardrive.RxSignal
+
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,11 +42,15 @@ object Arabic {
     }
 
     fun signal(rssi: Int): String = when {
+        !RxSignal.known(rssi) -> "مش مقروءة"
         rssi >= -55 -> "قوي"
         rssi >= -70 -> "متوسط"
         rssi >= -85 -> "ضعيف"
         else -> "ضعيف خالص"
     }
+
+    /** A signal reading, or an honest gap where the card gave none. */
+    fun dbm(rssi: Int): String = if (RxSignal.known(rssi)) "$rssi dBm" else "إشارة غير مقروءة"
 
     fun ssid(name: String?): String = if (name.isNullOrBlank()) "شبكة مخفية" else "«$name»"
 

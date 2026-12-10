@@ -115,6 +115,14 @@ object Wardrive {
         val now = System.currentTimeMillis()
         if (now - lastSave < 5000L) return
         lastSave = now
+        // The map is keyed by MAC, so a second sighting of the same address updates its row and can
+        // never add one. What it can still do is grow for as long as he leaves the card running, so
+        // anything not heard for five minutes is dropped: the store stays proportional to what is
+        // around him instead of to how long the app has been open.
+        if (nets.size > 256) {
+            val cutoff = now - 300_000L
+            nets.entries.removeAll { it.value.lastSeen < cutoff }
+        }
         runCatching { History.record(Env.app, nets.values.toList()) }
     }
 

@@ -48,7 +48,9 @@ import com.soultechnologies.soultermx.radio.Obs
 import com.soultechnologies.soultermx.radio.Radio
 import com.soultechnologies.soultermx.radio.RadioMemory
 import com.soultechnologies.soultermx.radio.Target
+import com.soultechnologies.soultermx.radio.wardrive.Channels
 import com.soultechnologies.soultermx.radio.wardrive.Rt3070Monitor
+import com.soultechnologies.soultermx.radio.wardrive.RxSignal
 import com.soultechnologies.soultermx.term.Session
 import com.soultechnologies.soultermx.tools.SysTools
 import kotlinx.coroutines.Dispatchers
@@ -284,16 +286,24 @@ private fun NetRow(o: Obs, onTap: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
+            // No name is better than the same placeholder on every row: he asked for the probe
+            // name when there is one and nothing when there is not.
+            val name = o.ssid?.takeIf { it.isNotBlank() } ?: if (o.isAp) "شبكة مخفية" else null
+            if (name != null) Text(name, color = Color(0xFFE8EDF9), fontSize = 13.sp)
             Text(
-                o.ssid?.takeIf { it.isNotBlank() } ?: if (o.isAp) "شبكة مخفية" else "جهاز",
-                color = Color(0xFFE8EDF9), fontSize = 13.sp
-            )
-            Text(
-                "${o.mac} · ${o.kind}${if (o.channel != null) " · ch ${o.channel}" else ""}",
+                "${o.mac} · ${o.kind}" + (Channels.legal(o.channel ?: 0)?.let { " · ch $it" } ?: ""),
                 color = Dim, fontSize = 10.sp
             )
         }
-        Text("${o.rssi} dBm", color = if (o.rssi > -70) Mint else Amber, fontSize = 11.sp)
+        Text(
+            Bidi.isolate(RxSignal.show(o.rssi)),
+            color = when {
+                !RxSignal.known(o.rssi) -> Dim
+                o.rssi > -70 -> Mint
+                else -> Amber
+            },
+            fontSize = 11.sp
+        )
     }
 }
 
@@ -328,8 +338,8 @@ private fun NetLevel(onOpenTerminal: () -> Unit) {
                 val line2 = buildString {
                     append("${n.kind}")
                     if (n.isAp) append(" · شبكة") else append(" · جهاز")
-                    n.channel?.let { append(" · قناة $it") }
-                    append(" · ${n.rssi} dBm")
+                    Channels.legal(n.channel ?: 0)?.let { append(" · قناة $it") }
+                    append(" · ").append(RxSignal.show(n.rssi))
                 }
                 Text(line2, color = Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                 val age = Target.ageMs(d)

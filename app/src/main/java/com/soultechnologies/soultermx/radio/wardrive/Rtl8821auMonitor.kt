@@ -339,9 +339,9 @@ object Rtl8821auMonitor {
                 key = s.mac,
                 type = SignalType.WIFI,
                 name = s.ssid,
-                rssi = s.rssi.coerceIn(-120, -20),
-                channel = if (s.channel > 0) s.channel else null,
-                frequency = if (s.channel > 0) freqOf(s.channel) else null,
+                rssi = if (s.rssi <= -128) RxSignal.UNKNOWN else s.rssi,
+                channel = Channels.legal(s.channel),
+                frequency = Channels.legal(s.channel)?.let { freqOf(it) },
                 viaMonitor = true,
                 wifiClient = !s.isAp,
                 flockProbe = s.flock

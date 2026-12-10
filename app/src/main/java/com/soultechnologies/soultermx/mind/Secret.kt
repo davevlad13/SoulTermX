@@ -31,7 +31,7 @@ object Secret {
     private fun prefs() = Env.app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun key(): SecretKey? = runCatching {
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null as java.io.InputStream?) }
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null, null) }
         (store.getEntry(KEY_ALIAS, null as KeyStore.ProtectionParameter?) as? KeyStore.SecretKeyEntry)?.secretKey ?: run {
             val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
             gen.init(

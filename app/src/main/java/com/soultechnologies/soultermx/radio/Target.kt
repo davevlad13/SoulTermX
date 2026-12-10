@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.soultechnologies.soultermx.Env
+import com.soultechnologies.soultermx.radio.wardrive.Channels
+import com.soultechnologies.soultermx.radio.wardrive.RxSignal
 import com.soultechnologies.soultermx.radio.wardrive.UsbBeast
 
 /**
@@ -163,7 +165,7 @@ object Target {
         val sb = StringBuilder()
         sb.append(d.ar).append(" · ").append(name)
         sb.append(" (").append(n.mac).append(")")
-        n.channel?.let { sb.append(" · ch ").append(it) }
+        Channels.legal(n.channel ?: 0)?.let { sb.append(" · ch ").append(it) }
         return sb.toString()
     }
 
@@ -180,8 +182,8 @@ object Target {
         val n = net ?: return out.toTypedArray()
         n.ssid?.takeIf { it.isNotBlank() }?.let { out.add("ST_SSID=" + it) }
         out.add("ST_BSSID=" + n.mac)
-        n.channel?.let { out.add("ST_CH=" + it) }
-        out.add("ST_RSSI=" + n.rssi)
+        Channels.legal(n.channel ?: 0)?.let { out.add("ST_CH=" + it) }
+        if (RxSignal.known(n.rssi)) out.add("ST_RSSI=" + n.rssi)
         return out.toTypedArray()
     }
 
@@ -202,7 +204,7 @@ object Target {
         sb.append("bssid: ").append(n.mac).append('\n')
         sb.append("ssid: ").append(n.ssid?.takeIf { it.isNotBlank() } ?: "(hidden)").append('\n')
         n.channel?.let { sb.append("channel: ").append(it).append('\n') }
-        sb.append("rssi: ").append(n.rssi).append(" dBm\n")
+        sb.append("rssi: ").append(RxSignal.show(n.rssi)).append('\n')
         sb.append("kind: ").append(n.kind).append(if (n.isAp) " ap" else " device").append('\n')
         val age = ageMs(d)
         if (age >= 0) sb.append("seen: ").append(age / 1000).append("s ago\n")
