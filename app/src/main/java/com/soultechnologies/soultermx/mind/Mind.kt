@@ -40,6 +40,8 @@ object Mind {
         val ts: Long = System.currentTimeMillis(),
         /** The latency line for this answer: prefill, generation, tokens per second. */
         val stats: String = "",
+        /** Set when the answer came from somewhere other than the mind on this phone. */
+        val via: String = "",
     )
 
     val lines = mutableStateListOf<Line>()
@@ -74,10 +76,12 @@ object Mind {
         Engine.beginTurn()
         scope.launch {
             try {
+                turnVia = ""
                 val answer = think(clean)
                 val stats = Engine.turnStats().line()
+                val via = turnVia
                 withContext(Dispatchers.Main) {
-                    append("assistant", answer, stats = stats)
+                    append("assistant", answer, stats = stats, via = via)
                     if (speak) Voice.speak(answer)
                 }
             } catch (t: Throwable) {
@@ -102,6 +106,27 @@ object Mind {
         private set
 
     private var gate: CompletableDeferred<Boolean>? = null
+
+    /**
+     * A question about to leave the phone. Separate from [Pending], which is a command: this one is
+     * a disclosure, so the card shows the exact text that would be sent and nothing is sent unless
+     * he taps.
+     */
+    data class PendingSend(val text: String, val model: String)
+
+    var pendingSend by mutableStateOf<PendingSend?>(null)
+        private set
+
+    private var sendGate: CompletableDeferred<Boolean>? = null
+
+    fun approveSend(send: Boolean) {
+        sendGate?.complete(send)
+        sendGate = null
+        pendingSend = null
+    }
+
+    /** The label under an answer that came from the bigger model, empty for a local one. */
+    private var turnVia: String = ""
 
     /** He tapped. Run it, or drop it and say so in the log. */
     fun approve(run: Boolean) {
@@ -152,7 +177,12 @@ object Mind {
                 )
             }
             val cleaned = Prompt.stripMarkers(words)
-            return if (cleaned.length < 2) Txt.t("I did not catch that. Say it again another way.", "مفهمتش الطلب ده. قولي تاني بصيغة تانية.") else cleaned
+            return if (cleaned.length < 2) {
+                escalateOr(
+                    text,
+                    Txt.t("I did not catch that. Say it again another way.", "مفهمتش الطلب ده. قولي تاني بصيغة تانية.")
+                )
+            } else cleaned
         }
 
         // 3) the model reads the sentence and picks a tool
@@ -197,10 +227,15 @@ object Mind {
             )
         }
         val cleaned = Prompt.stripMarkers(free)
-        return if (cleaned.length < 2) Txt.t(
-            "I did not catch that. Say it again, or type \"help\" to see what I can do.",
-            "مفهمتش الطلب ده. قولي تاني بصيغة تانية، أو اكتب «مساعدة» أشوفك اللي بعرفه."
-        ) else cleaned
+        return if (cleaned.length < 2) {
+            escalateOr(
+                text,
+                Txt.t(
+                    "I did not catch that. Say it again, or type \"help\" to see what I can do.",
+                    "مفهمتش الطلب ده. قولي تاني بصيغة تانية، أو اكتب «مساعدة» أشوفك اللي بعرفه."
+                )
+            )
+        } else cleaned
     }
 
     private suspend fun askToRun(tool: String, command: String, verdict: Verdict): Boolean {
@@ -247,6 +282,43 @@ object Mind {
         }.getOrDefault(result.ar)
     }
 
+    /**
+     * The bigger model, offered only where the mind has already failed on its own terms.
+     *
+     * Both call sites are the two places this app used to answer "I did not catch that": the model
+     * produced no parseable call and then no words, or the talk branch produced nothing. Nothing
+     * here decides that the mind is stuck; the caller has already established it from what the
+     * model actually returned. And only [text] - his own sentence - is ever sent.
+     */
+    private suspend fun escalateOr(text: String, fallback: String): String {
+        if (!Escalate.ready()) return fallback
+        if (!Escalate.mayTry()) return fallback
+        if (!askToSend(text)) return fallback
+        status = Txt.t("Asking the bigger model…", "بيسأل الموديل الكبير…")
+        return when (val r = Escalate.ask(text)) {
+            is Escalate.Outcome.Ok -> {
+                turnVia = Txt.t("Bigger model · ", "الموديل الكبير · ") + r.model
+                r.text
+            }
+            // A failed escalation is its own answer, and the local one still follows it: he should
+            // see that the bigger model was tried and why it did not answer.
+            is Escalate.Outcome.Failed ->
+                Txt.t("The bigger model did not answer: ", "الموديل الكبير مردّش: ") + r.why + "\n\n" + fallback
+        }
+    }
+
+    private suspend fun askToSend(text: String): Boolean {
+        val d = CompletableDeferred<Boolean>()
+        sendGate = d
+        pendingSend = PendingSend(text, Escalate.model)
+        status = Txt.t("Waiting for your ok…", "مستني موافقتك…")
+        val answer = TapGate.await(d)
+        sendGate = null
+        pendingSend = null
+        status = ""
+        return answer
+    }
+
     private fun runningLabel(tool: String): String {
         val spec = Tools.spec(tool)
         val title = if (Lang.current == Lang.EN) spec?.titleEn?.ifBlank { tool } ?: tool else spec?.titleAr ?: tool
@@ -290,8 +362,8 @@ object Mind {
 
     fun runDirect(tool: String, args: JSONObject = JSONObject()): ToolResult = Tools.execute(tool, args)
 
-    private fun append(role: String, text: String, stats: String = "") {
-        lines.add(Line(role, text, stats = stats))
+    private fun append(role: String, text: String, stats: String = "", via: String = "") {
+        lines.add(Line(role, text, stats = stats, via = via))
         MindDb.addMessage(role, text)
     }
 

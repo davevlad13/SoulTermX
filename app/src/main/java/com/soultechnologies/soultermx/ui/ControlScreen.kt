@@ -51,6 +51,7 @@ import com.soultechnologies.soultermx.control.Profile
 import com.soultechnologies.soultermx.control.talkerNoticeNeeded
 import com.soultechnologies.soultermx.memory.MindDb
 import com.soultechnologies.soultermx.mind.Engine
+import com.soultechnologies.soultermx.mind.Escalate
 import com.soultechnologies.soultermx.mind.Lang
 import com.soultechnologies.soultermx.mind.Models
 import com.soultechnologies.soultermx.radio.RadioMemory
@@ -256,6 +257,89 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
             Text(Models.downloadNote, color = Amber, fontSize = 10.sp)
         }
         if (Engine.ready) Text(Engine.state, color = Mint, fontSize = 10.sp)
+    }
+
+    // The bigger model: off by default, his key, his model id, and nothing runs without both.
+    Section("الموديل الكبير (نفيديا) — لما العقل يتلخبط") {
+        var key by remember { mutableStateOf("") }
+        var modelId by remember { mutableStateOf(Escalate.model) }
+        var testNote by remember { mutableStateOf("") }
+        val scope = rememberCoroutineScope()
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("اسأل موديل أكبر لما العقل المحلي يقف", color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                Text("بيبعت سؤالك بس — مفيش أي حاجة تانية من التليفون", color = Dim, fontSize = 9.sp)
+            }
+            Switch(checked = Escalate.enabled, onCheckedChange = { Escalate.setEnabled(it) })
+        }
+
+        if (Escalate.keyPresent()) {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "المفتاح محفوظ على التليفون، ومش بيتعرض تاني",
+                    color = Mint, fontSize = 11.sp, modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { Escalate.forgetKey(); testNote = "" }) {
+                    Text("امسح المفتاح", color = Danger, fontSize = 11.sp)
+                }
+            }
+        } else {
+            OutlinedTextField(
+                value = key,
+                onValueChange = { key = it },
+                label = { Text("مفتاح نفيديا (nvidia_api_key)", fontSize = 11.sp) },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                maxLines = 1,
+            )
+            Button(
+                onClick = { Escalate.saveKey(key); key = ""; testNote = "" },
+                enabled = key.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = Mint),
+                modifier = Modifier.padding(top = 4.dp),
+            ) { Text("احفظ المفتاح", color = Ink, fontSize = 11.sp) }
+            Text(
+                "اعمله من build.nvidia.com/settings — الطبقة المجانية مش محتاجة كارت",
+                color = Dim, fontSize = 9.sp, lineHeight = 13.sp
+            )
+        }
+
+        OutlinedTextField(
+            value = modelId,
+            onValueChange = { modelId = it },
+            label = { Text("اسم الموديل", fontSize = 11.sp) },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            maxLines = 1,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+            Button(
+                onClick = { Escalate.setModel(modelId); modelId = Escalate.model },
+                colors = ButtonDefaults.buttonColors(containerColor = Mint),
+            ) { Text("احفظ الاسم", color = Ink, fontSize = 11.sp) }
+            TextButton(onClick = {
+                testNote = "بيسأل نفيديا…"
+                scope.launch(Dispatchers.IO) {
+                    val r = Escalate.listModels()
+                    testNote = r.fold(
+                        onSuccess = { ids ->
+                            val has = ids.any { it == Escalate.model }
+                            "المفتاح شغال · ${ids.size} موديل متاح · موديلك " + if (has) "موجود" else "مش في القايمة"
+                        },
+                        onFailure = { "المفتاح مش شغال: ${it.message}" }
+                    )
+                }
+            }) { Text("اختبر المفتاح", color = Mint, fontSize = 11.sp) }
+        }
+        if (testNote.isNotBlank()) {
+            Text(testNote, color = Amber, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 3.dp))
+        }
+        if (Escalate.lastNote.isNotBlank()) Text(Escalate.lastNote, color = Dim, fontSize = 9.sp)
+
+        Text(
+            "بيشتغل بس لما العقل ما يلاقيش أداة وما يقدرش يرد، وبياخد موافقتك قبل ما يبعت. " +
+                "من غير مفتاح أو من غير نت، التطبيق زي ما هو بالظبط.",
+            color = Dim, fontSize = 9.sp, lineHeight = 13.sp, modifier = Modifier.padding(top = 4.dp)
+        )
     }
 }
 

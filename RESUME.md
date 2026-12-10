@@ -35,6 +35,32 @@ Last updated: 2026-12-10, 12:51am (Africa/Cairo), by the build agent.
 - Release pages carry the current version only; older versions stay in `CHANGELOG.md` and on their
   own release pages.
 
+## Staged, not built: escalation to a bigger model
+
+Branch `escalation`, versionCode 6 / 1.0.5, changelog written. Nothing is built or published: his
+word is the gate. What it does and how each of the four open questions was settled:
+
+- **Stuck** is not guessed. It is the two places this app already answered "مفهمتش الطلب ده": the
+  model produced no parseable call and then no words, or the talk branch produced nothing. A model
+  that asks for a tool that does not exist still falls through to the same place. A missing model
+  (`!Engine.ready`) is *not* escalation: that is a different state and escalating there would make
+  the big model the default.
+- **The key** is his, typed on the control screen, and kept in `Secret` — AES-256-GCM with a key the
+  Android keystore holds, ciphertext in app-private prefs. Never in the repo, never logged, never
+  shown back; there is a way in and a way to forget it.
+- **The UI**: a card that shows the exact text about to leave, with ابعت / لأ, and the answer comes
+  back in the conversation under a small label naming the model. `Mind.PendingSend` is deliberately
+  separate from `Mind.Pending`, which is a command: this one is a disclosure.
+- **Rate limit and timeout**: connect 15s, read 90s, one retry only for a 429 whose Retry-After is
+  15s or less, and a floor of one attempt per 3s and 20 an hour (`Escalate.Floor`, tested). Every
+  failure has its own sentence: refused key, retired model id, rate limit, server error, no network.
+- Only `text` reaches `Escalate.ask`. The retrieval block, the terminal transcript, the tool results
+  and the shipping prompt are not reachable from that call, and `EscalateTest` pins that the request
+  body carries one system line and his question and nothing else.
+
+Left before it could ship: his yes. Then the usual dispatch with tag `library-1.0.5`, and the
+release page patched to the 1.0.5 notes (build.yml takes them from the top of CHANGELOG.md).
+
 ## Known small defects, next pass, not urgent
 
 - The command history pill above the terminal garbles Arabic. `TermScreen.kt` builds one string,

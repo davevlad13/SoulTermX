@@ -14,6 +14,9 @@ class SoulApp : Application() {
         com.soultechnologies.soultermx.memory.MindDb.init(this)
         com.soultechnologies.soultermx.radio.RadioMemory.init(this)
         com.soultechnologies.soultermx.control.Control.load()
+        // Escalation settings are read once here, so the mind can ask "is there a key and a
+        // network" without touching disk in the middle of a turn.
+        com.soultechnologies.soultermx.mind.Escalate.load()
         com.soultechnologies.soultermx.sleep.Sleep.install(this)
     }
 }

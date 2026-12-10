@@ -126,6 +126,16 @@ fun ChatScreen() {
                             .padding(11.dp)
                     ) {
                         Column {
+                            // Where the answer came from, when it was not the mind on this phone.
+                            // Its own Text, in the default family: a monospace font has no Arabic
+                            // glyphs and a mixed run gets reordered.
+                            if (line.via.isNotBlank()) {
+                                Text(
+                                    line.via,
+                                    color = Amber, fontSize = 9.sp, lineHeight = 13.sp,
+                                    modifier = Modifier.padding(bottom = 3.dp)
+                                )
+                            }
                             Text(line.text, color = if (mine) Color(0xFFDCE4F7) else Color(0xFFE8EDF9), fontSize = 14.sp, lineHeight = 21.sp)
                             if (line.stats.isNotBlank()) {
                                 Text(
@@ -163,6 +173,40 @@ fun ChatScreen() {
                         ) { Text("نفّذ", color = Color(0xFF06070A), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                         Spacer(Modifier.width(8.dp))
                         TextButton(onClick = { Mind.approve(false) }) { Text("إلغاء", color = Dim, fontSize = 12.sp) }
+                    }
+                }
+            }
+        }
+
+        // A question about to leave the phone. It shows the exact text, because that text is the
+        // whole of what leaves: no files, no scan results, no command output, no history.
+        Mind.pendingSend?.let { p ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = PanelHi),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            ) {
+                Column(Modifier.padding(11.dp)) {
+                    Text("هيبعت السؤال للموديل الكبير على نفيديا", color = Amber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("ده اللي هيتبعت، وبس:", color = Dim, fontSize = 10.sp)
+                    Text(
+                        p.text,
+                        color = Color(0xFFDCE4F7), fontSize = 12.sp,
+                        lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp),
+                    )
+                    Text(
+                        "مفيش حاجة تانية بتخرج: لا ملفات، ولا نتائج مسح، ولا مخرجات أوامر، ولا سجل. الموديل: " + p.model,
+                        color = Dim, fontSize = 9.sp, lineHeight = 13.sp, modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = { Mind.approveSend(true) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Amber),
+                        ) { Text("ابعت", color = Color(0xFF06070A), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(onClick = { Mind.approveSend(false) }) { Text("لأ", color = Dim, fontSize = 12.sp) }
                     }
                 }
             }
