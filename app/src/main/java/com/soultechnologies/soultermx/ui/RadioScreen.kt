@@ -165,14 +165,45 @@ private fun capability(d: Dev): String = when (d) {
 
 // ------------------------------------------------------------------ level 2: one device
 
+/** How long a sighting stays on the screen. The history keeps everything; this keeps the screen. */
+private const val LIVE_WINDOW_MS = 60_000L
+
+/** The most randomized addresses the list will draw at once, so the tab stays responsive. */
+private const val MAX_RANDOM_ROWS = 150
+
+/** True for a locally administered address: a device hiding its own MAC. */
+private fun randomAddress(mac: String): Boolean {
+    val first = mac.substringBefore(':').toIntOrNull(16) ?: return false
+    return (first and 0x02) != 0
+}
+
+@Composable
+private fun GroupHeader(text: String, color: Color) {
+    Text(
+        text, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 8.dp)
+    )
+}
+
 @Composable
 private fun DeviceLevel(onOpenTerminal: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val d = Target.dev ?: return
     val items = Target.list(d)
-    val aps = items.filter { it.isAp }.sortedByDescending { it.rssi }
-    val others = items.filter { !it.isAp }.sortedByDescending { it.rssi }
+    val now = System.currentTimeMillis()
+    // What is in range now, not everything heard since the card was plugged in. He was looking at
+    // 991 rows and could not read them; a row that stops being heard drops off after a minute, and
+    // the rest stays in the history.
+    val live = items.filter { now - it.lastSeen <= LIVE_WINDOW_MS }
+    val aps = live.filter { it.isAp }.sortedByDescending { it.rssi }
+    val devices = live.filter { !it.isAp }.sortedByDescending { it.rssi }
+    // A locally administered address is a phone hiding its own MAC. They are the hundreds of rows,
+    // they are not hundreds of phones, and they belong in one group with a count rather than in the
+    // list he has to scroll.
+    val random = devices.filter { randomAddress(it.mac) }
+    val real = devices.filter { !randomAddress(it.mac) }
+    var showRandom by remember { mutableStateOf(false) }
     var exportPath by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
@@ -225,21 +256,39 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
         if (d == Dev.Internal) ConnectRow(ctx)
 
         Text(
-            "${aps.size} شبكة · ${others.size} جهاز",
+            "شبكات ${aps.size} · أجهزة ${real.size} · عناوين مخفية ${random.size}",
             color = Violet, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+        )
+        Text(
+            "اللي في المدى دلوقتي · آخر ٦٠ ثانية · اللي يبعد يسقط من هنا ويفضل في السجل",
+            color = Dim, fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp)
         )
 
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(aps) { o -> NetRow(o) { Target.enter(o) } }
-            if (others.isNotEmpty()) {
+            if (aps.isNotEmpty()) {
+                item { GroupHeader("شبكات (${aps.size})", Mint) }
+                items(aps) { o -> NetRow(o) { Target.enter(o) } }
+            }
+            if (real.isNotEmpty()) {
+                item { GroupHeader("أجهزة معروفة (${real.size})", Violet) }
+                items(real) { o -> NetRow(o) { Target.enter(o) } }
+            }
+            if (random.isNotEmpty()) {
                 item {
-                    Text(
-                        "أجهزة حواليها${if (Target.seesClients()) "" else " (الكارت بس بيشوفها)"}",
-                        color = Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp)
-                    )
+                    Row(
+                        Modifier.fillMaxWidth().clickable { showRandom = !showRandom }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "عناوين مخفية (${random.size})",
+                            color = Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(if (showRandom) "اخفي" else "اعرض", color = Dim, fontSize = 11.sp)
+                    }
                 }
-                items(others) { o -> NetRow(o) { Target.enter(o) } }
+                if (showRandom) items(random.take(MAX_RANDOM_ROWS)) { o -> NetRow(o) { Target.enter(o) } }
             }
         }
     }
@@ -290,8 +339,11 @@ private fun NetRow(o: Obs, onTap: () -> Unit) {
             // name when there is one and nothing when there is not.
             val name = o.ssid?.takeIf { it.isNotBlank() } ?: if (o.isAp) "شبكة مخفية" else null
             if (name != null) Text(name, color = Color(0xFFE8EDF9), fontSize = 13.sp)
+            // The whole line is isolated, not just the number: in the Arabic layout a MAC's last
+            // octet was being torn off and moved to the end of the line, which is what "ch 11:34"
+            // was - the 34 belonged to the address, never to the channel.
             Text(
-                "${o.mac} · ${o.kind}" + (Channels.legal(o.channel ?: 0)?.let { " · ch $it" } ?: ""),
+                Bidi.isolate("${o.mac} · ${o.kind}" + (Channels.legal(o.channel ?: 0)?.let { " · ch $it" } ?: "")),
                 color = Dim, fontSize = 10.sp
             )
         }
