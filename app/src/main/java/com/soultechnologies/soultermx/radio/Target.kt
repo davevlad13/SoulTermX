@@ -9,6 +9,13 @@ import com.soultechnologies.soultermx.Env
 import com.soultechnologies.soultermx.radio.wardrive.Channels
 import com.soultechnologies.soultermx.radio.wardrive.RxSignal
 import com.soultechnologies.soultermx.radio.wardrive.UsbBeast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * One radio the phone has.
@@ -63,6 +70,9 @@ object Target {
 
     enum class Level { DEVICES, DEVICE, NET }
 
+    /** A scan longer than this is treated as dead, so its button cannot stay disabled forever. */
+    private const val SCAN_MAX_MS = 90_000L
+
     var level by mutableStateOf(Level.DEVICES)
         private set
     var dev by mutableStateOf<Dev?>(null)
@@ -72,7 +82,75 @@ object Target {
 
     /** Scanning is one at a time, like the session: the radio cannot be in two places. */
     var busy by mutableStateOf(false)
+        private set
     var note by mutableStateOf("")
+
+    /**
+     * When the scan started. A scan that dies without finishing must not be able to leave the
+     * button disabled forever, which is exactly what happened when the scan was launched from a
+     * screen's coroutine scope and that screen was torn down under it.
+     */
+    private var busySince = 0L
+
+    /** How long the current scan has been running, or -1 when nothing is scanning. */
+    fun busyAgeMs(): Long = if (busy) System.currentTimeMillis() - busySince else -1L
+
+    /** True while a scan is running and has not overrun. A stuck scan reads as not scanning. */
+    fun scanning(): Boolean = busy && busyAgeMs() <= SCAN_MAX_MS
+
+    private val scanScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var scanJob: Job? = null
+
+    /**
+     * Which scan is current. A scan that is cancelled or superseded still runs to the end of its
+     * blocking read, and it must not clear the flag of the scan he started after it.
+     */
+    @Volatile private var scanToken = 0
+
+    /**
+     * One scan, owned here and not by a screen.
+     *
+     * The screen that starts a scan is thrown away on the next frame when the level changes, and a
+     * coroutine launched from its scope is cancelled at that point: the blocking scan ran on, but
+     * nothing after it did, so the results were dropped and [busy] stayed true for the life of the
+     * process. Every scan button after that was disabled and read "listening".
+     */
+    fun scan(d: Dev, ctx: Context, seconds: Int) {
+        if (scanning()) return
+        busy = true
+        busySince = System.currentTimeMillis()
+        note = "بسمح على " + d.ar + "…"
+        val token = ++scanToken
+        scanJob = scanScope.launch {
+            try {
+                val items = Radio.scanDevice(d, ctx, seconds)
+                if (!isActive) return@launch
+                put(d, items)
+                note = Radio.note.ifBlank { if (items.isEmpty()) "مفيش نتايج في آخر مسح." else "" }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                note = "المسح وقع: " + (t.message ?: t.javaClass.simpleName)
+            } finally {
+                if (scanToken == token) {
+                    busy = false
+                    busySince = 0L
+                    scanJob = null
+                }
+            }
+        }
+    }
+
+    /** Stop the scan he can see running. The card is stopped with it; a watch is left alone. */
+    fun cancelScan() {
+        scanToken++
+        scanJob?.cancel()
+        scanJob = null
+        busy = false
+        busySince = 0L
+        if (dev is Dev.Usb && !Radio.watchOn) runCatching { Radio.stop(Env.app) }
+        note = "وقفت المسح."
+    }
 
     private val results = mutableStateMapOf<String, List<Obs>>()
     private val scannedAt = mutableStateMapOf<String, Long>()

@@ -84,9 +84,7 @@ fun RadioScreen(onOpenTerminal: () -> Unit = {}) {
 @Composable
 private fun DevicesLevel() {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val devices = Target.devices(ctx)
-    var note by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Text("الأجهزة", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -101,18 +99,10 @@ private fun DevicesLevel() {
                 DeviceRow(d) {
                     Target.enter(d)
                     // A device with nothing in it yet gets its first scan without another tap.
-                    if (Target.list(d).isEmpty() && !Target.busy) {
-                        Target.busy = true
-                        note = "بمسح على ${d.ar}…"
-                        Target.note = note
-                        scope.launch {
-                            val items = withContext(Dispatchers.IO) { Radio.scanDevice(d, ctx, 8) }
-                            Target.put(d, items)
-                            Target.busy = false
-                            note = ""
-                            Target.note = Radio.note
-                        }
-                    }
+                    // The scan belongs to Target, not to this screen: this composition is thrown
+                    // away on the next frame when the level changes, and a scan launched from here
+                    // was cancelled mid-flight, which left the device screen's button disabled.
+                    if (Target.list(d).isEmpty() && !Target.scanning()) Target.scan(d, ctx, 8)
                 }
             }
         }
@@ -122,7 +112,7 @@ private fun DevicesLevel() {
             "$memory شبكة و${RadioMemory.countDevices()} جهاز في الذاكرة · الأقدم والأحدث محفوظين",
             color = Dim, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp)
         )
-        if (note.isNotBlank()) Text(note, color = Amber, fontSize = 11.sp)
+        if (Target.note.isNotBlank()) Text(Target.note, color = Amber, fontSize = 11.sp)
     }
 }
 
@@ -193,18 +183,18 @@ private fun GroupHeader(text: String, color: Color) {
 @Composable
 private fun DeviceLevel(onOpenTerminal: () -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val d = Target.dev ?: return
     // The window belongs to a live watch, not to the screen. With the scan stopped, the last
     // results stay and say how old they are: an empty screen a minute after the scan finished
     // looks broken, and it cannot be told apart from "nothing was found".
     val watching = Radio.watchOn
+    val scanning = Target.scanning()
     // A watch writes into the radio's own live list, not into the last scan's result, so that is
     // the list to draw while it is running.
     val items = if (watching) Radio.live else Target.list(d)
     var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(watching) {
-        while (watching) {
+    LaunchedEffect(watching, scanning) {
+        while (watching || Target.scanning()) {
             delay(1000)
             tick++
         }
@@ -248,26 +238,38 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
         }
         Text(capability(d), color = Dim, fontSize = 11.sp, lineHeight = 16.sp)
 
+        // What the card is doing right now, before any button: a dead screen with no reason on it
+        // is what he was left holding.
+        if (d is Dev.Usb) {
+            val present = Target.hasCard(ctx)
+            val permitted = Target.cardPermission(ctx)
+            Text(
+                when {
+                    !present -> "الكارت مش متوصل دلوقتي — وصّله بالـOTG وارجع للشاشة."
+                    !permitted -> "الكارت متوصل بس محتاج إذن — دوس امسح ووافق على الرسالة."
+                    else -> "الكارت متوصل وجاهز."
+                },
+                color = if (present && permitted) Mint else Amber,
+                fontSize = 10.sp
+            )
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            // A control, not a status. It starts a scan, the same button stops it, and it is never
+            // disabled: the old one was drawn greyed out and labelled "بسمع…" whenever a scan was
+            // in flight, and when a scan died mid-flight it stayed like that for the life of the
+            // process, so there was no scan button to press at all.
             Button(
                 onClick = {
-                    if (Target.busy) return@Button
-                    Target.busy = true
-                    Target.note = "بسمح على ${d.ar}…"
-                    scope.launch {
-                        val list = withContext(Dispatchers.IO) { Radio.scanDevice(d, ctx, 12) }
-                        Target.put(d, list)
-                        // The scan knows why it came back empty - permission refused, radio off,
-                        // nothing out there. Without this line all three read as "0".
-                        Target.note = Radio.note.ifBlank {
-                            if (list.isEmpty()) "مفيش نتايج في آخر مسح." else ""
-                        }
-                        Target.busy = false
-                    }
+                    if (scanning) Target.cancelScan() else Target.scan(d, ctx, 12)
                 },
-                enabled = !Target.busy,
-                colors = ButtonDefaults.buttonColors(containerColor = Mint)
-            ) { Text(if (Target.busy) "بسمع…" else "امسح ١٢ ثانية", color = Ink, fontSize = 12.sp) }
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (scanning) Amber else Mint,
+                    contentColor = Ink
+                )
+            ) {
+                Text(if (scanning) "وقّف المسح" else "امسح ١٢ ثانية", fontSize = 12.sp)
+            }
 
             // Watch is the Wi-Fi poller. On the Bluetooth and cellular screens it would start a
             // Wi-Fi watch and label it as theirs, so it is not offered there until those screens
@@ -291,6 +293,9 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
             }
         }
         if (Target.note.isNotBlank()) Text(Target.note, color = Amber, fontSize = 11.sp)
+        if (scanning) {
+            Text("بسمع · ${Target.busyAgeMs() / 1000} ثانية من ١٢", color = Amber, fontSize = 11.sp)
+        }
         exportPath?.let { Text("اتحفظ: $it", color = Mint, fontSize = 10.sp) }
 
         if (d == Dev.Internal) ConnectRow(ctx)
