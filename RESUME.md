@@ -149,3 +149,22 @@ sha256 matches `ModelConfig.kt`.
   state, so the strip is right on re-entry.
 - Not proven: this is uncompiled. No build has been dispatched since 1.0.4, and none may be until
   he says so.
+
+## Build plan for the devices work (designed Dec 10, nothing built)
+
+`docs/devices-drilldown.md` is the design Ahmed asked for at 12:18pm: tap a device, tap a network,
+act inside it. It goes into the build as five steps, each shippable alone, none of which needs
+transmit, root, a new permission or a new dependency:
+
+1. `Target` (the one pin: device, optionally a network) + three levels + per-device lists, so the
+   phone's radio and the card stop writing into one list. `radio/Target.kt`, `ui/DevicesScreen.kt`,
+   `ui/DeviceScreen.kt`, `ui/NetScreen.kt` are new; `Radio.kt` keeps results per device;
+   `RadioScreen.kt` becomes the device list.
+2. Network detail from `RadioMemory` (BSSID, channel, RSSI history, clients, first/last seen).
+3. Scoped actions: the pin as `ST_DEVICE`/`ST_IFACE`/`ST_BSSID`/`ST_CH`/`ST_SSID` in
+   `Session.envFor()`, a pin line in the terminal strip, a run box, a copy block.
+4. Channel lock and scoped listen on the card (`UsbBeast.setLock`), scoped export.
+5. Mind scoping: the pin injected into the user turn, an optional target on `radio_scan`/`radio_now`.
+
+`Target` is an object, not screen state, for the same reason `TermSurface` is: the tab is thrown
+away on every switch, so anything that must survive a switch cannot live in the composition.
