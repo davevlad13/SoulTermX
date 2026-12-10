@@ -162,7 +162,11 @@ object Mind {
         // prompt byte-identical, exactly like the library block above.
         val injected = runCatching { Session.inject(guided) }.getOrElse { guided }
 
-        val turn = injected
+        // 1d) what he is inside on the radio screen, in the same slot: one line appended to the
+        // user turn, so the frozen system prompt stays byte-identical.
+        val turn = runCatching {
+            com.soultechnologies.soultermx.radio.Target.inject(injected)
+        }.getOrElse { injected }
 
         // 2) talk about the radio is not a command to it: answer in words, never fire a tool
         if (Router.noTool(text)) {

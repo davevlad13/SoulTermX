@@ -23,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.soultechnologies.soultermx.Debian
 import com.soultechnologies.soultermx.radio.Dev
 import com.soultechnologies.soultermx.radio.Obs
 import com.soultechnologies.soultermx.radio.RadioMemory
@@ -48,6 +51,11 @@ import com.soultechnologies.soultermx.radio.Target
 import com.soultechnologies.soultermx.radio.wardrive.Channels
 import com.soultechnologies.soultermx.radio.wardrive.RxSignal
 import com.soultechnologies.soultermx.radio.wardrive.UsbBeast
+import com.soultechnologies.soultermx.term.Session
+import com.soultechnologies.soultermx.tools.SysTools
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 
 /**
@@ -59,12 +67,12 @@ import kotlinx.coroutines.delay
  * so leaving the tab and coming back lands him where he was.
  */
 @Composable
-fun RadioScreen() {
+fun RadioScreen(onOpenTerminal: () -> Unit = {}) {
     BackHandler(enabled = Target.level != Target.Level.DEVICES) { Target.up() }
     when (Target.level) {
         Target.Level.DEVICES -> DevicesLevel()
         Target.Level.DEVICE -> DeviceLevel()
-        Target.Level.NET -> NetLevel()
+        Target.Level.NET -> NetLevel(onOpenTerminal)
     }
 }
 
@@ -382,11 +390,15 @@ private fun NetRow(o: Obs, indent: Boolean = false, onTap: () -> Unit) {
 // ------------------------------------------------------------------ level 3: one network
 
 @Composable
-private fun NetLevel() {
+private fun NetLevel(onOpenTerminal: () -> Unit) {
     val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     val d = Target.dev ?: return
     val n = Target.net ?: return
     var copied by remember(n) { mutableStateOf(false) }
+    var asking by remember(n) { mutableStateOf(false) }
+    var command by remember(n) { mutableStateOf("") }
+    var note by remember(n) { mutableStateOf("") }
     val title = n.ssid?.takeIf { it.isNotBlank() } ?: when {
         n.kind == "CELL" -> "برج محمول"
         n.kind == "BLE" -> "جهاز بلوتوث"
@@ -404,9 +416,88 @@ private fun NetLevel() {
         }
         val age = ((System.currentTimeMillis() - n.lastSeen).coerceAtLeast(0)) / 1000
         Text(if (n.lastSeen > 0) "اتشاف قبل $age ثانية" else "وقت الرصد مش معروف", color = Dim, fontSize = 11.sp)
-        TextButton(onClick = {
-            clipboard.setText(AnnotatedString(Target.copyBlock(d, n)))
-            copied = true
-        }) { Text(if (copied) "اتنسخت التفاصيل" else "انسخ التفاصيل", color = Mint) }
+        // What the buttons below act on, said on the screen instead of assumed: this network, seen
+        // through this device. Every action underneath is pinned to exactly that.
+        val ch = if (n.kind == "WIFI") Channels.legal(n.channel ?: 0) else null
+        Text(
+            "الجلسة متثبتة على $title · ${d.ar}" + (ch?.let { " · قناة $it" } ?: ""),
+            color = Violet, fontSize = 11.sp, lineHeight = 16.sp,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            Button(
+                onClick = {
+                    // Starting a shell touches the filesystem and the pty: never on the main thread.
+                    scope.launch {
+                        if (Debian.isInstalled()) Session.shell = SysTools.Shell.DEBIAN
+                        withContext(Dispatchers.IO) { Session.start() }
+                        onOpenTerminal()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Mint)
+            ) { Text("افتح شل هنا", color = Ink, fontSize = 12.sp) }
+
+            Button(
+                onClick = {
+                    if (!Debian.isInstalled()) {
+                        note = "ديبيان مش متثبت على الجهاز — ثبّته من تبويب التحكم الأول."
+                    } else {
+                        scope.launch {
+                            Session.shell = SysTools.Shell.DEBIAN
+                            withContext(Dispatchers.IO) { Session.start(SysTools.Shell.DEBIAN) }
+                            onOpenTerminal()
+                        }
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+            ) { Text("افتح ديبيان هنا", fontSize = 12.sp) }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            Button(
+                onClick = {
+                    // The box opens with the pin already in it, so what runs is what he can see.
+                    command = Target.envPrefix()
+                    asking = !asking
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+            ) { Text("شغّل أمر…", fontSize = 12.sp) }
+
+            Button(
+                onClick = {
+                    clipboard.setText(AnnotatedString(Target.copyBlock(d, n)))
+                    copied = true
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+            ) { Text(if (copied) "اتنسخت التفاصيل" else "انسخ التفاصيل", color = Mint, fontSize = 12.sp) }
+        }
+
+        if (asking) {
+            OutlinedTextField(
+                value = command,
+                onValueChange = { command = it },
+                label = { Text("الأمر، بيشتغل على $title", fontSize = 10.sp) },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        val cmd = command.trim()
+                        if (cmd.isNotBlank()) {
+                            scope.launch { withContext(Dispatchers.IO) { Session.runMine(cmd) } }
+                            note = "اتبعت للطرفية، مربوط بـ $title."
+                            asking = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Mint)
+                ) { Text("شغّل", color = Ink, fontSize = 12.sp) }
+                TextButton(onClick = { asking = false }) { Text("إلغاء", color = Dim, fontSize = 12.sp) }
+            }
+        }
+
+        if (note.isNotBlank()) {
+            Text(note, color = Amber, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp))
+        }
     }
 }

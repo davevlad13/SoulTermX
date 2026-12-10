@@ -201,6 +201,51 @@ object Target {
     fun cardPermission(ctx: Context, d: Dev.Usb): Boolean =
         UsbBeast.findAdapter(ctx, d.path)?.let { UsbBeast.hasPermission(ctx, it) } ?: false
 
+    /** The pin in his words: the device, and the network when he is inside one. */
+    fun line(): String {
+        val d = dev ?: return ""
+        val n = net
+        if (n == null) return d.ar + " · " + d.sub
+        val name = n.ssid?.takeIf { it.isNotBlank() } ?: if (n.isAp) "شبكة مخفية" else "جهاز"
+        val sb = StringBuilder()
+        sb.append(d.ar).append(" · ").append(name)
+        sb.append(" (").append(n.mac).append(")")
+        Channels.legal(n.channel ?: 0)?.let { sb.append(" · ch ").append(it) }
+        return sb.toString()
+    }
+
+    /**
+     * The pin as environment, so the shell, a command and the mind all mean the same thing by
+     * "here". Passed to the pty when it starts, and used as an `env` prefix for one command in a
+     * session that was already running before he picked this network.
+     */
+    fun env(): Array<String> {
+        val d = dev ?: return emptyArray()
+        val out = ArrayList<String>()
+        out.add("ST_DEVICE=" + d.key)
+        if (d is Dev.Usb && d.chipset.isNotBlank()) out.add("ST_CHIP=" + d.chipset)
+        val n = net ?: return out.toTypedArray()
+        n.ssid?.takeIf { it.isNotBlank() }?.let { out.add("ST_SSID=" + it) }
+        out.add("ST_BSSID=" + n.mac)
+        Channels.legal(n.channel ?: 0)?.let { out.add("ST_CH=" + it) }
+        if (RxSignal.known(n.rssi)) out.add("ST_RSSI=" + n.rssi)
+        return out.toTypedArray()
+    }
+
+    /** The same pin as a prefix for one command: `env ST_BSSID=… ST_CH=… <his command>`. */
+    fun envPrefix(): String {
+        val vars = env()
+        if (vars.isEmpty()) return ""
+        return "env " + vars.joinToString(" ") + " "
+    }
+
+    /** The pin appended to the mind's user turn, so a scoped question gets a scoped answer. */
+    fun inject(text: String): String {
+        val l = line()
+        if (l.isBlank()) return text
+        return text + "\n\nهو دلوقتي جوه: " + l
+    }
+
     /** Plain observation metadata, not a command. */
     fun copyBlock(d: Dev, n: Obs): String = buildString {
         appendLine("radio: ${d.ar} (${d.sub})")
@@ -215,5 +260,8 @@ object Target {
         }
         appendLine("signal: ${RxSignal.show(n.rssi)}")
         if (n.lastSeen > 0) appendLine("observed: ${java.util.Date(n.lastSeen)}")
+        // What the shell, Debian and the command box are pinned to for this network. Metadata,
+        // not a command: the session variables are named, nothing is wrapped around his typing.
+        appendLine("scoped: " + env().joinToString(" "))
     }
 }

@@ -234,7 +234,7 @@ object Session {
         "TMPDIR=${Env.tmp.path}",
         "TERM=xterm-256color",
         "LANG=en_US.UTF-8",
-    )
+    ) + com.soultechnologies.soultermx.radio.Target.env()
 
     private fun ensure(which: SysTools.Shell): Channel? {
         channels[which]?.let { if (it.alive) return it else { it.close(); channels.remove(which) } }
