@@ -68,12 +68,12 @@ object Escalate {
         model = prefs.getString("model", DEFAULT_MODEL)?.takeIf { it.isNotBlank() } ?: DEFAULT_MODEL
     }
 
-    fun setEnabled(on: Boolean) {
+    fun enable(on: Boolean) {
         enabled = on
         prefs.edit().putBoolean("enabled", on).apply()
     }
 
-    fun setModel(id: String) {
+    fun useModel(id: String) {
         val v = id.trim().ifBlank { DEFAULT_MODEL }
         model = v
         prefs.edit().putString("model", v).apply()

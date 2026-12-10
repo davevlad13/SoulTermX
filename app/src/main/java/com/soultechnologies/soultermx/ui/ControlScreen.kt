@@ -271,7 +271,7 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
                 Text("اسأل موديل أكبر لما العقل المحلي يقف", color = Color(0xFFE8EDF9), fontSize = 12.sp)
                 Text("بيبعت سؤالك بس — مفيش أي حاجة تانية من التليفون", color = Dim, fontSize = 9.sp)
             }
-            Switch(checked = Escalate.enabled, onCheckedChange = { Escalate.setEnabled(it) })
+            Switch(checked = Escalate.enabled, onCheckedChange = { Escalate.enable(it) })
         }
 
         if (Escalate.keyPresent()) {
@@ -313,7 +313,7 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
             Button(
-                onClick = { Escalate.setModel(modelId); modelId = Escalate.model },
+                onClick = { Escalate.useModel(modelId); modelId = Escalate.model },
                 colors = ButtonDefaults.buttonColors(containerColor = Mint),
             ) { Text("احفظ الاسم", color = Ink, fontSize = 11.sp) }
             TextButton(onClick = {
