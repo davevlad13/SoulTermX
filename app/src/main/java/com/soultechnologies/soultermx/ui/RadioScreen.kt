@@ -1,6 +1,11 @@
 package com.soultechnologies.soultermx.ui
 
+import android.content.Context
+import android.net.wifi.WifiConfiguration
+import android.net.wifi.WifiManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,128 +24,528 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.soultechnologies.soultermx.Debian
+import com.soultechnologies.soultermx.radio.Dev
 import com.soultechnologies.soultermx.radio.Obs
 import com.soultechnologies.soultermx.radio.Radio
 import com.soultechnologies.soultermx.radio.RadioMemory
+import com.soultechnologies.soultermx.radio.Target
+import com.soultechnologies.soultermx.term.Session
+import com.soultechnologies.soultermx.tools.SysTools
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.withContext
+
+/**
+ * The radio, as three levels he can walk into.
+ *
+ * Level one is the devices the phone actually has. Level two is one device's own list, so the
+ * phone's radio and the card never write into the same place again. Level three is one network,
+ * with actions scoped to it: the shell and Debian open pinned to it, a command runs against it, the
+ * card can sit on its channel. Everything reads [Target], which is an object and not screen state,
+ * so leaving the tab and coming back lands him where he was.
+ */
+@Composable
+fun RadioScreen(onOpenTerminal: () -> Unit = {}) {
+    BackHandler(enabled = Target.level != Target.Level.DEVICES) { Target.up() }
+    when (Target.level) {
+        Target.Level.DEVICES -> DevicesLevel()
+        Target.Level.DEVICE -> DeviceLevel(onOpenTerminal)
+        Target.Level.NET -> NetLevel(onOpenTerminal)
+    }
+}
+
+// ------------------------------------------------------------------ level 1: the devices
 
 @Composable
-fun RadioScreen() {
+private fun DevicesLevel() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
+    val devices = Target.devices(ctx)
     var note by remember { mutableStateOf("") }
-    var exportPath by remember { mutableStateOf<String?>(null) }
-    val eye = remember { Radio.eye(ctx) }
-    val hasUsb = remember { Radio.hasAdapter(ctx) }
-    val live: List<Obs> = Radio.live
-    var remembered by remember { mutableStateOf(RadioMemory.countNets()) }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Card(colors = CardDefaults.cardColors(containerColor = PanelHi), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(9.dp).background(if (hasUsb) Mint else Amber, RoundedCornerShape(5.dp)))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (hasUsb) "العين: محول USB — إطارات خام" else "العين: راديو الأندرويد — شبكات ظاهرة بس",
-                        color = if (hasUsb) Mint else Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (hasUsb) "الكارت بيسمع البروب ريكوستس، فبيشوف أجهزة مش متصلة بأي شبكة. الإرسال مش مدعوم على المسار ده."
-                    else "من غير كارت: أسماء الشبكات، الإشارة، تاريخ الأجهزة بالبلوتوث. الأجهزة المخفية محتاجة كارت.",
-                    color = Dim, fontSize = 11.sp, lineHeight = 17.sp
-                )
-                if (Radio.adapterName.isNotBlank()) {
-                    Text("الكارت: ${Radio.adapterName}", color = Dim, fontSize = 11.sp)
+        Text("الأجهزة", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(
+            "كل راديو لوحده، وبقائمة لوحده. دوس على واحد تدخله وتشوف اللي هو شايفه بس.",
+            color = Dim, fontSize = 11.sp, lineHeight = 16.sp,
+            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+        )
+
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(devices) { d ->
+                DeviceRow(d) {
+                    Target.enter(d)
+                    // A device with nothing in it yet gets its first scan without another tap.
+                    if (Target.list(d).isEmpty() && !Target.busy) {
+                        Target.busy = true
+                        note = "بمسح على ${d.ar}…"
+                        scope.launch {
+                            val items = withContext(Dispatchers.IO) { Radio.scanDevice(d, ctx, 8) }
+                            Target.put(d, items)
+                            Target.busy = false
+                            note = ""
+                        }
+                    }
                 }
             }
         }
 
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = {
-                    if (busy) return@Button
-                    busy = true
-                    note = "بسمع 15 ثانية…"
-                    scope.launch {
-                        val (e, items) = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                            Radio.scanOnce(ctx, 15, true)
-                        }
-                        note = "${e.short} · ${items.count { it.isAp }} شبكة · ${items.count { !it.isAp }} جهاز"
-                        remembered = RadioMemory.countNets()
-                        busy = false
-                    }
-                },
-                enabled = !busy,
-                colors = ButtonDefaults.buttonColors(containerColor = Mint)
-            ) { Text(if (busy) "بسمع…" else "مسح 15 ثانية", color = Ink, fontSize = 13.sp) }
+        val memory = RadioMemory.countNets()
+        Text(
+            "$memory شبكة و${RadioMemory.countDevices()} جهاز في الذاكرة · الأقدم والأحدث محفوظين",
+            color = Dim, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp)
+        )
+        if (note.isNotBlank()) Text(note, color = Amber, fontSize = 11.sp)
+    }
+}
 
-            Button(
-                onClick = {
-                    if (Radio.running) Radio.stop(ctx) else Radio.startWatching(ctx, true)
-                    note = if (Radio.running) "مراقبة مستمرة شغالة" else "وقفت"
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
-            ) { Text(if (Radio.running) "وقّف" else "مراقبة مستمرة", fontSize = 13.sp) }
+@Composable
+private fun DeviceRow(d: Dev, onTap: () -> Unit) {
+    val ctx = LocalContext.current
+    val count = Target.list(d).size
+    val age = Target.ageMs(d)
+    val (state, color) = when (d) {
+        is Dev.Usb -> {
+            val perm = Target.cardPermission(ctx)
+            if (perm) "متصل" to Mint else "محتاج إذن" to Amber
         }
-
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = {
-                    exportPath = Radio.saveCsv()
-                    remembered = RadioMemory.countNets()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
-            ) { Text("تصدير WiGLE", fontSize = 13.sp) }
-            Text(
-                "$remembered شبكة في الذاكرة · ${RadioMemory.countDevices()} جهاز",
-                color = Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp)
-            )
-        }
-        exportPath?.let { Text("اتحفظ: $it", color = Mint, fontSize = 11.sp) }
-        if (note.isNotBlank()) Text(note, color = Dim, fontSize = 11.sp)
-
-        Spacer(Modifier.height(8.dp))
-        Text("شايف دلوقتي (${live.size})", color = Violet, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(live.sortedByDescending { it.rssi }) { o ->
-                Row(
-                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            o.ssid?.takeIf { it.isNotBlank() } ?: if (o.isAp) "شبكة مخفية" else (o.ssid ?: "جهاز"),
-                            color = Color(0xFFE8EDF9), fontSize = 13.sp
-                        )
-                        Text(
-                            "${o.mac} · ${o.kind}${if (o.channel != null) " · ch ${o.channel}" else ""}",
-                            color = Dim, fontSize = 10.sp
-                        )
-                    }
-                    Text("${o.rssi} dBm", color = if (o.rssi > -70) Mint else Amber, fontSize = 11.sp)
-                }
+        Dev.Internal -> "شغال" to Mint
+        Dev.Bluetooth -> "شغال" to Mint
+        Dev.Cell -> "شغالة" to Mint
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = PanelHi), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().clickable { onTap() }.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).background(color, RoundedCornerShape(5.dp)))
+                Spacer(Modifier.width(8.dp))
+                Text(d.ar, color = Color(0xFFE8EDF9), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(6.dp))
+                Text(d.sub, color = Dim, fontSize = 10.sp)
+                Spacer(Modifier.weight(1f))
+                Text(state, color = color, fontSize = 10.sp)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(capability(d), color = Dim, fontSize = 11.sp, lineHeight = 16.sp)
+            if (count > 0) {
+                val ago = if (age >= 0) " · قبل ${age / 1000} ثانية" else ""
+                Text("$count حاجة في القائمة$ago", color = Violet, fontSize = 10.sp)
             }
         }
     }
+}
+
+private fun capability(d: Dev): String = when (d) {
+    Dev.Internal -> "شبكات ظاهرة بس · مسح جديد كل ٣٠ ثانية · تقدر توصّل وتفصل"
+    Dev.Bluetooth -> "إعلانات البلوتوث · الأجهزة حواليها · قراءة بس"
+    Dev.Cell -> "أبراج المحمول وإشارتها · قراءة بس"
+    is Dev.Usb -> "إطارات خام · البروب والأجهزة المخفية والأجهزة المتصلة · الإرسال مش مدعوم"
+}
+
+// ------------------------------------------------------------------ level 2: one device
+
+@Composable
+private fun DeviceLevel(onOpenTerminal: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val d = Target.dev ?: return
+    val items = Target.list(d)
+    val aps = items.filter { it.isAp }.sortedByDescending { it.rssi }
+    val others = items.filter { !it.isAp }.sortedByDescending { it.rssi }
+    var exportPath by remember { mutableStateOf<String?>(null) }
+
+    Column(Modifier.fillMaxSize().padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { Target.up() }) { Text("←", color = Mint, fontSize = 18.sp) }
+            Text(d.ar, color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Spacer(Modifier.width(6.dp))
+            Text(d.sub, color = Dim, fontSize = 10.sp)
+            Spacer(Modifier.weight(1f))
+            val age = Target.ageMs(d)
+            if (age >= 0) Text("قبل ${age / 1000}ث", color = Dim, fontSize = 10.sp)
+        }
+        Text(capability(d), color = Dim, fontSize = 11.sp, lineHeight = 16.sp)
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            Button(
+                onClick = {
+                    if (Target.busy) return@Button
+                    Target.busy = true
+                    Target.note = "بسمح على ${d.ar}…"
+                    scope.launch {
+                        val list = withContext(Dispatchers.IO) { Radio.scanDevice(d, ctx, 12) }
+                        Target.put(d, list)
+                        Target.busy = false
+                    }
+                },
+                enabled = !Target.busy,
+                colors = ButtonDefaults.buttonColors(containerColor = Mint)
+            ) { Text(if (Target.busy) "بسمع…" else "امسح ١٢ ثانية", color = Ink, fontSize = 12.sp) }
+
+            Button(
+                onClick = {
+                    if (Radio.running) Radio.stop(ctx)
+                    else Radio.startWatching(ctx, includeBluetooth = d == Dev.Bluetooth)
+                    Target.note = if (Radio.running) "مراقبة مستمرة شغالة" else "وقفت"
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+            ) { Text(if (Radio.running) "وقّف" else "راقب", fontSize = 12.sp) }
+
+            if (d is Dev.Usb || d == Dev.Internal) {
+                Button(
+                    onClick = { exportPath = Radio.saveCsv() },
+                    colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+                ) { Text("WiGLE", fontSize = 12.sp) }
+            }
+        }
+        if (Target.note.isNotBlank()) Text(Target.note, color = Amber, fontSize = 11.sp)
+        exportPath?.let { Text("اتحفظ: $it", color = Mint, fontSize = 10.sp) }
+
+        if (d == Dev.Internal) ConnectRow(ctx)
+
+        Text(
+            "${aps.size} شبكة · ${others.size} جهاز",
+            color = Violet, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+        )
+
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(aps) { o -> NetRow(o) { Target.enter(o) } }
+            if (others.isNotEmpty()) {
+                item {
+                    Text(
+                        "أجهزة حواليها${if (Target.seesClients()) "" else " (الكارت بس بيشوفها)"}",
+                        color = Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                items(others) { o -> NetRow(o) { Target.enter(o) } }
+            }
+        }
+    }
+}
+
+@Composable
+@Suppress("DEPRECATION")
+private fun ConnectRow(ctx: Context) {
+    val wm = remember {
+        runCatching { ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager }.getOrNull()
+    }
+    val current = remember {
+        runCatching { wm?.connectionInfo?.ssid?.trim('"') }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+        Text(
+            if (current != null) "متصل بـ: $current" else "مش متصل بأي شبكة",
+            color = if (current != null) Mint else Dim, fontSize = 11.sp
+        )
+        Spacer(Modifier.weight(1f))
+        if (current != null) {
+            TextButton(onClick = {
+                val ok = runCatching { wm?.disconnect() ?: false }.getOrDefault(false)
+                Target.note = if (ok) "اتبعت طلب الفصل عن $current" else "أندرويد رفض الفصل"
+            }) { Text("افصل", color = Amber, fontSize = 11.sp) }
+        }
+        TextButton(onClick = {
+            val on = runCatching { wm?.isWifiEnabled ?: false }.getOrDefault(false)
+            val ok = runCatching { wm?.setWifiEnabled(!on) ?: false }.getOrDefault(false)
+            Target.note = when {
+                !ok -> "أندرويد رفض ${if (on) "يقفل" else "يفتح"} الواي فاي"
+                on -> "اتبعت طلب قفل الواي فاي"
+                else -> "اتبعت طلب فتح الواي فاي"
+            }
+        }) { Text(if (runCatching { wm?.isWifiEnabled ?: false }.getOrDefault(false)) "اقفل الواي فاي" else "افتح الواي فاي", color = Mint, fontSize = 11.sp) }
+    }
+}
+
+@Composable
+private fun NetRow(o: Obs, onTap: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp))
+            .clickable { onTap() }.padding(9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                o.ssid?.takeIf { it.isNotBlank() } ?: if (o.isAp) "شبكة مخفية" else "جهاز",
+                color = Color(0xFFE8EDF9), fontSize = 13.sp
+            )
+            Text(
+                "${o.mac} · ${o.kind}${if (o.channel != null) " · ch ${o.channel}" else ""}",
+                color = Dim, fontSize = 10.sp
+            )
+        }
+        Text("${o.rssi} dBm", color = if (o.rssi > -70) Mint else Amber, fontSize = 11.sp)
+    }
+}
+
+// ------------------------------------------------------------------ level 3: one network
+
+@Composable
+private fun NetLevel(onOpenTerminal: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
+    val d = Target.dev ?: return
+    val n = Target.net ?: return
+    var asking by remember { mutableStateOf(false) }
+    var command by remember { mutableStateOf("") }
+    var passAsk by remember { mutableStateOf(false) }
+    var pass by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+
+    val name = n.ssid?.takeIf { it.isNotBlank() } ?: if (n.isAp) "شبكة مخفية" else "جهاز"
+
+    Column(Modifier.fillMaxSize().padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { Target.up() }) { Text("←", color = Mint, fontSize = 18.sp) }
+            Text(name, color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Spacer(Modifier.width(6.dp))
+            Text(d.ar, color = Dim, fontSize = 10.sp)
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = PanelHi), shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Text(n.mac, color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                val line2 = buildString {
+                    append("${n.kind}")
+                    if (n.isAp) append(" · شبكة") else append(" · جهاز")
+                    n.channel?.let { append(" · قناة $it") }
+                    append(" · ${n.rssi} dBm")
+                }
+                Text(line2, color = Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                val age = Target.ageMs(d)
+                Text(
+                    "شوهدت من ${d.ar}${if (age >= 0) " · قبل ${age / 1000} ثانية" else ""}",
+                    color = Dim, fontSize = 10.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    // Starting a shell touches the filesystem and the pty: never on the main thread.
+                    scope.launch {
+                        if (Debian.isInstalled()) Session.shell = SysTools.Shell.DEBIAN
+                        withContext(Dispatchers.IO) { Session.start() }
+                        onOpenTerminal()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Mint)
+            ) { Text("افتح شل هنا", color = Ink, fontSize = 12.sp) }
+
+            Button(
+                onClick = {
+                    if (!Debian.isInstalled()) {
+                        note = "ديبيان مش متثبت على الجهاز — ثبّته من تبويب التحكم الأول."
+                    } else {
+                        scope.launch {
+                            Session.shell = SysTools.Shell.DEBIAN
+                            withContext(Dispatchers.IO) { Session.start(SysTools.Shell.DEBIAN) }
+                            onOpenTerminal()
+                        }
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+            ) { Text("افتح ديبيان هنا", fontSize = 12.sp) }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            Button(
+                onClick = { asking = !asking; command = Target.envPrefix() },
+                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+            ) { Text("شغّل أمر…", fontSize = 12.sp) }
+
+            Button(
+                onClick = {
+                    val block = Target.copyBlock()
+                    if (block.isNotBlank()) {
+                        clipboard.setText(AnnotatedString(block))
+                        note = "اتنسخ — فيه الجهاز والشبكة والأمر اللي يخصها."
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+            ) { Text("انسخ", fontSize = 12.sp) }
+        }
+
+        if (asking) {
+            OutlinedTextField(
+                value = command,
+                onValueChange = { command = it },
+                label = { Text("الأمر، بيشتغل على الشبكة دي", fontSize = 10.sp) },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        val cmd = command.trim()
+                        if (cmd.isNotBlank()) {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { Session.runMine(cmd) }
+                            }
+                            note = "اتبعت للطرفية: ده أمرك انت، مفيش كارت عليه."
+                            asking = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Mint)
+                ) { Text("شغّل", color = Ink, fontSize = 12.sp) }
+                TextButton(onClick = { asking = false }) { Text("إلغاء", color = Dim, fontSize = 12.sp) }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        // The two watch buttons he asked for: one that tells him when it shows up again, and one
+        // that keeps listening on it until he stops it.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    val ssid = n.ssid
+                    if (ssid.isNullOrBlank()) note = "الشبكة دي مخفية، مفيش اسم أراقبه."
+                    else {
+                        RadioMemory.watch(ssid)
+                        note = "هقولك لما $ssid تظهر تاني."
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+            ) { Text("نبّهني لما تظهر تاني", fontSize = 11.sp) }
+
+            Button(
+                onClick = {
+                    if (!Target.canLockChannel()) {
+                        note = "الأفضل تسمع عليها من الكارت: الراديو الداخلي مش بيقف على قناة."
+                    } else if (n.channel == null) {
+                        note = "مفيش قناة معروفة للشبكة دي."
+                    } else if (!Radio.lockChannel(n.channel)) {
+                        note = "مش عارف أقفل على القناة ${n.channel}."
+                    } else {
+                        Radio.startWatching(ctx)
+                        note = "قافل على قناة ${n.channel} وبسمع عليها. وقّفني من فوق."
+                    }
+                },
+                enabled = Target.canLockChannel(),
+                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+            ) { Text("افضل اسمع عليها", fontSize = 11.sp) }
+
+            if (Radio.running) {
+                TextButton(onClick = {
+                    Radio.unlockChannel()
+                    Radio.stop(ctx)
+                    note = "وقفت وفتحت القناة."
+                }) { Text("وقّف", color = Amber, fontSize = 11.sp) }
+            }
+        }
+
+        if (Target.canConnect() && n.isAp && !n.ssid.isNullOrBlank()) {
+            Spacer(Modifier.height(8.dp))
+            if (!passAsk) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { passAsk = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+                    ) { Text("وصّل الشبكة دي", fontSize = 12.sp) }
+                    TextButton(onClick = { note = forget(ctx, n.ssid ?: "") }) {
+                        Text("انسى الشبكة دي", color = Dim, fontSize = 11.sp)
+                    }
+                }
+            } else {
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    label = { Text("كلمة السر (سيبها فاضية لو مفتوحة)", fontSize = 10.sp) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            note = connect(ctx, n.ssid ?: "", pass)
+                            passAsk = false
+                            pass = ""
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Mint)
+                    ) { Text("وصّل", color = Ink, fontSize = 12.sp) }
+                    TextButton(onClick = { passAsk = false; pass = "" }) {
+                        Text("إلغاء", color = Dim, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+        if (note.isNotBlank()) {
+            Text(note, color = Amber, fontSize = 11.sp, lineHeight = 16.sp)
+        }
+        if (d is Dev.Usb) {
+            Text(
+                "مش متاح على الكارت ده: إرسال، حقن، فصل عميل. الكارت مش بترسل على المسار ده.",
+                color = Dim, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Join a network with Android's own radio.
+ *
+ * The app targets API 28 on purpose, which keeps the legacy connect API available on Android 10;
+ * it is deprecated at 29 and restricted for apps targeting Q and above. Android can still refuse,
+ * so the answer says what happened instead of showing it as done.
+ */
+/** Take a saved network off the phone. Android's own radio only: the card has no saved networks. */
+@Suppress("DEPRECATION")
+private fun forget(ctx: Context, ssid: String): String {
+    if (ssid.isBlank()) return "مفيش اسم شبكة."
+    val wm = runCatching {
+        ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+    }.getOrNull() ?: return "مفيش واي فاي على الجهاز ده."
+    val id = runCatching {
+        wm.configuredNetworks?.firstOrNull { it.SSID == "\"" + ssid + "\"" }?.networkId
+    }.getOrNull() ?: return "الشبكة دي مش محفوظة على التلفون."
+    val ok = runCatching { wm.removeNetwork(id) && wm.saveConfiguration() }.getOrDefault(false)
+    return if (ok) "اتنسيت $ssid" else "أندرويد رفض ينسى الشبكة."
+}
+
+@Suppress("DEPRECATION")
+private fun connect(ctx: Context, ssid: String, password: String): String {
+    if (ssid.isBlank()) return "مفيش اسم شبكة."
+    val wm = runCatching {
+        ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+    }.getOrNull() ?: return "مفيش واي فاي على الجهاز ده."
+    // The key-management bits are indexes into WifiConfiguration.KeyMgmt.strings: 0 is NONE,
+    // 1 is WPA_PSK. Set as a fresh BitSet so this cannot fail on a null field.
+    val cfg = WifiConfiguration().apply {
+        SSID = "\"" + ssid + "\""
+        if (password.isBlank()) {
+            allowedKeyManagement = java.util.BitSet().apply { set(0) }
+        } else {
+            preSharedKey = "\"" + password + "\""
+            allowedKeyManagement = java.util.BitSet().apply { set(1) }
+        }
+    }
+    val id = runCatching { wm.addNetwork(cfg) }.getOrDefault(-1)
+    if (id < 0) return "أندرويد رفض إضافة $ssid — جرّب من إعدادات الواي فاي."
+    runCatching {
+        wm.disconnect()
+        wm.enableNetwork(id, true)
+        wm.reconnect()
+    }.onFailure { return "أندرويد رفض التوصيل: " + (it.message ?: "سبب مش معروف") }
+    return "اتبعت طلب التوصيل بـ $ssid. لو ما اتوصلش، الإعدادات هي الحكم."
 }

@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.soultechnologies.soultermx.Diag
 import com.soultechnologies.soultermx.Env
+import com.soultechnologies.soultermx.radio.wardrive.CellScan
 import com.soultechnologies.soultermx.radio.wardrive.UsbBeast
 import com.soultechnologies.soultermx.radio.wardrive.Wardrive
 import java.util.concurrent.CopyOnWriteArrayList
@@ -314,6 +315,88 @@ object Radio {
         }.onFailure { Diag.error("Radio", "مسح البلوتوث فشل", it) }
         out.addAll(found.distinctBy { it.mac })
         return out
+    }
+
+    /**
+     * One device, on its own.
+     *
+     * The old entry point picked whichever eye was present and wrote both radios into one list,
+     * which is why he could not tell the phone's card from the OTG one. This one takes the device
+     * he tapped and returns only what that device sees.
+     */
+    fun scanDevice(which: Dev, ctx: Context = Env.app, seconds: Int = 12): List<Obs> {
+        val secs = seconds.coerceIn(3, 60)
+        return when (which) {
+            is Dev.Usb -> {
+                if (!Wardrive.running) {
+                    Wardrive.start(ctx)
+                    sessionId = RadioMemory.startSession(which.chipset.ifBlank { "USB" })
+                }
+                running = true
+                eyeNow = Eye.USB
+                adapterName = which.chipset
+                val end = System.currentTimeMillis() + secs * 1000L
+                while (System.currentTimeMillis() < end) {
+                    note = Wardrive.status
+                    Thread.sleep(500)
+                }
+                val snap = Wardrive.snapshot(freshOnly = false)
+                    .filter { it.kind == "WIFI" }
+                    .map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen) }
+                if (snap.isNotEmpty()) RadioMemory.record(snap)
+                note = Wardrive.status.ifBlank { "${snap.size} شبكة من الكارت" }
+                snap
+            }
+
+            Dev.Internal -> {
+                eyeNow = Eye.ANDROID
+                val scan = scanWifi(ctx)
+                wifiAgeMs = scan.ageMs
+                wifiFresh = scan.fresh
+                wifiThrottled = scan.throttled
+                note = when {
+                    scan.nets.isNotEmpty() && scan.fresh -> "مسح جديد من راديو الأندرويد: ${scan.nets.size} شبكة"
+                    scan.nets.isNotEmpty() && scan.ageMs >= 0 ->
+                        "دي آخر نتايج عند أندرويد، عمرها ${scan.ageMs / 1000} ثانية — مش مسح جديد."
+                    scan.why.isNotBlank() -> scan.why
+                    else -> "مفيش شبكات ظاهرة دلوقتي."
+                }
+                if (scan.nets.isNotEmpty()) RadioMemory.record(scan.nets)
+                scan.nets
+            }
+
+            Dev.Bluetooth -> {
+                note = "بسمع البلوتوث $secs ثانية…"
+                val out = bluetoothScan(ctx, secs)
+                note = if (out.isEmpty()) "مفيش أجهزة بلوتوث ظاهرة دلوقتي." else "${out.size} جهاز بلوتوث"
+                out
+            }
+
+            Dev.Cell -> {
+                CellScan.start(ctx)
+                Thread.sleep(minOf(secs, 8) * 1000L)
+                note = CellScan.note.ifBlank { "بقرا أبراج المحمول…" }
+                Wardrive.snapshot(freshOnly = false)
+                    .filter { it.kind == "CELL" }
+                    .map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen) }
+            }
+        }
+    }
+
+    /**
+     * Sit on one channel instead of hopping, for a network he is inside. The card only: Android's
+     * own radio cannot dwell, and Bluetooth and cellular have no channels to sit on.
+     */
+    fun lockChannel(ch: Int?): Boolean {
+        if (ch == null || ch <= 0) return false
+        return runCatching {
+            UsbBeast.setLock(ch)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun unlockChannel() {
+        runCatching { UsbBeast.setLock(null) }
     }
 
     fun csv(): String = RadioMemory.wigleCsv()

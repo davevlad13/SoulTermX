@@ -175,3 +175,16 @@ read-only view - which the app can do because it pins `targetSdk = 28`, keeping 
 `WifiManager` connect API available on Android 10, to be proven on his phone. Still open: whether
 "watch this network" is the reappearance alert, a scoped capture that runs until he stops it, or
 both. Nothing is built, and step 1 does not start until he has gone through the design.
+
+## Staged for 1.0.6 (Dec 10, ~12:27pm), unbuilt
+
+Branch `escalation`, versionCode 7 / 1.0.6. It carries everything 1.0.5 was holding plus the devices
+work: `radio/Target.kt` (the pin: device, optionally a network, as an object so it survives a tab
+switch), `Radio.scanDevice` per device, `ui/RadioScreen.kt` rewritten as three levels (devices, one
+device's list, one network with scoped actions), the pin in `Session.envFor`, the pin line in the
+terminal strip, the pin in the mind's user turn, and `radio_scan`/`radio_now` honoring the pin.
+Internal radio gets connect/disconnect/forget and a Wi-Fi switch through the legacy `WifiManager`
+path that `targetSdk = 28` keeps available on Android 10.
+
+Compile status: not compiled here (no Android SDK on the agent side). The first compile is the CI
+build, and the first proof is his install. Nothing dispatched.

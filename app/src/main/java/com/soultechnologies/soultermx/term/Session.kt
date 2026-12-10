@@ -228,13 +228,21 @@ object Session {
 
     // ---------------------------------------------------------------- start / read
 
+    /**
+     * The environment a shell starts with, including the radio pin.
+     *
+     * When he opens a shell from inside a device or a network, the shell starts already knowing
+     * which one: ST_DEVICE, and for a network ST_BSSID/ST_CH/ST_SSID. A session that was already
+     * running before he picked the network keeps its old environment; the scoped command box
+     * prefixes `env ...` for that case instead of restarting his shell.
+     */
     private fun envFor(which: SysTools.Shell): Array<String> = arrayOf(
         "PATH=/system/bin:/system/xbin",
         "HOME=${Env.home.path}",
         "TMPDIR=${Env.tmp.path}",
         "TERM=xterm-256color",
         "LANG=en_US.UTF-8",
-    )
+    ) + com.soultechnologies.soultermx.radio.Target.env()
 
     private fun ensure(which: SysTools.Shell): Channel? {
         channels[which]?.let { if (it.alive) return it else { it.close(); channels.remove(which) } }

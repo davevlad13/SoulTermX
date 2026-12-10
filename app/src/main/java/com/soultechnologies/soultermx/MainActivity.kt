@@ -125,7 +125,7 @@ private fun AppRoot() {
             Box(Modifier.weight(1f).fillMaxSize()) {
                 when (tab) {
                     0 -> ChatScreen()
-                    1 -> RadioScreen()
+                    1 -> RadioScreen(onOpenTerminal = { tab = 5 })
                     2 -> SkillsScreen()
                     3 -> LogScreen()
                     4 -> ToolsScreen()

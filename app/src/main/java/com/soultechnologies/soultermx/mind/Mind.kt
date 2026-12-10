@@ -160,7 +160,13 @@ object Mind {
         // 1c) the shared terminal, in the same slot: what he typed there and what came back, and
         // the mind's own commands too. Appending to the user turn is what keeps the frozen system
         // prompt byte-identical, exactly like the library block above.
-        val turn = runCatching { Session.inject(guided) }.getOrElse { guided }
+        val injected = runCatching { Session.inject(guided) }.getOrElse { guided }
+
+        // 1d) what he is inside on the radio screen, in the same slot and for the same reason: one
+        // line appended to the user turn, so the frozen system prompt stays byte-identical.
+        val turn = runCatching {
+            com.soultechnologies.soultermx.radio.Target.inject(injected)
+        }.getOrElse { injected }
 
         // 2) talk about the radio is not a command to it: answer in words, never fire a tool
         if (Router.noTool(text)) {

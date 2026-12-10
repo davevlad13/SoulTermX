@@ -2,9 +2,11 @@ package com.soultechnologies.soultermx.tools
 
 import com.soultechnologies.soultermx.Env
 import com.soultechnologies.soultermx.mind.Arabic
+import com.soultechnologies.soultermx.radio.Dev
 import com.soultechnologies.soultermx.radio.Obs
 import com.soultechnologies.soultermx.radio.Radio
 import com.soultechnologies.soultermx.radio.RadioMemory
+import com.soultechnologies.soultermx.radio.Target
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -23,12 +25,22 @@ object RadioTools {
     }
 
     fun scan(seconds: Int): ToolResult {
-        val (eye, items) = Radio.scanOnce(Env.app, seconds.coerceIn(5, 60), includeBluetooth = true)
+        // If he is inside one device on the radio screen, scan that device and only that one: a
+        // scoped question gets a scoped answer, and the target is named in the result.
+        val pinned = Target.dev
+        val (eye, items) = if (pinned != null) {
+            val list = Radio.scanDevice(pinned, Env.app, seconds.coerceIn(5, 60))
+            Target.put(pinned, list)
+            (if (pinned is Dev.Usb) Radio.Eye.USB else Radio.Eye.ANDROID) to list
+        } else {
+            Radio.scanOnce(Env.app, seconds.coerceIn(5, 60), includeBluetooth = true)
+        }
         val aps = items.filter { it.isAp && it.kind == "WIFI" }
         val clients = items.filter { !it.isAp }
         val data = JSONObject().apply {
             put("eye", if (eye == Radio.Eye.USB) "usb" else "android")
             put("eye_ar", eye.ar)
+            put("target", pinned?.key ?: "")
             put("count", items.size)
             // A scan inside Android's thirty-second window is answered from its cache: say so,
             // with the age, instead of letting a stale list pass for a fresh one.
@@ -72,7 +84,8 @@ object RadioTools {
 
     fun now(): ToolResult {
         Radio.peek(Env.app)
-        val items = Radio.live
+        // Inside a device, "what do you see" means what that device sees.
+        val items = Target.dev?.let { Target.list(it) }?.takeIf { it.isNotEmpty() } ?: Radio.live
         if (items.isEmpty()) {
             val e = Radio.eye(Env.app)
             return ToolResult(

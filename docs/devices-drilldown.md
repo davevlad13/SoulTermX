@@ -218,10 +218,11 @@ the device (no BSSID), and the shell still opens with `ST_DEVICE` set.
 Five steps, each one shippable on its own, in this order. None of them needs transmit, root, a new
 permission, or a new dependency.
 
-1. **`Target` + the three levels + per-device lists.** New `radio/Target.kt`, `ui/DevicesScreen.kt`,
-   `ui/DeviceScreen.kt`, `ui/NetScreen.kt`; `Radio.kt` keeps results per device instead of one
-   `live` list; `RadioScreen.kt` becomes the device list. Proves on his phone: he can tell the card
-   from the phone's radio, get inside one, and come back to where he was.
+1. **`Target` + the three levels + per-device lists.** New `radio/Target.kt`; `Radio.scanDevice`
+   keeps results per device instead of one `live` list; `ui/RadioScreen.kt` becomes the three levels
+   (the three screens live in that one file, as `DevicesLevel`, `DeviceLevel`, `NetLevel`). Proves on
+   his phone: he can tell the card from the phone's radio, get inside one, and come back to where he
+   was.
 2. **Network detail.** BSSID, channel, RSSI history, security if known, clients (card only),
    first/last seen, which devices have seen it. Reads `RadioMemory`, writes nothing. Proves: a
    network is a place he can stand in, not a row.
