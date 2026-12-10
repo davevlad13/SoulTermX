@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import com.soultechnologies.soultermx.Debian
 import com.soultechnologies.soultermx.Env
 import com.soultechnologies.soultermx.tools.SysTools
+import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -294,7 +295,43 @@ object Session {
             tail.append(text)
             if (tail.length > 40_000) tail.delete(0, tail.length - 40_000)
         }
+        persist(text)
         sink?.invoke(text)
+    }
+
+    /** What was on the widget, raw, for repainting one that had to be rebuilt. */
+    fun scrollback(): String = synchronized(tail) { tail.toString() }
+
+    /** The last screen kept on disk, for the case where the process itself was killed. */
+    fun savedScrollback(): String = runCatching {
+        val f = scrollFile
+        if (!f.exists()) "" else f.readText().takeLast(200_000)
+    }.getOrDefault("")
+
+    private val scrollFile: File get() = File(Env.files, "term/scrollback.txt")
+    private val persistBuf = StringBuilder()
+
+    /**
+     * Keep the last screen on disk as it is produced, in chunks so it is not one write per byte.
+     *
+     * This is what survives a process death, which on this phone is the difference between losing
+     * the text and keeping it. It cannot keep the shell itself: a killed process takes the pty with
+     * it, so after a restart he gets the old screen and a new shell.
+     */
+    private fun persist(text: String) {
+        val out: String
+        synchronized(persistBuf) {
+            persistBuf.append(text)
+            if (persistBuf.length < 8_000) return
+            out = persistBuf.toString()
+            persistBuf.setLength(0)
+        }
+        runCatching {
+            val f = scrollFile
+            f.parentFile?.mkdirs()
+            if (f.length() > 600_000) f.writeText("")
+            f.appendText(out)
+        }
     }
 
     /** Read the channel, hold back only a possible partial marker, and take exit codes out. */

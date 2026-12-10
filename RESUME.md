@@ -129,3 +129,23 @@ sha256 matches `ModelConfig.kt`.
   saves both profiles at startup, so a stored 220 cannot be told apart from a value he chose, and
   his own setting wins. The slider now records that he chose one (`talker_tokens_chosen`) so a
   later migration can tell the difference.
+
+## Where this stands (Dec 10, ~12:20pm): branch `escalation`, unbuilt
+
+- `library-1.0.4` (versionCode 5) is what he runs; the pty is proven on his phone (chip `pty`,
+  prompt before typing, nano saves). `library-1.0.5` is staged on `escalation` at versionCode 6 and
+  has NOT been built: the bigger-model escalation, the hardware-layer doc, the `scanWifi` fix, and
+  the terminal state fix below.
+- **The terminal lost his work when he left the tab.** Cause: `MainActivity` renders the tab with
+  `when (tab) { ... 5 -> TermScreen() }`, so switching tabs disposed the whole composition;
+  `TermScreen` had built the WebView inside `AndroidView.factory` and set `Session.sink = null` in
+  `onDispose`, so xterm.js (which keeps scrollback in the page) died with the view and output
+  produced while he was away went nowhere. The session itself survived: `Session.close()` has no
+  callers.
+- Fix: `term/TermSurface.kt` owns one WebView for the process, its own pump thread and pending
+  buffer, and repaints from `Session.scrollback()` (or `term/scrollback.txt` under `Env.files`
+  after a process death). `TermScreen` only attaches it. `SoulApp` installs the sink at startup, so
+  output is captured before the tab is ever opened. `Session.mode`/`notice`/`history` are Compose
+  state, so the strip is right on re-entry.
+- Not proven: this is uncompiled. No build has been dispatched since 1.0.4, and none may be until
+  he says so.

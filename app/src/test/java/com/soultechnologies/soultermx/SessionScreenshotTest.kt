@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.soultechnologies.soultermx.term.Session
+import com.soultechnologies.soultermx.term.TermSurface
 import com.soultechnologies.soultermx.tools.SysTools
 import com.soultechnologies.soultermx.ui.SoulTheme
 import com.soultechnologies.soultermx.ui.TermScreen
@@ -52,6 +53,8 @@ class SessionScreenshotTest {
     @Before
     fun setUp() {
         Env.app = ApplicationProvider.getApplicationContext()
+        // The widget outlives the activity on purpose; between test cases it has to go.
+        TermSurface.reset()
         Session.history.clear()
         Session.running = false
         Session.notice = ""
