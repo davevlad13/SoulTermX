@@ -29,6 +29,8 @@ data class RawObservation(
     val connectable: Boolean = false,
     val viaMonitor: Boolean = false,
     val wifiClient: Boolean = false,
+    /** The BSSID a client frame was addressed to or from: the network this device is on. */
+    val bssid: String? = null,
     val wifiStandard: Int = 0,
     val channelWidthMhz: Int = 0,
     val centerFreqMhz: Int = 0,

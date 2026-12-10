@@ -79,7 +79,7 @@ object Radio {
         }.getOrDefault("")
         if (eyeNow == Eye.USB && Wardrive.running) {
             live = Wardrive.snapshot(freshOnly = false).map {
-                Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen)
+                Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid)
             }
         }
     }
@@ -102,13 +102,13 @@ object Radio {
             while (System.currentTimeMillis() < end) {
                 val snap = Wardrive.snapshot(freshOnly = false)
                 if (snap.isNotEmpty()) {
-                    live = snap.map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen) }
+                    live = snap.map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid) }
                 }
                 note = Wardrive.status
                 Thread.sleep(700)
             }
             val snap = Wardrive.snapshot(freshOnly = false).map {
-                Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen)
+                Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid)
             }
             live = snap
             RadioMemory.record(snap.filter { !it.isAp })
@@ -155,7 +155,7 @@ object Radio {
                 runCatching {
                     if (eyeNow == Eye.USB) {
                         val snap = Wardrive.snapshot(freshOnly = false).map {
-                            Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen)
+                            Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid)
                         }
                         live = snap
                         note = Wardrive.status
@@ -342,7 +342,7 @@ object Radio {
                 }
                 val snap = Wardrive.snapshot(freshOnly = false)
                     .filter { it.kind == "WIFI" }
-                    .map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen) }
+                    .map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid) }
                 if (snap.isNotEmpty()) RadioMemory.record(snap)
                 note = Wardrive.status.ifBlank { "${snap.size} شبكة من الكارت" }
                 snap
@@ -378,7 +378,7 @@ object Radio {
                 note = CellScan.note.ifBlank { "بقرا أبراج المحمول…" }
                 Wardrive.snapshot(freshOnly = false)
                     .filter { it.kind == "CELL" }
-                    .map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen) }
+                    .map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid) }
             }
         }
     }

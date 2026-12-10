@@ -17,6 +17,8 @@ data class Obs(
     val flock: Boolean = false,
     val lastSeen: Long = System.currentTimeMillis(),
     val probes: List<String> = emptyList(),
+    /** The network this device was talking to, when the frames said so. Null means none seen. */
+    val bssid: String? = null,
 )
 
 data class HistRow(

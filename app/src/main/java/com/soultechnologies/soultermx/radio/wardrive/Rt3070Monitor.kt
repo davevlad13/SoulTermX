@@ -1104,7 +1104,8 @@ object Rt3070Monitor {
                 frequency = ch?.let { freqOf(it) },
                 viaMonitor = true,
                 wifiClient = !s.isAp,
-                flockProbe = s.flock
+                flockProbe = s.flock,
+                bssid = s.bssid
             )
         }
         sightings.entries.removeAll { now - it.value.lastSeen > PRUNE_MS }

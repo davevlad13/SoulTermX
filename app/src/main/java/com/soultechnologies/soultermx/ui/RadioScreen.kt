@@ -202,7 +202,15 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
     // they are not hundreds of phones, and they belong in one group with a count rather than in the
     // list he has to scroll.
     val random = devices.filter { randomAddress(it.mac) }
-    val real = devices.filter { !randomAddress(it.mac) }
+    // Which network a device is on comes from the frames: a client frame names the BSSID it is
+    // talking to, so the device belongs under that network. A device we only heard probing names
+    // no network, and it belongs in its own group rather than being guessed at.
+    val apMacs = aps.map { it.mac.uppercase() }.toSet()
+    val byAp = devices
+        .filter { d -> d.bssid?.uppercase()?.let { it in apMacs } == true }
+        .groupBy { it.bssid!!.uppercase() }
+    val loose = devices.filter { d -> d.bssid?.uppercase()?.let { it in apMacs } != true }
+    val real = loose.filter { !randomAddress(it.mac) }
     var showRandom by remember { mutableStateOf(false) }
     var exportPath by remember { mutableStateOf<String?>(null) }
 
@@ -265,13 +273,19 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
             color = Dim, fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp)
         )
 
+        val onNetworks = byAp.values.sumOf { it.size }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (aps.isNotEmpty()) {
-                item { GroupHeader("شبكات (${aps.size})", Mint) }
-                items(aps) { o -> NetRow(o) { Target.enter(o) } }
+                item { GroupHeader("شبكات (${aps.size}) · عليها ${onNetworks} جهاز", Mint) }
+                items(aps) { ap ->
+                    NetRow(ap) { Target.enter(ap) }
+                    byAp[ap.mac.uppercase()].orEmpty().forEach { kid ->
+                        NetRow(kid, indent = true) { Target.enter(kid) }
+                    }
+                }
             }
             if (real.isNotEmpty()) {
-                item { GroupHeader("أجهزة معروفة (${real.size})", Violet) }
+                item { GroupHeader("مش على شبكة (${real.size})", Violet) }
                 items(real) { o -> NetRow(o) { Target.enter(o) } }
             }
             if (random.isNotEmpty()) {
@@ -328,9 +342,11 @@ private fun ConnectRow(ctx: Context) {
 }
 
 @Composable
-private fun NetRow(o: Obs, onTap: () -> Unit) {
+private fun NetRow(o: Obs, indent: Boolean = false, onTap: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp))
+        Modifier.fillMaxWidth()
+            .padding(start = if (indent) 18.dp else 0.dp)
+            .background(Panel, RoundedCornerShape(10.dp))
             .clickable { onTap() }.padding(9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

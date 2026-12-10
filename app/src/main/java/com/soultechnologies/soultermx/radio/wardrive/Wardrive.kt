@@ -30,6 +30,7 @@ object Wardrive {
         val isAp: Boolean,
         val flock: Boolean,
         val lastSeen: Long,
+        val bssid: String? = null,
         val kind: String = "WIFI",
         val lat: Double = 0.0,
         val lon: Double = 0.0,
@@ -67,6 +68,7 @@ object Wardrive {
         channel: Int?,
         isAp: Boolean,
         flock: Boolean,
+        bssid: String? = null,
         kind: String = "WIFI",
     ) {
         val key = mac.uppercase(Locale.US)
@@ -80,6 +82,7 @@ object Wardrive {
             isAp = isAp,
             flock = flock || prev?.flock == true,
             lastSeen = System.currentTimeMillis(),
+            bssid = bssid ?: prev?.bssid,
             kind = kind,
             lat = if (fix) Geo.lat else prev?.lat ?: 0.0,
             lon = if (fix) Geo.lon else prev?.lon ?: 0.0,
@@ -103,6 +106,7 @@ object Wardrive {
                 channel = o.channel,
                 isAp = !o.wifiClient,
                 flock = o.flockProbe,
+                bssid = o.bssid,
             )
         }
         version++
