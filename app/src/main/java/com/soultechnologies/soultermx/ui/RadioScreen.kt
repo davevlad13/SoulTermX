@@ -512,7 +512,7 @@ private fun NetLevel(onOpenTerminal: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
             ) { Text("اختبر الإرسال", fontSize = 12.sp) }
             Text(
-                "بيبعت ٤ إطارات deauth على قناة الشبكة دي، على شبكتك انت بس. النتيجة في السطر اللي تحت وفي السجل.",
+                "بيبعت ٤ إطارات deauth على قناة الشبكة دي، على شبكتك انت بس. التجربة على ٢.٤ جيجا بس، فلازم تكون الشبكة ٢.٤ مش ٥. النتيجة في السطر اللي تحت وفي السجل.",
                 color = Dim, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 2.dp)
             )
         }
