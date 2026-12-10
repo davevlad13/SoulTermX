@@ -293,7 +293,12 @@ object Escalate {
 
     private fun clean(s: String): String {
         var out = s.replace(Regex("<\\|[a-z_]+\\|>"), "")
-        out = out.replace(Regex("(?is) thinking.*? response"), "")
+        // The tag is written as escapes on purpose: as literal angle brackets it was stripped
+        // once already, which left this line matching nothing and letting a reasoning block
+        // through to the screen.
+        out = out.replace(Regex("(?is)\u003cthink\u003e.*?\u003c/think\u003e"), "")
+        // A reply cut off inside its own reasoning has no answer in it.
+        out = out.replace(Regex("(?is)\u003cthink\u003e.*$"), "")
         return out.trim()
     }
 

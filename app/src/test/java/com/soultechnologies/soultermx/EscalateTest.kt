@@ -165,7 +165,8 @@ class EscalateTest {
     fun `the answer parser takes the text out of an OpenAI reply`() {
         assertEquals("مرحبا", Escalate.parseAnswer(ok("  مرحبا  ")))
         assertEquals("نص", Escalate.parseAnswer(ok("<|im_end|>نص<|im_end|>")))
-        assertEquals("بعد التفكير", Escalate.parseAnswer(ok(" thinkingسأفكر…   ")))
+        assertEquals("بعد التفكير", Escalate.parseAnswer(ok("\u003cthink\u003eسأفكر…\u003c/think\u003eبعد التفكير")))
+        assertEquals("", Escalate.parseAnswer(ok("\u003cthink\u003eسأفكر…   ")))
         assertEquals("", Escalate.parseAnswer("not json at all"))
         assertEquals("", Escalate.parseAnswer("{}"))
     }
