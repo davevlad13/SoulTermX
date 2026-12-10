@@ -168,3 +168,10 @@ transmit, root, a new permission or a new dependency:
 
 `Target` is an object, not screen state, for the same reason `TermSurface` is: the tab is thrown
 away on every switch, so anything that must survive a switch cannot live in the composition.
+
+Two of the three open questions are settled by him (12:22pm): the cellular radio is a fourth device,
+and the internal radio gets full control (connect, disconnect, forget, Wi-Fi on/off) rather than a
+read-only view - which the app can do because it pins `targetSdk = 28`, keeping the legacy
+`WifiManager` connect API available on Android 10, to be proven on his phone. Still open: whether
+"watch this network" is the reappearance alert, a scoped capture that runs until he stops it, or
+both. Nothing is built, and step 1 does not start until he has gone through the design.

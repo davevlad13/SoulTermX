@@ -43,7 +43,7 @@ sealed interface Dev {
     data object Internal : Dev                                  // wlan0, Android's radio
     data object Bluetooth : Dev                                 // the phone's BT adapter
     data class Usb(val key: String, val chipset: String, val iface: String) : Dev
-    data object Cell : Dev                                      // optional, see "open"
+    data object Cell : Dev                                      // the phone's cellular radio
 }
 
 object Target {
@@ -75,6 +75,9 @@ One row per radio, each with its own name, its own state, and one line saying wh
 ├───────────────────────────────────────────────┤
 │ ▮ بلوتوث                 hci0       شغال      │
 │   ٣ أجهزة حواليها · إعلانات بس                │
+├───────────────────────────────────────────────┤
+│ ▮ شريحة الموبايل          —         شغالة     │
+│   خلايا حواليها · قراءة بس                    │
 ├───────────────────────────────────────────────┤
 │ ▮ كارت USB  RT5370      wlan1     متصل        │
 │   إطارات خام · بيسمع البروب · الإرسال مش مدعوم│
@@ -135,10 +138,20 @@ This is the capability table the UI is built from. It is read from the code, not
 
 | Device | Sees | Can | Cannot (in this path) |
 |---|---|---|---|
-| راديو الأندرويد (`wlan0`) | visible APs, connected network, saved networks | scan (Android throttles to 30s), signal, channel, BSSID, connect/disconnect through Android | hidden SSIDs, clients, probe requests, per-channel dwell, raw frames |
+| راديو الأندرويد (`wlan0`) | visible APs, connected network, saved networks | scan (Android throttles to 30s), signal, channel, BSSID, connect, disconnect, forget, Wi-Fi on/off | hidden SSIDs, clients, probe requests, per-channel dwell, raw frames |
 | بلوتوث (`hci0`) | LE advertisers with RSSI, bonded devices | scan, address, name, RSSI, stop | any Wi-Fi work, pairing automation |
 | كارت USB (RT5370 → `wlan1`) | raw 802.11 frames: probes, hidden networks, clients, handshake material | monitor RX (`MonitorLive`/`MonitorCapture`), channel lock and dwell (`UsbBeast.setLock`/`setDwell`), PMKID capture (passive), per-channel listening | **transmit**: no injection, no deauth, no AP mode. The card does not transmit in this path |
-| شريحة الموبايل (optional) | cells, signal | read (`CellScan`) | everything else |
+| شريحة الموبايل | cells, signal | read (`CellScan`), stop | everything else: no connect, no scan on demand, no cells beyond what Android reports |
+
+**Full control on the internal radio is real here, and this is why.** He asked for as much control
+as the app can do, and connect/disconnect is available because the app pins `targetSdk = 28` on
+purpose (it has to, for the mind to execute binaries from app storage). The legacy `WifiManager`
+connect API is deprecated at API 29 and restricted for apps targeting Q and above, but a
+target-28 app on Android 10 still has it: `addNetwork`, `enableNetwork`, `disconnect`, `forget`,
+`setWifiEnabled`. So the internal device gets connect, disconnect, forget and a Wi-Fi switch, not a
+read-only view. It still has to be proven on his phone: Android 10 can refuse an operation and the
+UI must say it refused rather than pretend it worked. That check is one line of the build's proof
+list.
 
 The transmit row is a fact about the hardware, not a gate on the design: the design does not
 depend on transmit anywhere. If a card that transmits ever works on this phone, it becomes one more
@@ -171,6 +184,23 @@ ST_SSID=BESHTAK_5G             ST_SSID_HIDDEN=0
   hopping and stays on that network's channel. USB only, because the internal radio cannot dwell.
 - **راقب الشبكة دي** — `RadioMemory.watch(ssid)` already exists; scoped watch means the alert names
   the device that saw it.
+
+### Which actions exist on which device
+
+| Action | راديو الأندرويد | بلوتوث | كارت USB | شريحة الموبايل |
+|---|---|---|---|---|
+| افتح شل هنا | ✓ | ✓ | ✓ | ✓ |
+| افتح ديبيان هنا | ✓ | ✓ | ✓ | ✓ |
+| شغّل أمر | ✓ | ✓ | ✓ | ✓ |
+| انسخ | ✓ | ✓ | ✓ | ✓ |
+| اقفل على القناة واسمع | — (no dwell) | — | ✓ | — |
+| وصّل / افصل الشبكة | ✓ | — | — | — |
+| راقب الشبكة دي | ✓ | ✓ | ✓ | ✓ |
+| إرسال / حقن / فصل عميل | — | — | — (card does not transmit) | — |
+
+The shell and Debian actions are available everywhere because they are not radio operations: they
+open a terminal pinned to what he selected. On the cellular and Bluetooth devices the pin is just
+the device (no BSSID), and the shell still opens with `ST_DEVICE` set.
 
 ## What the mind gets
 
@@ -205,11 +235,17 @@ permission, or a new dependency.
 Steps 1 to 3 have no hardware dependency at all: they work with the internal radio alone, and the
 USB rows appear when the card is in.
 
-## Open, for him
+## Settled by him (12:22pm)
 
-- Is the phone's cellular radio a fourth device, or noise? `CellScan` exists; adding it is one row.
-- Does "راقب الشبكة دي" mean "tell me when it appears again" (the watch that exists) or "keep
-  capturing on it" (a scoped listen that runs until he stops it)? Both are buildable; they are
-  different buttons.
-- On the internal radio, is a connect/disconnect action wanted, or is the app read-only on that
-  device? Android can do it, but it changes the phone's own state and the card cannot.
+- **The cellular radio is a fourth device.** "بالنسبة لتبقى حاجة رابعة معاهم ماشي." It is in the
+  device list, with `CellScan` behind it and the read-only row in the capability table.
+- **The internal radio gets full control, not read-only.** "بالنسبة للراديو لا يبقى فول كنترول اللي
+  نقدر نعمله يعني." Connect, disconnect, forget, Wi-Fi on/off, through the legacy `WifiManager`
+  path that `targetSdk = 28` keeps open on Android 10. Proven on his phone, not assumed: Android
+  can refuse, and the screen says it refused.
+
+## Still open
+
+- **"راقب الشبكة دي":** two buttons proposed, one that alerts him when the network appears again
+  and one that keeps capturing on it until he stops it. He is answering that now. The design carries
+  both; which ships is his word, and neither changes the rest of it.
