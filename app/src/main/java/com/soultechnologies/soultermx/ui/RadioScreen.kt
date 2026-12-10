@@ -337,6 +337,9 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
                 items(plain) { o -> NetRow(o) { Target.enter(o) } }
             }
             if (wifiWords) {
+                if (aps.isEmpty() && real.isEmpty() && random.isEmpty()) {
+                    item { GroupHeader("مفيش حاجة في آخر مسح", Dim) }
+                }
                 if (aps.isNotEmpty()) {
                     item { GroupHeader("شبكات (${aps.size}) · عليها ${onNetworks} جهاز", Mint) }
                     items(aps) { ap ->
