@@ -294,7 +294,9 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
         }
         if (Target.note.isNotBlank()) Text(Target.note, color = Amber, fontSize = 11.sp)
         if (scanning) {
-            Text("بسمع · ${Target.busyAgeMs() / 1000} ثانية من ١٢", color = Amber, fontSize = 11.sp)
+            // No "of twelve" here: the first scan on entering a device is eight seconds, and a
+            // count that names the wrong total is worse than one that names none.
+            Text("بسمع · ${Target.busyAgeMs() / 1000} ثانية", color = Amber, fontSize = 11.sp)
         }
         exportPath?.let { Text("اتحفظ: $it", color = Mint, fontSize = 10.sp) }
 
