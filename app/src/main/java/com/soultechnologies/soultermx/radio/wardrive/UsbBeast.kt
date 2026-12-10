@@ -128,10 +128,13 @@ object UsbBeast {
         else -> -1
     }
 
-    fun findAdapter(ctx: Context): UsbDevice? = runCatching {
+    fun adapters(ctx: Context): List<UsbDevice> = runCatching {
         manager(ctx).deviceList.values.filter { isSupported(it) }
-            .maxWithOrNull(compareBy({ adapterPriority(it) }, { it.deviceId }))
-    }.getOrNull()
+            .sortedWith(compareByDescending<UsbDevice> { adapterPriority(it) }.thenByDescending { it.deviceId })
+    }.getOrDefault(emptyList())
+
+    fun findAdapter(ctx: Context, path: String? = null): UsbDevice? =
+        if (path == null) adapters(ctx).firstOrNull() else adapters(ctx).firstOrNull { it.deviceName == path }
 
     /**
      * One short line about what the phone itself enumerates. "The card is gone" is not one state:

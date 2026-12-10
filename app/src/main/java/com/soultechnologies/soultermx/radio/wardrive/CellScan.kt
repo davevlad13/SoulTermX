@@ -8,71 +8,37 @@ import android.location.LocationManager
 import android.os.Build
 import android.telephony.CellInfo
 import android.telephony.TelephonyManager
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import com.soultechnologies.soultermx.radio.Obs
+import com.soultechnologies.soultermx.radio.Radio
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-/**
- * Cell towers seen by the phone radio, folded into the same session feed.
- *
- * Android hands cell info only to an app holding the fine location permission, and only while
- * location is switched on. Both are states he can be in without knowing it, and before this they
- * both read as the same "0 towers". Each one gets its own sentence now, and the read asks the modem
- * for a fresh update instead of reading whatever the platform last cached.
- */
+/** One Android modem read. Its result and status are local to this request. */
 object CellScan {
-    var note by mutableStateOf("")
-        private set
-    var count by mutableIntStateOf(0)
-        private set
-
-    private var worker: Thread? = null
-    @Volatile private var run = false
-
-    /** Why the last read came back empty, when it was not simply that there are no towers. */
-    @Volatile private var why = ""
-
-    /** Empty when the last read was not refused; otherwise the one-line reason. */
-    fun reason(): String = why
-
+    @Suppress("DEPRECATION")
     @SuppressLint("MissingPermission")
-    fun start(ctx: Context): Boolean {
-        if (run) return true
-        val blocked = blocked(ctx)
-        if (blocked != null) {
-            why = blocked
-            note = blocked
-            return false
-        }
-        val tm = runCatching {
-            ctx.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-        }.getOrNull()
-        if (tm == null) {
-            why = "مفيش راديو محمول"
-            note = why
-            return false
-        }
-        run = true
-        why = ""
-        note = "بقرا الأبراج…"
-        worker = Thread {
-            while (run) {
-                for (ci in readOnce(tm)) {
-                    val id = ci.cellIdentity?.toString() ?: continue
-                    val dbm = runCatching { ci.cellSignalStrength.dbm }.getOrDefault(-120)
-                    val key = "cell:" + Integer.toHexString(id.hashCode()).uppercase(java.util.Locale.US)
-                    Wardrive.feedExternal(key, id, dbm, "CELL")
-                    count++
-                }
-                runCatching { Thread.sleep(6_000L) }
+    fun read(ctx: Context): Radio.DeviceRead {
+        blocked(ctx)?.let { return Radio.DeviceRead(emptyList(), it) }
+        val tm = ctx.getSystemService(TelephonyManager::class.java)
+            ?: return Radio.DeviceRead(emptyList(), "مفيش راديو محمول")
+        val (cells, reason) = readOnce(tm)
+        val wall = System.currentTimeMillis()
+        val elapsed = android.os.SystemClock.elapsedRealtime()
+        val rows = cells.mapNotNull { ci ->
+            val (id, strength) = when (ci) {
+                is android.telephony.CellInfoLte -> ci.cellIdentity to ci.cellSignalStrength
+                is android.telephony.CellInfoWcdma -> ci.cellIdentity to ci.cellSignalStrength
+                is android.telephony.CellInfoGsm -> ci.cellIdentity to ci.cellSignalStrength
+                is android.telephony.CellInfoCdma -> ci.cellIdentity to ci.cellSignalStrength
+                else -> if (Build.VERSION.SDK_INT >= 29) ci.cellIdentity to ci.cellSignalStrength else return@mapNotNull null
             }
-        }.also { it.start() }
-        return true
+            val stamp = ci.timeStamp / 1_000_000L
+            val seen = if (stamp in 1L..elapsed) wall - (elapsed - stamp) else 0L
+            Obs(id.toString(), null, strength.dbm, null, "CELL", false, lastSeen = seen)
+        }.distinctBy { it.mac }
+        return Radio.DeviceRead(rows, reason.ifBlank { if (rows.isEmpty()) "مفيش أبراج في النتايج" else "" })
     }
 
     /** The two states that make every read empty, each with its own line. */
@@ -95,7 +61,7 @@ object CellScan {
      * silent zero this screen kept showing.
      */
     @SuppressLint("MissingPermission")
-    private fun readOnce(tm: TelephonyManager): List<CellInfo> {
+    private fun readOnce(tm: TelephonyManager): Pair<List<CellInfo>, String> {
         if (Build.VERSION.SDK_INT >= 29) {
             val box = AtomicReference<List<CellInfo>>()
             val latch = CountDownLatch(1)
@@ -107,30 +73,15 @@ object CellScan {
                             box.set(cells)
                             latch.countDown()
                         }
-
-                        override fun onError(errorCode: Int, detail: Throwable?) {
-                            why = "أندرويد رفض قراءة الأبراج"
-                            latch.countDown()
-                        }
+                        override fun onError(errorCode: Int, detail: Throwable?) { latch.countDown() }
                     }
                 )
-                true
-            }.getOrDefault(false)
-            if (asked) runCatching { latch.await(3, TimeUnit.SECONDS) }
-            box.get()?.let { return it }
+            }.isSuccess
+            if (asked) latch.await(3, TimeUnit.SECONDS)
+            box.get()?.let { return it to "" }
         }
-        return runCatching {
-            tm.allCellInfo ?: emptyList()
-        }.onFailure {
-            why = "أندرويد رفض قراءة الأبراج"
-        }.getOrDefault(emptyList())
+        val cached = runCatching { tm.allCellInfo }.getOrNull()
+        return if (!cached.isNullOrEmpty()) cached to "دي آخر نتايج عند أندرويد"
+        else emptyList<CellInfo>() to "أندرويد مرجّعش بيانات أبراج"
     }
-
-    fun stop() {
-        run = false
-        worker = null
-        if (why.isBlank()) note = "فحص أبراج المحمول وقف."
-    }
-
-    fun running(): Boolean = run
 }

@@ -32,7 +32,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.soultechnologies.soultermx.radio.Target
 import com.soultechnologies.soultermx.term.Session
 import com.soultechnologies.soultermx.term.TermSurface
 import com.soultechnologies.soultermx.tools.SysTools
@@ -79,11 +78,6 @@ fun TermScreen() {
                 color = if (Session.mode == "pty") Mint else Amber, fontSize = 9.sp,
                 modifier = Modifier.background(PanelHi, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)
             )
-            val pinned = Target.line()
-            if (pinned.isNotBlank()) {
-                Spacer(Modifier.width(6.dp))
-                Text(pinned, color = Violet, fontSize = 9.sp, maxLines = 1)
-            }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { Session.clear(); TermSurface.clearPage() }) {
                 Text("امسح", color = Dim, fontSize = 11.sp)

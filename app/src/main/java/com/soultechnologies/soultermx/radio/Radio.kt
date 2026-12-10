@@ -1,7 +1,6 @@
 package com.soultechnologies.soultermx.radio
 
 import android.Manifest
-import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
@@ -42,15 +41,7 @@ object Radio {
 
     var live by mutableStateOf<List<Obs>>(emptyList())
         private set
-    var running by mutableStateOf(false)
-        private set
 
-    /**
-     * True only while the continuous watch loop is running. [running] also goes true during a
-     * one-shot scan, so it cannot be used to decide whether rows should be dropping off a screen.
-     */
-    var watchOn by mutableStateOf(false)
-        private set
     var eyeNow by mutableStateOf(Eye.NONE)
         private set
     var note by mutableStateOf("")
@@ -67,9 +58,6 @@ object Radio {
     var wifiThrottled by mutableStateOf(false)
         private set
 
-    private var sessionId = 0L
-    private var poller: Thread? = null
-    @Volatile private var stopPoll = false
 
     fun eye(ctx: Context = Env.app): Eye = runCatching {
         val d = UsbBeast.findAdapter(ctx)
@@ -95,32 +83,17 @@ object Radio {
      * One scan. With the adapter in, this starts the userspace driver and lets it listen.
      * Without it, this asks Android for a scan and listens for Bluetooth advertisements.
      */
+    @Synchronized
     fun scanOnce(ctx: Context = Env.app, seconds: Int = 15, includeBluetooth: Boolean = true): Pair<Eye, List<Obs>> {
         val e = eye(ctx)
         eyeNow = e
         if (e == Eye.USB) {
-            if (!Wardrive.running) {
-                Wardrive.start(ctx)
-                sessionId = RadioMemory.startSession(UsbBeast.findAdapter(ctx)?.let { UsbBeast.chipsetName(it) } ?: "USB")
-            }
-            running = true
-            adapterName = runCatching { UsbBeast.findAdapter(ctx)?.let { UsbBeast.chipsetName(it) } ?: "" }.getOrDefault("")
-            val end = System.currentTimeMillis() + seconds * 1000L
-            while (System.currentTimeMillis() < end) {
-                val snap = Wardrive.snapshot(freshOnly = false)
-                if (snap.isNotEmpty()) {
-                    live = snap.map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid) }
-                }
-                note = Wardrive.status
-                Thread.sleep(700)
-            }
-            val snap = Wardrive.snapshot(freshOnly = false).map {
-                Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid)
-            }
-            live = snap
-            RadioMemory.record(snap.filter { !it.isAp })
-            RadioMemory.record(snap.filter { it.isAp })
-            return Eye.USB to snap
+            val usb = UsbBeast.findAdapter(ctx)
+                ?: return Eye.USB to emptyList()
+            val result = readDevice(Dev.Usb(UsbBeast.chipsetName(usb), UsbBeast.label(usb), usb.deviceName), ctx, seconds)
+            live = result.items
+            note = result.reason
+            return Eye.USB to result.items
         }
 
         // Android's own radio: visible access points, then Bluetooth neighbours.
@@ -144,60 +117,6 @@ object Radio {
             else -> "مسح براديو الأندرويد: ${wifi.size} شبكة (من غير وقت معروف)."
         }
         return Eye.ANDROID to out
-    }
-
-    fun startWatching(ctx: Context = Env.app, includeBluetooth: Boolean = true) {
-        if (running) return
-        running = true
-        watchOn = true
-        stopPoll = false
-        eyeNow = eye(ctx)
-        if (eyeNow == Eye.USB) {
-            Wardrive.start(ctx)
-            sessionId = RadioMemory.startSession("USB")
-        } else {
-            sessionId = RadioMemory.startSession("ANDROID")
-        }
-        poller = Thread {
-            while (!stopPoll) {
-                runCatching {
-                    if (eyeNow == Eye.USB) {
-                        val snap = Wardrive.snapshot(freshOnly = false).map {
-                            Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid)
-                        }
-                        live = snap
-                        note = Wardrive.status
-                        if (snap.isNotEmpty()) RadioMemory.record(snap)
-                    } else {
-                        val scan = scanWifi(ctx)
-                        wifiAgeMs = scan.ageMs
-                        wifiFresh = scan.fresh
-                        wifiThrottled = scan.throttled
-                        val snap = scan.nets
-                        val ble = if (includeBluetooth) bluetoothScan(ctx, 3) else emptyList()
-                        val all = snap + ble
-                        live = all
-                        RadioMemory.record(all)
-                    }
-                }
-                var slept = 0
-                while (!stopPoll && slept < 4000) { Thread.sleep(250); slept += 250 }
-            }
-        }.also { it.start() }
-    }
-
-    fun stop(ctx: Context = Env.app) {
-        stopPoll = true
-        running = false
-        watchOn = false
-        runCatching { poller?.join(1500) }
-        poller = null
-        if (eyeNow == Eye.USB) runCatching { Wardrive.stop() }
-        if (sessionId != 0L) {
-            RadioMemory.endSession(sessionId, RadioMemory.countNets(), RadioMemory.countDevices())
-            sessionId = 0L
-        }
-        note = "المسح وقف — اللي اتشاف محفوظ"
     }
 
     /** What Android's own radio answered, and how old that answer is. */
@@ -246,7 +165,8 @@ object Radio {
             val latch = CountDownLatch(1)
             val rx = object : BroadcastReceiver() {
                 override fun onReceive(c: Context?, i: Intent?) {
-                    if (i?.action == WifiManager.SCAN_RESULTS_AVAILABLE_ACTION) latch.countDown()
+                    if (i?.action == WifiManager.SCAN_RESULTS_AVAILABLE_ACTION &&
+                        i?.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false) == true) latch.countDown()
                 }
             }
             val registered = runCatching {
@@ -260,9 +180,8 @@ object Radio {
                 if (!started) {
                     refused = true
                 } else {
-                    fresh = runCatching { latch.await(SCAN_WAIT_MS, TimeUnit.MILLISECONDS) }
-                        .getOrDefault(false)
-                    if (fresh) lastScanAt = System.currentTimeMillis()
+                    lastScanAt = System.currentTimeMillis()
+                    fresh = latch.await(SCAN_WAIT_MS, TimeUnit.MILLISECONDS)
                 }
             } finally {
                 if (registered) runCatching { ctx.applicationContext.unregisterReceiver(rx) }
@@ -271,6 +190,8 @@ object Radio {
 
         val results = runCatching { wm.scanResults }.getOrNull() ?: emptyList()
         val nets = ArrayList<Obs>()
+        val wall = System.currentTimeMillis()
+        val elapsed = android.os.SystemClock.elapsedRealtime()
         for (r in results) {
             val ssid = runCatching { r.SSID }.getOrNull()
             val bssid = runCatching { r.BSSID }.getOrNull() ?: continue
@@ -280,7 +201,8 @@ object Radio {
                 freq in 5150..5900 -> (freq - 5000) / 5
                 else -> 0
             }
-            nets.add(Obs(bssid, ssid?.takeIf { it.isNotBlank() }, r.level, ch.takeIf { it > 0 }, "WIFI", true))
+            nets.add(Obs(bssid, ssid?.takeIf { it.isNotBlank() }, r.level, ch.takeIf { it > 0 }, "WIFI", true, lastSeen =
+                if (r.timestamp > 0) wall - (elapsed - r.timestamp / 1000).coerceAtLeast(0) else 0L))
         }
         if (nets.isNotEmpty() && lastScanAt == 0L) lastScanAt = System.currentTimeMillis()
 
@@ -310,10 +232,6 @@ object Radio {
             val ad = bm.adapter
             if (ad == null) { note = "الجهاز مش فيه بلوتوث."; return out }
             if (!ad.isEnabled) { note = "البلوتوث مقفول — شغّله"; return out }
-            // Already-known devices still count as "around" for the census.
-            ad.bondedDevices?.forEach { d ->
-                found.add(Obs(d.address ?: return@forEach, d.name, 0, null, "BLE", false))
-            }
             val cb = object : ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: ScanResult?) {
                     val d = result?.device ?: return
@@ -325,109 +243,80 @@ object Radio {
                 }
             }
             val scanner = ad.bluetoothLeScanner
-            runCatching { scanner?.startScan(cb) }
-            Thread.sleep((seconds.coerceIn(2, 15) * 1000).toLong())
-            runCatching { scanner?.stopScan(cb) }
-        }.onFailure { Diag.error("Radio", "مسح البلوتوث فشل", it) }
-        out.addAll(found.distinctBy { it.mac })
+            if (scanner == null) { note = "مسح البلوتوث مش متاح"; return out }
+            scanner.startScan(cb)
+            try {
+                Thread.sleep(seconds.coerceIn(2, 15) * 1000L)
+            } finally {
+                runCatching { scanner.stopScan(cb) }
+            }
+        }.onFailure {
+            if (it is InterruptedException) throw it
+            note = "مسح البلوتوث فشل"
+            Diag.error("Radio", "مسح البلوتوث فشل", it)
+        }
+        out.addAll(found.asReversed().distinctBy { it.mac })
         return out
     }
 
-    /**
-     * One device, on its own.
-     *
-     * The old entry point picked whichever eye was present and wrote both radios into one list,
-     * which is why he could not tell the phone's card from the OTG one. This one takes the device
-     * he tapped and returns only what that device sees.
-     */
-    fun scanDevice(which: Dev, ctx: Context = Env.app, seconds: Int = 12): List<Obs> {
-        val secs = seconds.coerceIn(3, 60)
-        return when (which) {
-            is Dev.Usb -> {
-                if (!Wardrive.running) {
-                    Wardrive.start(ctx)
-                    sessionId = RadioMemory.startSession(which.chipset.ifBlank { "USB" })
-                }
-                running = true
-                eyeNow = Eye.USB
-                adapterName = which.chipset
-                val end = System.currentTimeMillis() + secs * 1000L
-                while (System.currentTimeMillis() < end) {
-                    note = Wardrive.status
-                    Thread.sleep(500)
-                }
-                val snap = Wardrive.snapshot(freshOnly = false)
-                    .filter { it.kind == "WIFI" }
-                    .map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid) }
-                if (snap.isNotEmpty()) RadioMemory.record(snap)
-                note = Wardrive.status.ifBlank {
-                    if (snap.isEmpty()) "الكارت شغال ومفيش إطارات" else "${snap.size} شبكة من الكارت"
-                }
-                snap
-            }
+    data class DeviceRead(val items: List<Obs>, val reason: String)
 
-            Dev.Internal -> {
-                eyeNow = Eye.ANDROID
-                val scan = scanWifi(ctx)
-                wifiAgeMs = scan.ageMs
-                wifiFresh = scan.fresh
-                wifiThrottled = scan.throttled
-                note = when {
-                    scan.nets.isNotEmpty() && scan.fresh -> "مسح جديد من راديو الأندرويد: ${scan.nets.size} شبكة"
-                    scan.nets.isNotEmpty() && scan.ageMs >= 0 ->
-                        "دي آخر نتايج عند أندرويد، عمرها ${scan.ageMs / 1000} ثانية — مش مسح جديد."
-                    scan.why.isNotBlank() -> scan.why
-                    else -> "مفيش شبكات ظاهرة دلوقتي."
-                }
-                if (scan.nets.isNotEmpty()) RadioMemory.record(scan.nets)
-                scan.nets
-            }
+    /** The selected device is explicit, and an absent card never falls back to another. */
+    private val deviceGate = java.util.concurrent.locks.ReentrantLock()
 
-            Dev.Bluetooth -> {
-                note = "بسمع البلوتوث $secs ثانية…"
-                val out = bluetoothScan(ctx, secs)
-                note = if (out.isEmpty()) "مفيش أجهزة بلوتوث ظاهرة دلوقتي." else "${out.size} جهاز بلوتوث"
-                out
-            }
-
-            Dev.Cell -> {
-                CellScan.start(ctx)
-                Thread.sleep(minOf(secs, 8) * 1000L)
-                // Read the reason before stopping: stop() writes its own note, and that used to
-                // overwrite "permission refused" or "location is off" with "scan stopped", which is
-                // how a refused read reached the screen looking like a quiet empty one.
-                val why = CellScan.reason()
-                // One-shot scan: the reader's own loop would otherwise keep polling for as long as
-                // the app lives, writing towers he never asked for.
-                CellScan.stop()
-                val snap = Wardrive.snapshot(freshOnly = false)
-                    .filter { it.kind == "CELL" }
-                    .map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid) }
-                note = when {
-                    why.isNotBlank() -> why
-                    snap.isEmpty() -> "مفيش أبراج"
-                    else -> "أبراج المحمول: ${snap.size}"
+    fun readDevice(which: Dev, ctx: Context, seconds: Int, onUsbUpdate: ((DeviceRead) -> Unit)? = null): DeviceRead {
+        if (!deviceGate.tryLock()) return DeviceRead(emptyList(), "في مسح تاني شغال")
+        try {
+            val secs = seconds.coerceIn(3, 60)
+            return when (which) {
+                is Dev.Usb -> {
+                    if (!Wardrive.startSelected(ctx, which.path)) {
+                        return DeviceRead(emptyList(), Wardrive.status)
+                    }
+                    try {
+                        fun snapshot(): DeviceRead {
+                            val rows = Wardrive.snapshot().filter { it.kind == "WIFI" }.map {
+                                Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid)
+                            }
+                            if (rows.isNotEmpty()) RadioMemory.record(rows)
+                            return DeviceRead(rows, if (rows.isEmpty()) Wardrive.status.ifBlank { "مفيش نتايج من الكارت" } else "")
+                        }
+                        val end = android.os.SystemClock.elapsedRealtime() + secs * 1000L
+                        while (Wardrive.running && (onUsbUpdate != null || android.os.SystemClock.elapsedRealtime() < end)) {
+                            if (onUsbUpdate != null) onUsbUpdate(snapshot())
+                            Thread.sleep(if (onUsbUpdate == null) 200L else 2_000L)
+                        }
+                        snapshot()
+                    } finally {
+                        Wardrive.stop()
+                    }
                 }
-                snap
+                Dev.Internal -> {
+                    val scan = scanWifi(ctx)
+                    wifiAgeMs = scan.ageMs
+                    wifiFresh = scan.fresh
+                    wifiThrottled = scan.throttled
+                    if (scan.nets.isNotEmpty()) RadioMemory.record(scan.nets)
+                    DeviceRead(scan.nets, when {
+                        scan.fresh -> "مسح جديد من راديو الموبايل"
+                        scan.nets.isNotEmpty() -> "دي آخر نتايج عند أندرويد"
+                        else -> scan.why
+                    })
+                }
+                Dev.Bluetooth -> {
+                    note = ""
+                    val rows = bluetoothScan(ctx, secs)
+                    DeviceRead(rows, note.ifBlank { if (rows.isEmpty()) "مفيش أجهزة بلوتوث في آخر مسح" else "" })
+                }
+                Dev.Cell -> CellScan.read(ctx)
             }
+        } finally {
+            deviceGate.unlock()
         }
     }
 
-    /**
-     * Sit on one channel instead of hopping, for a network he is inside. The card only: Android's
-     * own radio cannot dwell, and Bluetooth and cellular have no channels to sit on.
-     */
-    fun lockChannel(ch: Int?): Boolean {
-        if (ch == null || ch <= 0) return false
-        return runCatching {
-            UsbBeast.setLock(ch)
-            true
-        }.getOrDefault(false)
-    }
-
-    fun unlockChannel() {
-        runCatching { UsbBeast.setLock(null) }
-    }
+    fun scanDevice(which: Dev, ctx: Context = Env.app, seconds: Int = 12): List<Obs> =
+        readDevice(which, ctx, seconds).items
 
     fun csv(): String = RadioMemory.wigleCsv()
 

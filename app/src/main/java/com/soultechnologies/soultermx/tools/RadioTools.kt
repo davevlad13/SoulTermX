@@ -29,7 +29,9 @@ object RadioTools {
         // scoped question gets a scoped answer, and the target is named in the result.
         val pinned = Target.dev
         val (eye, items) = if (pinned != null) {
-            val list = Radio.scanDevice(pinned, Env.app, seconds.coerceIn(5, 60))
+            val read = Radio.readDevice(pinned, Env.app, seconds.coerceIn(5, 60))
+            val list = read.items
+            if (list.isEmpty() && read.reason.isNotBlank()) return ToolResult(false, read.reason, summary = "empty")
             Target.put(pinned, list)
             (if (pinned is Dev.Usb) Radio.Eye.USB else Radio.Eye.ANDROID) to list
         } else {
@@ -57,7 +59,7 @@ object RadioTools {
         } else {
             sb.append("من غير كارت، الراديو الداخلي بيشوف الشبكات الظاهرة بس — مش بيشوف الأجهزة المخفية ولا البروب.\n")
         }
-        if (eye == Radio.Eye.ANDROID && !Radio.wifiFresh) {
+        if (eye == Radio.Eye.ANDROID && (pinned == null || pinned == Dev.Internal) && !Radio.wifiFresh) {
             val age = Radio.wifiAgeMs
             sb.append(
                 if (age >= 0) {
@@ -83,21 +85,21 @@ object RadioTools {
     }
 
     fun now(): ToolResult {
-        Radio.peek(Env.app)
-        // Inside a device, "what do you see" means what that device sees.
-        val items = Target.dev?.let { Target.list(it) }?.takeIf { it.isNotEmpty() } ?: Radio.live
+        val pinned = Target.dev
+        if (pinned == null) Radio.peek(Env.app)
+        val items = if (pinned == null) Radio.live else Target.list(pinned)
         if (items.isEmpty()) {
-            val e = Radio.eye(Env.app)
+            val source = pinned?.ar ?: Radio.eye(Env.app).short
             return ToolResult(
                 ok = false,
-                ar = "مفيش حاجة في الليدنجة دلوقتي. العين الحالية: ${e.short}. اعمل مسح الأول (radio_scan).",
+                ar = "مفيش حاجة في الليدنجة دلوقتي. العين الحالية: $source. اعمل مسح الأول (radio_scan).",
                 summary = "empty"
             )
         }
         val aps = items.filter { it.isAp && it.kind == "WIFI" }.sortedByDescending { it.rssi }
         val devices = items.filter { !it.isAp }
         val sb = StringBuilder()
-        sb.append("اللي شايفه دلوقتي (${Radio.eyeNow.short}):\n")
+        sb.append("اللي شايفه دلوقتي (${pinned?.ar ?: Radio.eyeNow.short}):\n")
         aps.take(10).forEach { sb.append("• ${Arabic.ssid(it.ssid)} · ${Arabic.dbm(it.rssi)} · ${Arabic.ago(it.lastSeen)}\n") }
         if (devices.isNotEmpty()) sb.append("+ ${devices.size} جهاز حواليها.\n")
         return ToolResult(true, sb.toString().trim(), JSONObject().put("count", items.size), "now=${items.size}")

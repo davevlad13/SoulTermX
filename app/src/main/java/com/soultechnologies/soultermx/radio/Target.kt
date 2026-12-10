@@ -14,6 +14,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -48,34 +52,17 @@ sealed interface Dev {
         override val sub = "—"
     }
 
-    data class Usb(val chipset: String, val name: String) : Dev {
-        override val key: String get() = "usb:" + (chipset.ifBlank { name })
+    data class Usb(val chipset: String, val name: String, val path: String) : Dev {
+        override val key: String get() = "usb:" + path
         override val ar: String get() = "كارت USB"
-        override val sub: String get() = chipset.ifBlank { name }
+        override val sub: String get() = chipset.ifBlank { name } + " · " + path.substringAfterLast('/')
     }
 }
 
-/**
- * The one thing he is inside: a device, and inside it a network.
- *
- * An object, not screen state, for the same reason the terminal widget is: the tab is thrown away
- * on every switch, so anything that has to survive a switch cannot live in the composition. That is
- * also what stops the going round in circles - the app remembers where he was, and every action
- * below is evaluated against the pin instead of against everything.
- *
- * Nothing here transmits. The card does not transmit in this path, and the capability answers below
- * say so rather than offering a button that would fail later.
- */
+/** Navigation and observations stay independent of the terminal and outlive the screen. */
 object Target {
 
     enum class Level { DEVICES, DEVICE, NET }
-
-    /**
-     * Every scan here is bounded: twelve seconds on the screen, sixty at the very most. Three
-     * minutes therefore cannot trip on a scan that is still working, and it stops a scan that died
-     * outside its own finally from holding the button down for the life of the process.
-     */
-    private const val SCAN_MAX_MS = 180_000L
 
     var level by mutableStateOf(Level.DEVICES)
         private set
@@ -84,77 +71,70 @@ object Target {
     var net by mutableStateOf<Obs?>(null)
         private set
 
-    /** Scanning is one at a time, like the session: the radio cannot be in two places. */
-    var busy by mutableStateOf(false)
+    var activeDevice by mutableStateOf<Dev?>(null)
         private set
-    var note by mutableStateOf("")
+    var watching by mutableStateOf(false)
+        private set
+    private val deviceNotes = mutableStateMapOf<String, String>()
+    fun noteFor(d: Dev): String = deviceNotes[d.key].orEmpty()
 
-    /**
-     * When the scan started. A scan that dies without finishing must not be able to leave the
-     * button disabled forever, which is exactly what happened when the scan was launched from a
-     * screen's coroutine scope and that screen was torn down under it.
-     */
-    private var busySince = 0L
-
-    /** How long the current scan has been running, or -1 when nothing is scanning. */
-    fun busyAgeMs(): Long = if (busy) System.currentTimeMillis() - busySince else -1L
-
-    /** True while a scan is running and has not overrun. A stuck scan reads as not scanning. */
-    fun scanning(): Boolean = busy && busyAgeMs() <= SCAN_MAX_MS
-
-    private val scanScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scanScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var scanJob: Job? = null
+    private var busySince = 0L
+    fun busyAgeMs(): Long = System.currentTimeMillis() - busySince
 
-    /**
-     * Which scan is current. A scan that is cancelled or superseded still runs to the end of its
-     * blocking read, and it must not clear the flag of the scan he started after it.
-     */
-    @Volatile private var scanToken = 0
-
-    /**
-     * One scan, owned here and not by a screen.
-     *
-     * The screen that starts a scan is thrown away on the next frame when the level changes, and a
-     * coroutine launched from its scope is cancelled at that point: the blocking scan ran on, but
-     * nothing after it did, so the results were dropped and [busy] stayed true for the life of the
-     * process. Every scan button after that was disabled and read "listening".
-     */
-    fun scan(d: Dev, ctx: Context, seconds: Int) {
-        if (scanning()) return
-        busy = true
+    fun scan(d: Dev, ctx: Context, seconds: Int, watch: Boolean = false) {
+        if (activeDevice != null) return
+        activeDevice = d
+        watching = watch
         busySince = System.currentTimeMillis()
-        note = "بسمح على " + d.ar + "…"
-        val token = ++scanToken
+        deviceNotes[d.key] = "بمسح على ${d.ar}…"
+        val app = ctx.applicationContext
         scanJob = scanScope.launch {
             try {
-                val items = Radio.scanDevice(d, ctx, seconds)
-                if (!isActive) return@launch
-                put(d, items)
-                note = Radio.note.ifBlank { if (items.isEmpty()) "مفيش نتايج في آخر مسح." else "" }
-            } catch (c: CancellationException) {
-                throw c
-            } catch (t: Throwable) {
-                // One line, and the full error is on the log screen.
-                note = "المسح وقع — جرّب تاني."
-            } finally {
-                if (scanToken == token) {
-                    busy = false
-                    busySince = 0L
-                    scanJob = null
+                fun display(read: Radio.DeviceRead) {
+                    put(d, read.items)
+                    deviceNotes[d.key] = read.reason.ifBlank {
+                        if (read.items.isEmpty()) "مفيش نتايج في آخر مسح" else ""
+                    }
                 }
+                if (watch && d is Dev.Usb) {
+                    coroutineScope {
+                        val updates = Channel<Radio.DeviceRead>(Channel.CONFLATED)
+                        launch {
+                            try {
+                                val final = runInterruptible(Dispatchers.IO) {
+                                    Radio.readDevice(d, app, seconds) { updates.trySend(it) }
+                                }
+                                updates.trySend(final)
+                            } finally {
+                                updates.close()
+                            }
+                        }
+                        for (read in updates) display(read)
+                    }
+                } else {
+                    do {
+                        display(runInterruptible(Dispatchers.IO) { Radio.readDevice(d, app, seconds) })
+                        if (!watch) break
+                        delay(4_000L)
+                    } while (isActive)
+                }
+            } catch (c: CancellationException) {
+                deviceNotes[d.key] = "المسح وقف"
+                throw c
+            } catch (e: Exception) {
+                deviceNotes[d.key] = "المسح وقف. جرّب تاني."
+            } finally {
+                activeDevice = null
+                watching = false
+                scanJob = null
             }
         }
     }
 
-    /** Stop the scan he can see running. The card is stopped with it; a watch is left alone. */
-    fun cancelScan() {
-        scanToken++
-        scanJob?.cancel()
-        scanJob = null
-        busy = false
-        busySince = 0L
-        if (dev is Dev.Usb && !Radio.watchOn) runCatching { Radio.stop(Env.app) }
-        note = "وقفت المسح."
+    fun cancelScan(d: Dev) {
+        if (activeDevice == d) scanJob?.cancel()
     }
 
     private val results = mutableStateMapOf<String, List<Obs>>()
@@ -166,13 +146,11 @@ object Target {
         dev = d
         net = null
         level = Level.DEVICE
-        note = ""
     }
 
     fun enter(n: Obs) {
         net = n
         level = Level.NET
-        note = ""
     }
 
     /** One level up. False means he is already at the top and the back key should do its own thing. */
@@ -183,6 +161,7 @@ object Target {
             true
         }
         Level.DEVICE -> {
+            dev?.let(::cancelScan)
             dev = null
             net = null
             level = Level.DEVICES
@@ -212,94 +191,29 @@ object Target {
         val out = ArrayList<Dev>()
         out.add(Dev.Internal)
         out.add(Dev.Bluetooth)
-        val usb = runCatching { UsbBeast.findAdapter(ctx) }.getOrNull()
-        if (usb != null) {
-            out.add(Dev.Usb(UsbBeast.chipsetName(usb), UsbBeast.label(usb)))
+        UsbBeast.adapters(ctx).forEach { usb ->
+            out.add(Dev.Usb(UsbBeast.chipsetName(usb), UsbBeast.label(usb), usb.deviceName))
         }
         out.add(Dev.Cell)
         return out
     }
 
-    fun hasCard(ctx: Context = Env.app): Boolean =
-        runCatching { UsbBeast.findAdapter(ctx) != null }.getOrDefault(false)
+    fun cardPermission(ctx: Context, d: Dev.Usb): Boolean =
+        UsbBeast.findAdapter(ctx, d.path)?.let { UsbBeast.hasPermission(ctx, it) } ?: false
 
-    fun cardPermission(ctx: Context = Env.app): Boolean = runCatching {
-        val d = UsbBeast.findAdapter(ctx) ?: return false
-        UsbBeast.hasPermission(ctx, d)
-    }.getOrDefault(false)
-
-    // ------------------------------------------------------------------ what the pin means
-
-    /** True when the current device can sit on one channel instead of hopping. */
-    fun canLockChannel(): Boolean = dev is Dev.Usb
-
-    /** True when the current device can join or leave a network. Only Android's own radio can. */
-    fun canConnect(): Boolean = dev == Dev.Internal
-
-    /** True when the current device sees raw frames, i.e. clients and hidden networks. */
-    fun seesClients(): Boolean = dev is Dev.Usb
-
-    /** One line naming the pin, for the strip above the terminal and for the mind's turn. */
-    fun line(): String {
-        val d = dev ?: return ""
-        val n = net
-        if (n == null) return d.ar + " · " + d.sub
-        val name = n.ssid?.takeIf { it.isNotBlank() } ?: if (n.isAp) "شبكة مخفية" else "جهاز"
-        val sb = StringBuilder()
-        sb.append(d.ar).append(" · ").append(name)
-        sb.append(" (").append(n.mac).append(")")
-        Channels.legal(n.channel ?: 0)?.let { sb.append(" · ch ").append(it) }
-        return sb.toString()
-    }
-
-    /**
-     * The pin as environment, so the shell, the command and the mind all mean the same thing by
-     * "here". Passed to the pty at start, and used as an `env` prefix for a single command in a
-     * session that was already running before he picked this network.
-     */
-    fun env(): Array<String> {
-        val d = dev ?: return emptyArray()
-        val out = ArrayList<String>()
-        out.add("ST_DEVICE=" + d.key)
-        if (d is Dev.Usb && d.chipset.isNotBlank()) out.add("ST_CHIP=" + d.chipset)
-        val n = net ?: return out.toTypedArray()
-        n.ssid?.takeIf { it.isNotBlank() }?.let { out.add("ST_SSID=" + it) }
-        out.add("ST_BSSID=" + n.mac)
-        Channels.legal(n.channel ?: 0)?.let { out.add("ST_CH=" + it) }
-        if (RxSignal.known(n.rssi)) out.add("ST_RSSI=" + n.rssi)
-        return out.toTypedArray()
-    }
-
-    /** The same pin as a prefix for one command: `env ST_BSSID=… ST_CH=… <his command>`. */
-    fun envPrefix(): String {
-        val vars = env()
-        if (vars.isEmpty()) return ""
-        return "env " + vars.joinToString(" ") + " "
-    }
-
-    /** Everything about the pin in one block, for the clipboard. */
-    fun copyBlock(): String {
-        val d = dev ?: return ""
-        val sb = StringBuilder()
-        sb.append("device: ").append(d.key).append(" (").append(d.ar).append(")\n")
-        if (d is Dev.Usb) sb.append("chipset: ").append(d.chipset).append('\n')
-        val n = net ?: return sb.toString()
-        sb.append("bssid: ").append(n.mac).append('\n')
-        sb.append("ssid: ").append(n.ssid?.takeIf { it.isNotBlank() } ?: "(hidden)").append('\n')
-        n.channel?.let { sb.append("channel: ").append(it).append('\n') }
-        sb.append("rssi: ").append(RxSignal.show(n.rssi)).append('\n')
-        sb.append("kind: ").append(n.kind).append(if (n.isAp) " ap" else " device").append('\n')
-        val age = ageMs(d)
-        if (age >= 0) sb.append("seen: ").append(age / 1000).append("s ago\n")
-        val prefix = envPrefix()
-        if (prefix.isNotBlank()) sb.append("scoped: ").append(prefix.trim()).append('\n')
-        return sb.toString()
-    }
-
-    /** The pin in his sentence, for the mind's user turn. Empty when he is not inside anything. */
-    fun inject(text: String): String {
-        val l = line()
-        if (l.isBlank()) return text
-        return text + "\n\nهو دلوقتي جوه: " + l
+    /** Plain observation metadata, not a command. */
+    fun copyBlock(d: Dev, n: Obs): String = buildString {
+        appendLine("radio: ${d.ar} (${d.sub})")
+        appendLine("type: ${n.kind}")
+        if (n.kind == "WIFI") {
+            appendLine("${if (n.isAp) "bssid" else "address"}: ${n.mac}")
+            n.ssid?.let { appendLine("name: $it") }
+            Channels.legal(n.channel ?: 0)?.let { appendLine("channel: $it") }
+        } else {
+            appendLine("id: ${n.mac}")
+            n.ssid?.let { appendLine("name: $it") }
+        }
+        appendLine("signal: ${RxSignal.show(n.rssi)}")
+        if (n.lastSeen > 0) appendLine("observed: ${java.util.Date(n.lastSeen)}")
     }
 }

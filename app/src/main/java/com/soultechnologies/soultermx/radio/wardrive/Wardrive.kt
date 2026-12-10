@@ -174,27 +174,35 @@ object Wardrive {
     }
 
     // ---- session control ----
-    fun start(ctx: Context) {
-        if (running) return
-        try { startGuarded(ctx) } catch (e: Throwable) {
+    fun startSelected(ctx: Context, path: String): Boolean {
+        if (worker?.isAlive == true || poller?.isAlive == true) {
+            status = "الكارت لسه بيوقف. جرّب تاني."
+            return false
+        }
+        status = ""
+        return try {
+            startGuarded(ctx, path)
+        } catch (e: Exception) {
             CrashGuard.record("Wardrive.start", e)
             running = false
-            status = "خطأ في بدء الالتقاط: " + (e.message ?: e.javaClass.simpleName)
+            status = "خطأ في بدء الالتقاط"
+            false
         }
     }
 
-    private fun startGuarded(ctx: Context) {
-        CrashGuard.checkpoint("start: before findAdapter")
-        val d = UsbBeast.findAdapter(ctx)
+    private fun startGuarded(ctx: Context, path: String): Boolean {
+        val d = UsbBeast.findAdapter(ctx, path)
         if (d == null) {
             status = "مفيش كارت مدعوم موصول. وصّل الكارت وجرّب تاني."
-            return
+            return false
         }
         if (!UsbBeast.hasPermission(ctx, d)) {
             status = "مستني إذن أندرويد للكارت…"
             runCatching { UsbBeast.requestPermission(ctx, d) }
-            return
+            return false
         }
+        reset()
+        synchronized(MonitorCapture.sightings) { MonitorCapture.sightings.clear() }
         stopWanted = false
         CrashGuard.checkpoint("start: adapter found " + String.format(Locale.US, "%04x:%04x", d.vendorId, d.productId))
         adapterName = UsbBeast.chipsetName(d)
@@ -219,8 +227,10 @@ object Wardrive {
                             // instead of reusing the pre-firmware one, or every register write
                             // times out while the dongle still looks present.
                             Thread.sleep(1500)
-                            val booted = UsbBeast.findAdapter(ctx) ?: d
-                            if (!UsbBeast.hasPermission(ctx, booted)) {
+                            val booted = if (stopWanted) null else UsbBeast.findAdapter(ctx, path)
+                            if (booted == null) {
+                                status = "الكارت اتعاد تعريفه. اختاره تاني."
+                            } else if (!UsbBeast.hasPermission(ctx, booted)) {
                                 status = "الكارت اتعاد تعريفه بعد الفيرموير — وافق على إذن USB تاني."
                                 runCatching { UsbBeast.requestPermission(ctx, booted) }
                             } else {
@@ -242,8 +252,10 @@ object Wardrive {
                     UsbBeast.Chipset.AR9271 -> {
                         Ar9271Loader.upload(ctx, d) { s -> status = s }
                         Thread.sleep(3500)
-                        val booted = UsbBeast.findAdapter(ctx) ?: d
-                        if (UsbBeast.hasPermission(ctx, booted)) {
+                        val booted = if (stopWanted) null else UsbBeast.findAdapter(ctx, path)
+                        if (booted == null) {
+                            status = "الكارت اتعاد تعريفه. اختاره تاني."
+                        } else if (UsbBeast.hasPermission(ctx, booted)) {
                             MonitorCapture.probe(ctx, booted) { s -> status = s }
                         } else {
                             status = "الكارت اتعاد تعريفه — وافق على إذن USB تاني."
@@ -264,12 +276,13 @@ object Wardrive {
 
         if (chip == UsbBeast.Chipset.AR9271) {
             poller = Thread {
-                while (!stopWanted) {
+                while (!stopWanted && running) {
                     runCatching { foldGeneric() }
                     runCatching { Thread.sleep(1000) }
                 }
             }.also { it.start() }
         }
+        return true
     }
 
     fun stop() {
