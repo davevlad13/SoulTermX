@@ -112,6 +112,11 @@ private fun DevicesLevel() {
             "$memory شبكة و${RadioMemory.countDevices()} جهاز في الذاكرة · الأقدم والأحدث محفوظين",
             color = Dim, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp)
         )
+        // A card that is not plugged in has no row in this list, and a missing row with no
+        // sentence under it is how a loose OTG reads as the app losing the card.
+        if (!Target.hasCard(ctx)) {
+            Text("مفيش كارت USB موصول", color = Amber, fontSize = 11.sp)
+        }
         if (Target.note.isNotBlank()) Text(Target.note, color = Amber, fontSize = 11.sp)
     }
 }
