@@ -39,6 +39,10 @@ object CellScan {
                         Wardrive.feedExternal(key, id, dbm, "CELL")
                         count++
                     }
+                }.onFailure {
+                    // Without the location permission this throws every pass and reads as "no
+                    // towers", which is a different thing from a phone that sees none.
+                    note = "أندرويد رفض قراءة الأبراج — محتاج صلاحية الموقع."
                 }
                 runCatching { Thread.sleep(20_000L) }
             }

@@ -44,6 +44,13 @@ object Radio {
         private set
     var running by mutableStateOf(false)
         private set
+
+    /**
+     * True only while the continuous watch loop is running. [running] also goes true during a
+     * one-shot scan, so it cannot be used to decide whether rows should be dropping off a screen.
+     */
+    var watchOn by mutableStateOf(false)
+        private set
     var eyeNow by mutableStateOf(Eye.NONE)
         private set
     var note by mutableStateOf("")
@@ -142,6 +149,7 @@ object Radio {
     fun startWatching(ctx: Context = Env.app, includeBluetooth: Boolean = true) {
         if (running) return
         running = true
+        watchOn = true
         stopPoll = false
         eyeNow = eye(ctx)
         if (eyeNow == Eye.USB) {
@@ -181,6 +189,7 @@ object Radio {
     fun stop(ctx: Context = Env.app) {
         stopPoll = true
         running = false
+        watchOn = false
         runCatching { poller?.join(1500) }
         poller = null
         if (eyeNow == Eye.USB) runCatching { Wardrive.stop() }
@@ -290,10 +299,17 @@ object Radio {
         val out = ArrayList<Obs>()
         val found = CopyOnWriteArrayList<Obs>()
         runCatching {
-            if (ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return out
-            val bm = ctx.applicationContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return out
-            val ad = bm.adapter ?: return out
-            if (!ad.isEnabled) return out
+            // Every early return here used to be silent, so "permission refused", "no Bluetooth"
+            // and "nothing out there" all reached the screen as the same 0.
+            if (ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                note = "صلاحية الموقع مرفوضة — أندرويد مش بيدّي أجهزة البلوتوث من غيرها."
+                return out
+            }
+            val bm = ctx.applicationContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            if (bm == null) { note = "الجهاز مش فيه بلوتوث."; return out }
+            val ad = bm.adapter
+            if (ad == null) { note = "الجهاز مش فيه بلوتوث."; return out }
+            if (!ad.isEnabled) { note = "البلوتوث مقفول. شغّله من إعدادات الموبايل وجرّب تاني."; return out }
             // Already-known devices still count as "around" for the census.
             ad.bondedDevices?.forEach { d ->
                 found.add(Obs(d.address ?: return@forEach, d.name, 0, null, "BLE", false))
@@ -375,10 +391,16 @@ object Radio {
             Dev.Cell -> {
                 CellScan.start(ctx)
                 Thread.sleep(minOf(secs, 8) * 1000L)
-                note = CellScan.note.ifBlank { "بقرا أبراج المحمول…" }
-                Wardrive.snapshot(freshOnly = false)
+                // One-shot scan: the reader's own loop would otherwise keep polling every twenty
+                // seconds for as long as the app lives, writing towers he never asked for.
+                CellScan.stop()
+                val snap = Wardrive.snapshot(freshOnly = false)
                     .filter { it.kind == "CELL" }
                     .map { Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen, bssid = it.bssid) }
+                note = CellScan.note.ifBlank {
+                    if (snap.isEmpty()) "مفيش أبراج في آخر مسح." else "أبراج المحمول: ${snap.size}"
+                }
+                snap
             }
         }
     }

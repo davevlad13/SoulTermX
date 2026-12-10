@@ -28,7 +28,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,6 +56,7 @@ import com.soultechnologies.soultermx.radio.wardrive.RxSignal
 import com.soultechnologies.soultermx.term.Session
 import com.soultechnologies.soultermx.tools.SysTools
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -101,11 +104,13 @@ private fun DevicesLevel() {
                     if (Target.list(d).isEmpty() && !Target.busy) {
                         Target.busy = true
                         note = "بمسح على ${d.ar}…"
+                        Target.note = note
                         scope.launch {
                             val items = withContext(Dispatchers.IO) { Radio.scanDevice(d, ctx, 8) }
                             Target.put(d, items)
                             Target.busy = false
                             note = ""
+                            Target.note = Radio.note
                         }
                     }
                 }
@@ -190,12 +195,25 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val d = Target.dev ?: return
-    val items = Target.list(d)
-    val now = System.currentTimeMillis()
+    // The window belongs to a live watch, not to the screen. With the scan stopped, the last
+    // results stay and say how old they are: an empty screen a minute after the scan finished
+    // looks broken, and it cannot be told apart from "nothing was found".
+    val watching = Radio.watchOn
+    // A watch writes into the radio's own live list, not into the last scan's result, so that is
+    // the list to draw while it is running.
+    val items = if (watching) Radio.live else Target.list(d)
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(watching) {
+        while (watching) {
+            delay(1000)
+            tick++
+        }
+    }
+    val now = remember(tick) { System.currentTimeMillis() }
     // What is in range now, not everything heard since the card was plugged in. He was looking at
     // 991 rows and could not read them; a row that stops being heard drops off after a minute, and
     // the rest stays in the history.
-    val live = items.filter { now - it.lastSeen <= LIVE_WINDOW_MS }
+    val live = if (watching) items.filter { now - it.lastSeen <= LIVE_WINDOW_MS } else items
     val aps = live.filter { it.isAp }.sortedByDescending { it.rssi }
     val devices = live.filter { !it.isAp }.sortedByDescending { it.rssi }
     // A locally administered address is a phone hiding its own MAC. They are the hundreds of rows,
@@ -211,6 +229,10 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
         .groupBy { it.bssid!!.uppercase() }
     val loose = devices.filter { d -> d.bssid?.uppercase()?.let { it in apMacs } != true }
     val real = loose.filter { !randomAddress(it.mac) }
+    // Bluetooth and cellular have no networks to nest under, so they get one list of their own
+    // instead of being forced through the card's three groups.
+    val plain = (aps + devices).sortedByDescending { it.rssi }
+    val wifiWords = d is Dev.Usb || d == Dev.Internal
     var showRandom by remember { mutableStateOf(false) }
     var exportPath by remember { mutableStateOf<String?>(null) }
 
@@ -235,6 +257,11 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
                     scope.launch {
                         val list = withContext(Dispatchers.IO) { Radio.scanDevice(d, ctx, 12) }
                         Target.put(d, list)
+                        // The scan knows why it came back empty - permission refused, radio off,
+                        // nothing out there. Without this line all three read as "0".
+                        Target.note = Radio.note.ifBlank {
+                            if (list.isEmpty()) "مفيش نتايج في آخر مسح." else ""
+                        }
                         Target.busy = false
                     }
                 },
@@ -242,14 +269,19 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = Mint)
             ) { Text(if (Target.busy) "بسمع…" else "امسح ١٢ ثانية", color = Ink, fontSize = 12.sp) }
 
-            Button(
-                onClick = {
-                    if (Radio.running) Radio.stop(ctx)
-                    else Radio.startWatching(ctx, includeBluetooth = d == Dev.Bluetooth)
-                    Target.note = if (Radio.running) "مراقبة مستمرة شغالة" else "وقفت"
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
-            ) { Text(if (Radio.running) "وقّف" else "راقب", fontSize = 12.sp) }
+            // Watch is the Wi-Fi poller. On the Bluetooth and cellular screens it would start a
+            // Wi-Fi watch and label it as theirs, so it is not offered there until those screens
+            // have a watch of their own.
+            if (d is Dev.Usb || d == Dev.Internal) {
+                Button(
+                    onClick = {
+                        if (Radio.watchOn) Radio.stop(ctx)
+                        else Radio.startWatching(ctx, includeBluetooth = false)
+                        Target.note = if (Radio.watchOn) "مراقبة مستمرة شغالة" else "وقفت"
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+                ) { Text(if (Radio.watchOn) "وقّف" else "راقب", fontSize = 12.sp) }
+            }
 
             if (d is Dev.Usb || d == Dev.Internal) {
                 Button(
@@ -264,45 +296,71 @@ private fun DeviceLevel(onOpenTerminal: () -> Unit) {
         if (d == Dev.Internal) ConnectRow(ctx)
 
         Text(
-            "شبكات ${aps.size} · أجهزة ${real.size} · عناوين مخفية ${random.size}",
+            when (d) {
+                is Dev.Usb, Dev.Internal ->
+                    "شبكات ${aps.size} · أجهزة ${real.size} · عناوين مخفية ${random.size}"
+                // The card's counters on a Bluetooth or SIM screen are the wrong words: a tower is
+                // not a network he can join, and an advertiser is not a device on a network.
+                Dev.Bluetooth -> "أجهزة بلوتوث ${plain.size}"
+                Dev.Cell -> "أبراج ${plain.size}"
+            },
             color = Violet, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
         )
         Text(
-            "اللي في المدى دلوقتي · آخر ٦٠ ثانية · اللي يبعد يسقط من هنا ويفضل في السجل",
+            if (watching) {
+                "اللي في المدى دلوقتي · آخر ٦٠ ثانية · اللي يبعد يسقط من هنا ويفضل في السجل"
+            } else {
+                val age = Target.ageMs(d)
+                if (age >= 0) "آخر مسح قبل ${age / 1000} ثانية · اللي تحت هو نتيجة آخر مسح، مش بسمع دلوقتي"
+                else "لسه مفيش مسح على ${d.ar} · دوس امسح"
+            },
             color = Dim, fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp)
         )
 
         val onNetworks = byAp.values.sumOf { it.size }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (aps.isNotEmpty()) {
-                item { GroupHeader("شبكات (${aps.size}) · عليها ${onNetworks} جهاز", Mint) }
-                items(aps) { ap ->
-                    NetRow(ap) { Target.enter(ap) }
-                    byAp[ap.mac.uppercase()].orEmpty().forEach { kid ->
-                        NetRow(kid, indent = true) { Target.enter(kid) }
-                    }
-                }
-            }
-            if (real.isNotEmpty()) {
-                item { GroupHeader("مش على شبكة (${real.size})", Violet) }
-                items(real) { o -> NetRow(o) { Target.enter(o) } }
-            }
-            if (random.isNotEmpty()) {
-                item {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { showRandom = !showRandom }.padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "عناوين مخفية (${random.size})",
-                            color = Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold
+            if (!wifiWords) {
+                if (plain.isEmpty()) {
+                    item {
+                        GroupHeader(
+                            if (d == Dev.Cell) "مفيش أبراج في آخر مسح" else "مفيش إعلانات بلوتوث في آخر مسح",
+                            Dim
                         )
-                        Spacer(Modifier.weight(1f))
-                        Text(if (showRandom) "اخفي" else "اعرض", color = Dim, fontSize = 11.sp)
                     }
                 }
-                if (showRandom) items(random.take(MAX_RANDOM_ROWS)) { o -> NetRow(o) { Target.enter(o) } }
+                items(plain) { o -> NetRow(o) { Target.enter(o) } }
+            }
+            if (wifiWords) {
+                if (aps.isNotEmpty()) {
+                    item { GroupHeader("شبكات (${aps.size}) · عليها ${onNetworks} جهاز", Mint) }
+                    items(aps) { ap ->
+                        NetRow(ap) { Target.enter(ap) }
+                        byAp[ap.mac.uppercase()].orEmpty().forEach { kid ->
+                            NetRow(kid, indent = true) { Target.enter(kid) }
+                        }
+                    }
+                }
+                if (real.isNotEmpty()) {
+                    item { GroupHeader("مش على شبكة (${real.size})", Violet) }
+                    items(real) { o -> NetRow(o) { Target.enter(o) } }
+                }
+                if (random.isNotEmpty()) {
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { showRandom = !showRandom }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "عناوين مخفية (${random.size})",
+                                color = Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(if (showRandom) "اخفي" else "اعرض", color = Dim, fontSize = 11.sp)
+                        }
+                    }
+                    if (showRandom) items(random.take(MAX_RANDOM_ROWS)) { o -> NetRow(o) { Target.enter(o) } }
+                }
             }
         }
     }
