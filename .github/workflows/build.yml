@@ -117,6 +117,23 @@ jobs:
       - name: Unit tests
         run: gradle --no-daemon testDebugUnitTest
 
+      - name: Verify drill-down test results
+        if: github.ref == 'refs/heads/drilldown-verification'
+        run: |
+          python3 - <<'PYTEST'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          results = pathlib.Path('app/build/test-results/testDebugUnitTest')
+          suites = [ET.parse(f).getroot() for f in results.glob('TEST-*.xml')]
+          for key in ('tests', 'failures', 'errors', 'skipped'):
+              print(key, sum(int(s.attrib.get(key, '0')) for s in suites))
+          suite = next(s for s in suites if s.attrib['name'].endswith('.RadioDrillDownTest'))
+          cases = {c.attrib['name'] for c in suite.findall('testcase') if len(c) == 0}
+          expected = {'identicalAdaptersKeepSeparateResults', 'copiedDetailsComeFromTheSelectedObservation'}
+          assert expected <= cases, (expected, cases)
+          print('Passed:', ', '.join(sorted(expected)))
+          PYTEST
+
       # The fine-tunes train on the exact prompt the app builds, so the build prints it out
       # rather than anyone copying it by hand.
       - name: Dump the English system prompt
@@ -171,7 +188,7 @@ jobs:
       # upload-artifact used to log "Failed to CreateArtifact: Artifact storage quota has been hit"
       # and still report success.
       - name: Drop older APK artifacts
-        if: github.ref != 'refs/heads/main'
+        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/drilldown-verification'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -186,7 +203,7 @@ jobs:
           done
 
       - name: Upload the APK
-        if: github.ref != 'refs/heads/main'
+        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/drilldown-verification'
         uses: actions/upload-artifact@v4
         with:
           name: SoulTermX-apk
@@ -195,7 +212,7 @@ jobs:
           if-no-files-found: error
 
       - name: Confirm the APK artifact is downloadable
-        if: github.ref != 'refs/heads/main'
+        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/drilldown-verification'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
