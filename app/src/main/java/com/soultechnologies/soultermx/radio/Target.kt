@@ -260,8 +260,7 @@ object Target {
         }
         appendLine("signal: ${RxSignal.show(n.rssi)}")
         if (n.lastSeen > 0) appendLine("observed: ${java.util.Date(n.lastSeen)}")
-        // What the shell, Debian and the command box are pinned to for this network. Metadata,
-        // not a command: the session variables are named, nothing is wrapped around his typing.
-        appendLine("scoped: " + env().joinToString(" "))
+        // Deliberately no session variables and no wrapper here: this block is what he pastes
+        // somewhere else, so it stays plain metadata about the thing he selected.
     }
 }
