@@ -298,7 +298,10 @@ fun ChatScreen() {
                 Text(if (speakReplies) "🔊 الرد بالصوت: شغال" else "🔇 الرد بالصوت: مقفول", color = Dim, fontSize = 12.sp)
             }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { Mind.clearHistory() }) { Text("مسح المحادثة", color = Dim, fontSize = 12.sp) }
+            TextButton(onClick = {
+                Mind.clearHistory()
+                Toasts.say("اتمسحت المحادثة")
+            }) { Text("مسح المحادثة", color = Dim, fontSize = 12.sp) }
         }
     }
 }

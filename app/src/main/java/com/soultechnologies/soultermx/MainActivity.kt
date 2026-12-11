@@ -41,6 +41,7 @@ import com.soultechnologies.soultermx.ui.LogScreen
 import com.soultechnologies.soultermx.ui.RadioScreen
 import com.soultechnologies.soultermx.ui.SkillsScreen
 import com.soultechnologies.soultermx.ui.TermScreen
+import com.soultechnologies.soultermx.ui.Toasts
 import com.soultechnologies.soultermx.ui.ToolsScreen
 import com.soultechnologies.soultermx.ui.SoulTheme
 import com.soultechnologies.soultermx.voice.Voice
@@ -78,6 +79,14 @@ internal val TABS = listOf(
 private fun AppRoot() {
     var tab by remember { mutableStateOf(0) }
     val ctx = LocalContext.current
+    // One place shows what any screen wants to say, so a failure cannot scroll past unseen in a
+    // list that is already moving.
+    val snack = remember { androidx.compose.material3.SnackbarHostState() }
+    LaunchedEffect(Toasts.current) {
+        val note = Toasts.current ?: return@LaunchedEffect
+        snack.showSnackbar(note.text)
+        Toasts.clear(note.id)
+    }
 
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
     LaunchedEffect(Unit) {
@@ -108,6 +117,7 @@ private fun AppRoot() {
 
     Scaffold(
         containerColor = com.soultechnologies.soultermx.ui.Ink,
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snack) },
         bottomBar = {
             NavigationBar(containerColor = com.soultechnologies.soultermx.ui.Panel) {
                 TABS.forEachIndexed { i, (label, icon) ->

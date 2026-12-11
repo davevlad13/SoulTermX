@@ -73,11 +73,20 @@ fun SkillsScreen() {
                     if (busy) return@Button
                     busy = true
                     scope.launch {
-                        val out = kotlinx.coroutines.withContext(Dispatchers.IO) { Sleep.consolidate() }
-                        skills = MindDb.skills()
-                        cards = MindDb.cards(10)
-                        msg = "خلص: اتعلمت ${out.learned} · حسّنت ${out.improved} · شلت ${out.dropped}"
+                        // A night pass that throws used to leave the button saying "بيشتغل…" for
+                        // ever, with nothing on screen to say why. It says why now.
+                        val res = runCatching {
+                            kotlinx.coroutines.withContext(Dispatchers.IO) { Sleep.consolidate() }
+                        }
                         busy = false
+                        res.onSuccess { out ->
+                            skills = MindDb.skills()
+                            cards = MindDb.cards(10)
+                            msg = "خلص: اتعلمت ${out.learned} · حسّنت ${out.improved} · شلت ${out.dropped}"
+                        }.onFailure { t ->
+                            msg = ""
+                            Toasts.error("التلخيص وقع: " + (t.message ?: t.javaClass.simpleName))
+                        }
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
