@@ -94,6 +94,75 @@ object Daily {
         SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
             .generateSecret(PBEKeySpec(pass.toCharArray(), salt, ITER, 256)).encoded
 
+    // ---- 35, 36, 38: the network, without raw sockets ----
+
+    /** A TCP connect to one port. Milliseconds, or null when nothing answered. ICMP needs root. */
+    fun tcpPing(host: String, port: Int = 443, timeoutMs: Int = 2500): Long? {
+        val t0 = System.currentTimeMillis()
+        return runCatching {
+            java.net.Socket().use { s ->
+                s.connect(java.net.InetSocketAddress(host, port), timeoutMs)
+                System.currentTimeMillis() - t0
+            }
+        }.getOrNull()
+    }
+
+    /** What the phone's resolver says, which is the honest answer a phone can give. */
+    fun dnsLookup(host: String): List<String> =
+        runCatching { java.net.InetAddress.getAllByName(host).map { it.hostAddress ?: "?" }.distinct() }
+            .getOrDefault(emptyList())
+
+    /** A connect scan on a bounded pool. Open ports, in the order he gave them. */
+    fun portScan(host: String, ports: List<Int>, timeoutMs: Int = 500, workers: Int = 24): List<Int> {
+        val open = java.util.Collections.synchronizedList(ArrayList<Int>())
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(workers.coerceIn(1, 64))
+        try {
+            val futures = ports.map { p ->
+                pool.submit {
+                    if (tcpPing(host, p, timeoutMs) != null) open.add(p)
+                }
+            }
+            futures.forEach { runCatching { it.get((timeoutMs + 500).toLong(), java.util.concurrent.TimeUnit.MILLISECONDS) } }
+        } finally {
+            pool.shutdownNow()
+        }
+        return open.sorted()
+    }
+
+    /** The IANA whois, following one referral. Bounded in bytes and time: this is a phone. */
+    fun whois(query: String, timeoutMs: Int = 6000): String {
+        val first = whoisAt("whois.iana.org", query, timeoutMs)
+        val refer = parseRefer(first) ?: return first
+        val second = whoisAt(refer, query, timeoutMs)
+        return if (second.isBlank()) first else second
+    }
+
+    /** The server IANA tells us to ask next, if it does. Pure, so it is testable without a network. */
+    fun parseRefer(text: String): String? =
+        text.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("refer:", ignoreCase = true) }
+            ?.substringAfter(':')?.trim()?.takeIf { it.isNotBlank() }
+
+    private fun whoisAt(server: String, query: String, timeoutMs: Int): String = runCatching {
+        java.net.Socket().use { s ->
+            s.connect(java.net.InetSocketAddress(server, 43), timeoutMs)
+            s.soTimeout = timeoutMs
+            s.getOutputStream().write((query.trim() + "\r\n").toByteArray())
+            s.getOutputStream().flush()
+            val sb = StringBuilder()
+            val buf = ByteArray(4096)
+            s.getInputStream().use { input ->
+                while (sb.length < 8192) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    sb.append(String(buf, 0, n))
+                }
+            }
+            sb.toString()
+        }
+    }.getOrElse { "" }
+
     // ---- 53: units and a calculator ----
 
     fun humanBytes(n: Long): String {

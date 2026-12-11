@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -35,6 +36,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.soultechnologies.soultermx.tools.Daily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -51,6 +55,7 @@ fun DailyToolsScreen() {
         Modifier.fillMaxSize().padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        item { NetworkCard() }
         item { CalcCard() }
         item { PasswordCard(onCopy = { clip.setText(AnnotatedString(it)) }) }
         item { HashCard(onCopy = { clip.setText(AnnotatedString(it)) }) }
@@ -70,6 +75,60 @@ private fun Panel(title: String, body: @Composable () -> Unit) {
             Text(title, color = Mint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             Column(Modifier.padding(top = 6.dp)) { body() }
         }
+    }
+}
+
+@Composable
+private fun NetworkCard() {
+    val scope = rememberCoroutineScope()
+    var host by remember { mutableStateOf("") }
+    var out by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    Panel("الشبكة") {
+        OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("اسم أو عنوان", fontSize = 11.sp) }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+            Button(onClick = {
+                if (host.isBlank()) { out = "اكتب اسم أو عنوان"; return@Button }
+                busy = true
+                scope.launch {
+                    val ips = withContext(Dispatchers.IO) { Daily.dnsLookup(host) }
+                    out = if (ips.isEmpty()) "مفيش نتيجة DNS" else "DNS: " + ips.joinToString(", ")
+                    busy = false
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("DNS", color = Ink, fontSize = 11.sp) }
+            Button(onClick = {
+                if (host.isBlank()) { out = "اكتب اسم أو عنوان"; return@Button }
+                busy = true
+                scope.launch {
+                    val ms = withContext(Dispatchers.IO) { Daily.tcpPing(host, 443) }
+                    out = if (ms == null) "مفيش رد على 443" else "443 رد في $ms مللي"
+                    busy = false
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("TCP 443", fontSize = 11.sp) }
+            Button(onClick = {
+                if (host.isBlank()) { out = "اكتب اسم أو عنوان"; return@Button }
+                busy = true
+                out = "بمسح…"
+                scope.launch {
+                    val ports = listOf(21, 22, 23, 25, 53, 80, 110, 143, 443, 445, 3306, 3389, 8080, 8443)
+                    val open = withContext(Dispatchers.IO) { Daily.portScan(host, ports) }
+                    out = if (open.isEmpty()) "مفيش بورت مفتوح من ${ports.size}" else "مفتوح: " + open.joinToString(", ")
+                    busy = false
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("بورتات", fontSize = 11.sp) }
+            Button(onClick = {
+                if (host.isBlank()) { out = "اكتب اسم أو عنوان"; return@Button }
+                busy = true
+                out = "بسأل whois…"
+                scope.launch {
+                    val text = withContext(Dispatchers.IO) { Daily.whois(host) }
+                    out = if (text.isBlank()) "مفيش رد من whois" else text.take(600)
+                    busy = false
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("whois", fontSize = 11.sp) }
+        }
+        if (busy) Text("شغال…", color = Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

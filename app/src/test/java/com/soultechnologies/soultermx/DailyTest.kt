@@ -54,3 +54,18 @@ class DailyTest {
         assertEquals("1.5 MB", Daily.humanBytes(1024L * 1024 + 524288))
     }
 }
+
+/** Item 38: the referral line, without touching the network. */
+class WhoisReferTest {
+
+    @Test
+    fun `iana referral is picked up`() {
+        val text = "domain:       EXAMPLE.COM\nrefer:        whois.verisign-grs.com\n\n"
+        assertEquals("whois.verisign-grs.com", com.soultechnologies.soultermx.tools.Daily.parseRefer(text))
+    }
+
+    @Test
+    fun `no referral means no second hop`() {
+        assertNull(com.soultechnologies.soultermx.tools.Daily.parseRefer("person: someone\n"))
+    }
+}
