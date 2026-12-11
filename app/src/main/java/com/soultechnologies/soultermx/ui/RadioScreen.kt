@@ -37,6 +37,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -305,6 +307,48 @@ private fun DeviceLevel() {
             color = Dim, fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp)
         )
 
+        // What the room is asking for. Read from the devices table, which is the only place the
+        // probe names survive, and refreshed on its own so it does not touch the scan thread.
+        var probes by remember(d) { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+        LaunchedEffect(d) {
+            while (true) {
+                probes = withContext(Dispatchers.IO) { RadioMemory.probeSummary() }
+                delay(4_000L)
+            }
+        }
+        if (d is Dev.Usb && probes.isNotEmpty()) {
+            val visible = aps.mapNotNull { it.ssid?.takeIf { s -> s.isNotBlank() }?.uppercase() }.toSet()
+            Text(
+                "الأجهزة بتسأل عن: " + probes.take(6).joinToString(" · ") { (name, n) ->
+                    if (name.uppercase() in visible) "$name ($n)" else "$name ($n، مش ظاهرة)"
+                },
+                color = Dim, fontSize = 10.sp, lineHeight = 15.sp,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+        }
+        // One bar per 2.4 GHz channel, as tall as the strongest network heard there. Not a radio
+        // spectrum analyser: it is what the card has heard on each channel, which is what he can act on.
+        if (d is Dev.Usb && wifiWords && live.isNotEmpty()) {
+            val bestPerCh = live.filter { it.isAp && it.channel != null }
+                .groupBy { it.channel!! }
+                .mapValues { e -> e.value.maxOf { it.rssi } }
+            Canvas(Modifier.fillMaxWidth().height(54.dp).padding(vertical = 4.dp)) {
+                val channels = (1..13)
+                val bw = size.width / 13f
+                channels.forEachIndexed { i, ch ->
+                    val best = bestPerCh[ch]
+                    if (best != null) {
+                        val h = size.height * ((-best).coerceIn(30, 95) - 30) / 65f
+                        drawRect(
+                            color = Mint,
+                            topLeft = Offset(i * bw + 1f, size.height - h),
+                            size = Size(bw - 2f, h)
+                        )
+                    }
+                }
+            }
+            Text("قنوات ٢.٤ جيجا · الطول على حسب أقوى شبكة على القناة", color = Dim, fontSize = 9.sp)
+        }
         val onNetworks = byAp.values.sumOf { it.size }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!wifiWords) {
@@ -429,6 +473,12 @@ private fun NetLevel(onOpenTerminal: () -> Unit) {
         if (n.kind == "WIFI") Channels.legal(n.channel ?: 0)?.let {
             Text("قناة $it", color = Dim, fontSize = 11.sp)
         }
+        if (n.probes.isNotEmpty()) {
+            Text(
+                "بيسأل عن: " + n.probes.take(6).joinToString(" · "),
+                color = Dim, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp)
+            )
+        }
         if (n.kind == "WIFI") {
             Text("الإشارة آخر ساعة", color = Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
             if (samples.size < 2) {
@@ -492,6 +542,18 @@ private fun NetLevel(onOpenTerminal: () -> Unit) {
                     "الكارت قافل على قناة $lockedCh ومش بيتنقل. الشبكات على قنوات تانية مش هتظهر لحد ما تفك القفل.",
                     color = Amber, fontSize = 11.sp, lineHeight = 16.sp
                 )
+            }
+            // How long the card stays on each channel before moving on. Long dwell hears more on a
+            // channel and takes longer to come back round; short dwell sweeps fast and hears less.
+            var dwellMs by remember(n) { mutableStateOf(UsbBeast.dwellMs) }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                Text("وقفة الكارت", color = Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                listOf(150 to "سريع", 300 to "متوسط", 600 to "بطيء").forEach { (ms, label) ->
+                    Button(
+                        onClick = { UsbBeast.setDwell(ms); dwellMs = ms },
+                        colors = ButtonDefaults.buttonColors(containerColor = if (dwellMs == ms) Mint else PanelHi)
+                    ) { Text(label, color = if (dwellMs == ms) Ink else Dim, fontSize = 11.sp) }
+                }
             }
         }
 

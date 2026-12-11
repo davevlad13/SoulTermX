@@ -162,6 +162,30 @@ object RadioMemory {
         d.execSQL("INSERT INTO rssi(mac, ts, rssi) VALUES(?,?,?)", arrayOf<Any?>(mac, ts, rssi))
     }
 
+    /**
+     * The names the devices around are asking for, most asked first.
+     *
+     * A hidden network has no name in its beacon, but the phones looking for it still say the name
+     * out loud, and that is what this counts. It is a candidate list, not a claim about which
+     * network is which.
+     */
+    fun probeSummary(limit: Int = 12): List<Pair<String, Int>> {
+        val d = db() ?: return emptyList()
+        val counts = HashMap<String, Int>()
+        runCatching {
+            d.rawQuery("SELECT probes FROM devices WHERE length(COALESCE(probes,'')) > 0 LIMIT 500", null).use { c ->
+                while (c.moveToNext()) {
+                    val raw = c.getString(0) ?: continue
+                    for (part in raw.split('\u0001')) {
+                        val name = part.trim()
+                        if (name.isNotEmpty()) counts[name] = (counts[name] ?: 0) + 1
+                    }
+                }
+            }
+        }
+        return counts.entries.sortedByDescending { it.value }.take(limit).map { it.key to it.value }
+    }
+
     /** Signal samples for one network, oldest first. Empty means nothing has been recorded yet. */
     fun rssiHistory(mac: String, sinceMs: Long = RSSI_KEEP_MS): List<Pair<Long, Int>> {
         val d = db() ?: return emptyList()
@@ -309,6 +333,18 @@ object RadioMemory {
     }
 
     /** WiGLE-compatible CSV of the access points seen. His data, his export, nothing uploaded. */
+    /**
+     * The frequency WiGLE expects for a channel number. 2.4 GHz is 2407 + 5*channel, channel 14 is
+     * 2484, and everything above is 5 GHz: 5000 + 5*channel. The old line put channel 36 at 2587,
+     * so every 5 GHz row in the export was wrong.
+     */
+    fun freqOf(ch: Int): Int = when {
+        ch <= 0 -> 0
+        ch == 14 -> 2484
+        ch <= 13 -> 2407 + ch * 5
+        else -> 5000 + ch * 5
+    }
+
     fun wigleCsv(): String {
         val sb = StringBuilder()
         sb.append("WigleWifi-1.4,appRelease=SoulTermX,model=Android,release=10,device=soultermx,display=,board=,brand=\n")
@@ -316,14 +352,7 @@ object RadioMemory {
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
         for (r in nets(2000)) {
             val ch = r.channel ?: 0
-            // 2.4 GHz is 2407 + 5*channel, channel 14 is 2484, and everything above is 5 GHz:
-            // 5000 + 5*channel. The old line put channel 36 at 2587 and every 5 GHz row was wrong.
-            val freq = when {
-                ch <= 0 -> 0
-                ch == 14 -> 2484
-                ch <= 13 -> 2407 + ch * 5
-                else -> 5000 + ch * 5
-            }
+            val freq = freqOf(ch)
             sb.append(r.mac).append(',')
                 .append((r.ssid ?: "").replace(",", " ")).append(',')
                 .append("[ESS]").append(',')

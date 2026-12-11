@@ -90,10 +90,12 @@ object Target {
         busySince = System.currentTimeMillis()
         deviceNotes[d.key] = "بمسح على ${d.ar}…"
         val app = ctx.applicationContext
+        if (watch) runCatching { WatchService.start(app) }
         scanJob = scanScope.launch {
             try {
                 fun display(read: Radio.DeviceRead) {
                     put(d, read.items)
+                    runCatching { WatchAlert.seen(app, read.items) }
                     deviceNotes[d.key] = read.reason.ifBlank {
                         if (read.items.isEmpty()) "مفيش نتايج في آخر مسح" else ""
                     }
@@ -129,6 +131,7 @@ object Target {
                 activeDevice = null
                 watching = false
                 scanJob = null
+                if (watch) runCatching { WatchService.stop(app) }
             }
         }
     }
