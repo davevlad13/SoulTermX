@@ -1023,6 +1023,8 @@ object Rt3070Monitor {
             return s
         }
 
+        // Every frame the card hands over, not only the data frames the PMKID scanner wants.
+        if (PcapSink.running) PcapSink.feed(b, d, end - d, ch, rssi)
         val fc = u8(d); val ftype = (fc shr 2) and 3; val sub = (fc shr 4) and 0xF
         val fc1 = u8(d + 1); val toDs = fc1 and 0x01; val fromDs = (fc1 shr 1) and 0x01
         val a1 = d + 4; val a2 = d + 10; val a3 = d + 16

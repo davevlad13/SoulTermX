@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,10 +37,13 @@ import androidx.core.content.ContextCompat
 import com.soultechnologies.soultermx.mind.Mind
 import com.soultechnologies.soultermx.radio.RadioMemory
 import com.soultechnologies.soultermx.radio.wardrive.CaptureVault
+import com.soultechnologies.soultermx.radio.wardrive.PcapSink
 import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
+import com.soultechnologies.soultermx.tools.Daily
 import com.soultechnologies.soultermx.tools.Security
 import com.soultechnologies.soultermx.tools.SysTools
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URL
@@ -371,5 +375,33 @@ fun HomeNetworkCard() {
             },
             dismissButton = { TextButton(onClick = { pending = null }) { Text("لأ") } }
         )
+    }
+}
+
+
+/** Item 93: a pcap of what the card hears. Says plainly that it is not device-verified yet. */
+@Composable
+fun PcapCard() {
+    var on by remember { mutableStateOf(PcapSink.running) }
+    var info by remember { mutableStateOf(PcapSink.path) }
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(on) {
+        while (on) { delay(1000); tick++ }
+    }
+    val frames = remember(tick, on) { PcapSink.frames }
+    val bytes = remember(tick, on) { PcapSink.bytes }
+    PanelBox("تسجيل pcap") {
+        Text("بيسجل الفريمات اللي الكارت بيستقبلها في ملف pcap (رينج ٤ ميجا، وحد أقصى ٦٤ ميجا للجلسة).", color = Dim, fontSize = 11.sp)
+        Text("لسه مااتجربش على الجهاز ده — جرّبه مرة وقولّي.", color = Amber, fontSize = 10.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+            Button(onClick = {
+                if (on) { info = PcapSink.stop() ?: ""; on = false }
+                else { info = PcapSink.start() ?: "مش قادر أفتح ملف — التخزين؟"; on = PcapSink.running }
+            }, colors = ButtonDefaults.buttonColors(containerColor = if (on) Amber else Mint)) {
+                Text(if (on) "وقّف" else "سجّل", color = Ink, fontSize = 12.sp)
+            }
+            if (on) Text("$frames فريم · ${Daily.humanBytes(bytes)}", color = Body, fontSize = 11.sp)
+        }
+        if (info.isNotBlank()) Text(info, color = Body, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
