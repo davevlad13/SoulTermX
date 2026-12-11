@@ -76,10 +76,10 @@ fun SkillsScreen() {
 
         Spacer(Modifier.height(8.dp))
         if (skills.isEmpty()) {
-            Text(
-                "لسه مفيش مهارات. المهارة بتتكتب لوحدها لما يتكرر نفس الشغل مرتين، " +
-                    "أو لما تطلب مني أحفظها بأداة skill_save.",
-                color = Dim, fontSize = 12.sp, lineHeight = 19.sp
+            EmptyState(
+                title = "لسه مفيش مهارات",
+                body = "المهارة بتتكتب لوحدها لما يتكرر نفس الشغل مرتين، أو لما تطلب مني أحفظها " +
+                    "بأداة skill_save. كل مهارة بتظهر هنا بزرار ينفذها تاني.",
             )
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {

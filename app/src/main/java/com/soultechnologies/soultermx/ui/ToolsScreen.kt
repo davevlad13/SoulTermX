@@ -78,7 +78,13 @@ private fun ToolsTab() {
         )
         Spacer(Modifier.height(8.dp))
         if (shown == 0) {
-            Text("مفيش أداة مطابقة لـ«$query».", color = Dim, fontSize = 12.sp)
+            EmptyState(
+                title = "مفيش أداة بالاسم ده",
+                body = "مفيش أداة ولا وسيط فيه «$query». جرّب كلمة أقصر، أو ارجع لكل الـ" +
+                    "${ToolManifest.all.size} أداة.",
+                action = "امسح البحث",
+                onAction = { query = "" },
+            )
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             groups.forEach { (category, tools) ->

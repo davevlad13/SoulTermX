@@ -95,7 +95,15 @@ fun CommandsScreen() {
             Text(result, color = Amber, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(vertical = 4.dp))
         }
         Spacer(Modifier.height(6.dp))
-        if (shown == 0) Text("مفيش حاجة مطابقة لـ«$query».", color = Dim, fontSize = 12.sp)
+        if (shown == 0) {
+            EmptyState(
+                title = "مفيش أمر بالاسم ده",
+                body = "مفيش أمر ولا أداة ولا مهمة فيها «$query». جرّب كلمة أقصر، أو ارجع لـ" +
+                    "${CommandManifest.all.size} أمر.",
+                action = "امسح البحث",
+                onAction = { query = "" },
+            )
+        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             groups.forEach { (group, rows) ->
                 item(key = "h-$group") {

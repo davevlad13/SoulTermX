@@ -61,7 +61,11 @@ fun LogScreen() {
         }
         Spacer(Modifier.height(6.dp))
         if (rows.isEmpty()) {
-            Text("لسه مفيش أداة اتنفذت. أي أمر هيتسجل هنا بالوقت والنتيجة.", color = Dim, fontSize = 12.sp)
+            EmptyState(
+                title = "السجل فاضي",
+                body = "أي أداة هتتنفذ هتتسجل هنا بالوقت والنتيجة. اسألني «امسح» أو «الأجهزة» من " +
+                    "المحادثة، وارجع للصفحة دي تشوف اللي حصل.",
+            )
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             items(rows) { a ->
