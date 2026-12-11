@@ -60,7 +60,15 @@ object RadioMemory {
         }
     }
 
-    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, "radio.db", null, 1) {
+    /** One hour of signal samples is what the graph draws; anything older is pruned as we write. */
+    private const val RSSI_KEEP_MS = 60 * 60_000L
+
+    /** At most one sample per network per 15 seconds: enough for a line, not a row per frame. */
+    private const val RSSI_SAMPLE_MS = 15_000L
+
+    private val lastSample = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, "radio.db", null, 2) {
         override fun onCreate(d: SQLiteDatabase) {
             d.execSQL(
                 "CREATE TABLE nets(mac TEXT PRIMARY KEY, ssid TEXT, kind TEXT, first_seen INTEGER, last_seen INTEGER, " +
@@ -72,9 +80,19 @@ object RadioMemory {
             )
             d.execSQL("CREATE TABLE watch(ssid TEXT PRIMARY KEY, added INTEGER)")
             d.execSQL("CREATE TABLE sessions(id INTEGER PRIMARY KEY AUTOINCREMENT, started INTEGER, ended INTEGER, eye TEXT, nets INTEGER, devices INTEGER)")
+            d.execSQL("CREATE TABLE rssi(mac TEXT, ts INTEGER, rssi INTEGER)")
+            d.execSQL("CREATE INDEX ix_rssi_mac_ts ON rssi(mac, ts)")
+            d.execSQL("CREATE INDEX ix_rssi_ts ON rssi(ts)")
         }
 
-        override fun onUpgrade(d: SQLiteDatabase, old: Int, new: Int) {}
+        override fun onUpgrade(d: SQLiteDatabase, old: Int, new: Int) {
+            // 2 adds the signal history. Existing installs keep everything they already had.
+            if (old < 2) {
+                d.execSQL("CREATE TABLE IF NOT EXISTS rssi(mac TEXT, ts INTEGER, rssi INTEGER)")
+                d.execSQL("CREATE INDEX IF NOT EXISTS ix_rssi_mac_ts ON rssi(mac, ts)")
+                d.execSQL("CREATE INDEX IF NOT EXISTS ix_rssi_ts ON rssi(ts)")
+            }
+        }
     }
 
     private fun db(): SQLiteDatabase? = runCatching { helper?.writableDatabase }.getOrNull()
@@ -113,6 +131,7 @@ object RadioMemory {
                             "ssid=COALESCE(?, ssid), channel=COALESCE(?, channel) WHERE mac=?",
                         arrayOf<Any?>(now, o.rssi, o.rssi, ssid, o.channel, o.mac)
                     )
+                    sampleRssi(d, o.mac, now, o.rssi)
                 } else {
                     val h = hash(o.mac)
                     val probes = o.probes.joinToString("\u0001")
@@ -129,9 +148,31 @@ object RadioMemory {
                     )
                 }
             }
+            d.execSQL("DELETE FROM rssi WHERE ts < ?", arrayOf<Any?>(now - RSSI_KEEP_MS))
             d.setTransactionSuccessful()
         }
         runCatching { d.endTransaction() }
+    }
+
+    /** Fold one reading into the graph's history, throttled so a scan does not write a row per frame. */
+    private fun sampleRssi(d: SQLiteDatabase, mac: String, ts: Long, rssi: Int) {
+        val prev = lastSample[mac]
+        if (prev != null && ts - prev < RSSI_SAMPLE_MS) return
+        lastSample[mac] = ts
+        d.execSQL("INSERT INTO rssi(mac, ts, rssi) VALUES(?,?,?)", arrayOf<Any?>(mac, ts, rssi))
+    }
+
+    /** Signal samples for one network, oldest first. Empty means nothing has been recorded yet. */
+    fun rssiHistory(mac: String, sinceMs: Long = RSSI_KEEP_MS): List<Pair<Long, Int>> {
+        val d = db() ?: return emptyList()
+        val out = ArrayList<Pair<Long, Int>>()
+        runCatching {
+            d.rawQuery(
+                "SELECT ts, rssi FROM rssi WHERE mac = ? AND ts >= ? ORDER BY ts ASC LIMIT 600",
+                arrayOf(mac, (System.currentTimeMillis() - sinceMs).toString())
+            ).use { c -> while (c.moveToNext()) out.add(c.getLong(0) to c.getInt(1)) }
+        }
+        return out
     }
 
     fun nets(limit: Int = 300): List<HistRow> = rows("nets", "mac", limit)

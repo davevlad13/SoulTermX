@@ -1,6 +1,7 @@
 package com.soultechnologies.soultermx.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -402,6 +405,15 @@ private fun NetLevel(onOpenTerminal: () -> Unit) {
     // Which channel the card is pinned to, if any. It lives in UsbBeast, so the screen reads it
     // back on every visit instead of keeping a second copy that can drift.
     var lockedCh by remember(n) { mutableStateOf(UsbBeast.lockChannel) }
+    // The line is read from the table 1.0.13 made writeable, so an empty graph means nothing has
+    // been recorded for this network yet, not that the screen failed to draw.
+    var samples by remember(n.mac) { mutableStateOf<List<Pair<Long, Int>>>(emptyList()) }
+    LaunchedEffect(n.mac) {
+        while (true) {
+            samples = withContext(Dispatchers.IO) { RadioMemory.rssiHistory(n.mac) }
+            delay(3_000L)
+        }
+    }
     val title = n.ssid?.takeIf { it.isNotBlank() } ?: when {
         n.kind == "CELL" -> "برج محمول"
         n.kind == "BLE" -> "جهاز بلوتوث"
@@ -416,6 +428,28 @@ private fun NetLevel(onOpenTerminal: () -> Unit) {
         Text(Bidi.isolate(RxSignal.show(n.rssi)), color = Dim, fontSize = 12.sp)
         if (n.kind == "WIFI") Channels.legal(n.channel ?: 0)?.let {
             Text("قناة $it", color = Dim, fontSize = 11.sp)
+        }
+        if (n.kind == "WIFI") {
+            Text("الإشارة آخر ساعة", color = Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            if (samples.size < 2) {
+                Text("لسه مفيش قراءات كفاية — سيب المسح شغال شوية والخط هيظهر.", color = Dim, fontSize = 11.sp)
+            } else {
+                Canvas(Modifier.fillMaxWidth().height(88.dp).padding(top = 4.dp)) {
+                    val lo = -95f
+                    val hi = -25f
+                    fun px(i: Int) = size.width * i / (samples.size - 1).toFloat()
+                    fun py(r: Int) = size.height * (1f - ((r.coerceIn(-95, -25) - lo) / (hi - lo)))
+                    val path = Path()
+                    samples.forEachIndexed { i, s ->
+                        val x = px(i)
+                        val y = py(s.second)
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    drawPath(path, color = Mint, style = Stroke(width = 3f))
+                }
+                val newest = samples.last().second
+                Text(Bidi.isolate(RxSignal.show(newest)) + " · ${samples.size} قراءة", color = Dim, fontSize = 10.sp)
+            }
         }
         val age = ((System.currentTimeMillis() - n.lastSeen).coerceAtLeast(0)) / 1000
         Text(if (n.lastSeen > 0) "اتشاف قبل $age ثانية" else "وقت الرصد مش معروف", color = Dim, fontSize = 11.sp)
