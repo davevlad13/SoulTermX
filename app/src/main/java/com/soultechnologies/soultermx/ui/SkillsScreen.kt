@@ -50,8 +50,19 @@ fun SkillsScreen() {
     var cards by remember { mutableStateOf(MindDb.cards(10)) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
+    var refreshing by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(12.dp)
+            .pullToRefresh(refreshing = refreshing) {
+                refreshing = true
+                skills = MindDb.skills()
+                cards = MindDb.cards(10)
+                refreshing = false
+            }
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("المهارات", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Spacer(Modifier.width(10.dp))

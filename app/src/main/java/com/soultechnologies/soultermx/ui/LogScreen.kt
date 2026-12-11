@@ -41,8 +41,18 @@ fun LogScreen() {
     var rows by remember { mutableStateOf(MindDb.actions(150)) }
     var showDiag by remember { mutableStateOf(false) }
     var diag by remember { mutableStateOf("") }
+    var refreshing by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(12.dp)
+            .pullToRefresh(refreshing = refreshing) {
+                refreshing = true
+                rows = MindDb.actions(150)
+                refreshing = false
+            }
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("سجل الأفعال", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Spacer(Modifier.weight(1f))
