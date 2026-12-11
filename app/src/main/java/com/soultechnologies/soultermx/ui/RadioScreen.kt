@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.soultechnologies.soultermx.Debian
 import com.soultechnologies.soultermx.radio.Dev
+import com.soultechnologies.soultermx.radio.Duplicates
 import com.soultechnologies.soultermx.radio.Obs
 import com.soultechnologies.soultermx.radio.RadioMemory
 import com.soultechnologies.soultermx.radio.Target
@@ -307,6 +308,20 @@ private fun DeviceLevel() {
             color = Dim, fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp)
         )
 
+        // One name on two radios: a repeater does it honestly, an evil twin does it to be trusted.
+        // The app reports the fact and the manufacturer count, and does not pretend to know which.
+        if (d is Dev.Usb && wifiWords) {
+            val suspects = Duplicates.sameName(live)
+            if (suspects.isNotEmpty()) {
+                Text(
+                    suspects.take(3).joinToString(" · ") { s ->
+                        "«${s.ssid}» على ${s.macs.size} راديو" + if (s.ouiCount > 1) " من ${s.ouiCount} مصنّع مختلف" else ""
+                    },
+                    color = Amber, fontSize = 10.sp, lineHeight = 15.sp,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
+        }
         // What the room is asking for. Read from the devices table, which is the only place the
         // probe names survive, and refreshed on its own so it does not touch the scan thread.
         var probes by remember(d) { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
