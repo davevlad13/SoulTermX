@@ -55,7 +55,12 @@ fun DailyToolsScreen() {
         Modifier.fillMaxSize().padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        item { SpeedCard() }
         item { NetworkCard() }
+        item { NotesCard() }
+        item { ContactsCard(ctx) }
+        item { SmsCard(ctx) }
+        item { PermissionsCard(ctx) }
         item { CalcCard() }
         item { PasswordCard(onCopy = { clip.setText(AnnotatedString(it)) }) }
         item { HashCard(onCopy = { clip.setText(AnnotatedString(it)) }) }
