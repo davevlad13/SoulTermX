@@ -72,6 +72,23 @@ object MindDb {
 
     fun clearMessages() { runCatching { db()?.delete("messages", null, null) } }
 
+    /**
+     * Keep the conversation table to its newest [keep] rows.
+     *
+     * The talker reads a handful of turns and the rest is weight on a phone with little space, so
+     * the table is trimmed where it is read rather than growing for ever. The newest rows are the
+     * ones kept, because those are the ones the next question follows from.
+     */
+    fun pruneMessages(keep: Int = 200) {
+        if (keep <= 0) return
+        runCatching {
+            db()?.execSQL(
+                "DELETE FROM messages WHERE id NOT IN (SELECT id FROM messages ORDER BY id DESC LIMIT ?)",
+                arrayOf<Any?>(keep)
+            )
+        }
+    }
+
     // ---- actions: the log he can read ----
     fun addAction(tool: String, args: String, ok: Boolean, result: String): Long {
         val d = db() ?: return 0

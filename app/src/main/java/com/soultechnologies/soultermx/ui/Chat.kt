@@ -75,6 +75,11 @@ fun ChatScreen() {
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         StatusChip()
 
+        QuickActions(
+            onPick = { phrase -> if (!Mind.busy) Mind.ask(phrase) },
+            enabled = !Mind.busy,
+        )
+
         if (card != null && !cardHidden && card.date == java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())) {
             Card(
                 Modifier.fillMaxWidth().padding(top = 8.dp),

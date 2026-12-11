@@ -83,6 +83,13 @@ object Tools {
             MindDb.addAction(name, args.toString(), false, r.summary)
             return r
         }
+        // A repeated read inside the same turn is answered from the cache instead of walking the
+        // system again. The hit is written to the action log like any other call, marked as one.
+        val key = ToolCache.key(name, args)
+        ToolCache.get(name, key)?.let { hit ->
+            MindDb.addAction(name, args.toString(), hit.ok, "[cached] " + hit.summary.ifBlank { hit.ar.take(180) })
+            return hit
+        }
         val result = try {
             when (name) {
                 "radio_scan" -> RadioTools.scan(args.optInt("seconds", Control.active.scanSeconds))
@@ -130,6 +137,9 @@ object Tools {
                 summary = "exception",
             )
         }
+        // Only an answer worth repeating is kept: a failure is the model's to fix, not something to
+        // hand back to it five seconds later as if it were the state of the phone.
+        if (result.ok) ToolCache.put(name, key, result)
         // via says who chose the call: the Arabic matcher or the model. A model call with no
         // matching intent shows up here, in the log he can read.
         val note = if (via.isBlank()) "" else "[$via] "

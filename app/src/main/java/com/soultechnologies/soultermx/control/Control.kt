@@ -32,6 +32,10 @@ data class Profile(
     val topP: Float,
     val scanSeconds: Int,
     val narrateResults: Boolean,
+    /** How much the mind asks before it acts: one of the ASK_ levels below. */
+    val askLevel: Int,
+    /** No speech and no narration: the answer is the text, and the tool's own output. */
+    val silentMode: Boolean,
     // ---- the app itself, same profile ----
     val sleepEnabled: Boolean,
     val keepWarm: Boolean,
@@ -83,6 +87,18 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
      */
     const val TRAINED_TALKER_TOKENS = 140
 
+    /**
+     * How much the mind asks before it acts.
+     *
+     * Level 0 is what the app ships with, and it is his own rule from 2026-12-08: "كل حاجه بعد اذني",
+     * every command waits for one tap, reads included. Level 1 keeps the tap for anything that is
+     * not a plain read. Level 2 runs without asking and leaves the action log as the only record.
+     * A stored profile with no value decodes as level 0, so nothing he already has changes.
+     */
+    const val ASK_ALWAYS = 0
+    const val ASK_WRITES = 1
+    const val ASK_NEVER = 2
+
     private fun defaultTest() = Profile(
         id = "test",
         title = "بروفايل التجربة — مفتوح بالكامل",
@@ -96,6 +112,8 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
         topP = 0.9f,
         scanSeconds = 15,
         narrateResults = true,
+        askLevel = ASK_ALWAYS,
+        silentMode = false,
         sleepEnabled = true,
         keepWarm = true,
         logRetentionDays = 30,
@@ -114,6 +132,8 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
         topP = 0.9f,
         scanSeconds = 12,
         narrateResults = true,
+        askLevel = ASK_ALWAYS,
+        silentMode = false,
         sleepEnabled = true,
         keepWarm = true,
         logRetentionDays = 14,
@@ -213,6 +233,7 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
         put("routerMaxTokens", p.routerMaxTokens); put("talkerMaxTokens", p.talkerMaxTokens)
         put("temp", p.temp.toDouble()); put("topK", p.topK); put("topP", p.topP.toDouble())
         put("scanSeconds", p.scanSeconds); put("narrateResults", p.narrateResults)
+        put("askLevel", p.askLevel); put("silentMode", p.silentMode)
         put("sleepEnabled", p.sleepEnabled); put("keepWarm", p.keepWarm)
         put("logRetentionDays", p.logRetentionDays)
     }.toString(2)
@@ -236,6 +257,8 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
             topP = o.optDouble("topP", 0.9).toFloat(),
             scanSeconds = o.optInt("scanSeconds", 15),
             narrateResults = o.optBoolean("narrateResults", true),
+            askLevel = o.optInt("askLevel", ASK_ALWAYS),
+            silentMode = o.optBoolean("silentMode", false),
             sleepEnabled = o.optBoolean("sleepEnabled", true),
             keepWarm = o.optBoolean("keepWarm", true),
             logRetentionDays = o.optInt("logRetentionDays", 30),
@@ -268,3 +291,16 @@ Your job: understand what Ahmed asks, choose exactly one tool, pass the right ar
  */
 fun talkerNoticeNeeded(done: Boolean, budget: Int, trained: Int = Control.TRAINED_TALKER_TOKENS): Boolean =
     !done && budget != trained
+
+/**
+ * Whether an answer is read out loud: he asked for speech, and the profile is not silent.
+ *
+ * Silent mode is one switch over everything the app says with a voice or a narration, because both
+ * are the app talking. With it on he gets the answer as text and the tool's own output, and the
+ * phone stays quiet. Pure, so the rule is pinned by a test rather than by the screen.
+ */
+fun speaks(asked: Boolean, silent: Boolean): Boolean = asked && !silent
+
+/** Whether a tool result is turned into a sentence by the model. Silent mode skips the generation. */
+fun narrates(narrateResults: Boolean, silent: Boolean, ready: Boolean): Boolean =
+    narrateResults && !silent && ready

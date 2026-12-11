@@ -202,6 +202,31 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
                 Control.editActive { it.copy(narrateResults = on) }; reload()
             })
         }
+        // The tap before a command. Level 0 is his own rule and the shipped default; the other two
+        // are here because he asked for them, and nothing moves without him tapping one.
+        Text("قبل ما ينفّذ", color = Color(0xFFE8EDF9), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        for ((level, label) in listOf(
+            Control.ASK_ALWAYS to "يسألني قبل كل أمر — حتى القراءة (الافتراضي)",
+            Control.ASK_WRITES to "يسألني بس قبل اللي بيغيّر أو بيبعت",
+            Control.ASK_NEVER to "ينفّذ على طول ويسجّل في السجل",
+        )) {
+            TextButton(onClick = { Control.editActive { it.copy(askLevel = level) }; reload() }) {
+                Text(
+                    (if (p.askLevel == level) "✔ " else "• ") + label,
+                    color = if (p.askLevel == level) Mint else Dim,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("الوضع الصامت", color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                Text("مش هيتكلم ومش هيشرح نتيجة الأداة بكلامه: الرد نص بس", color = Dim, fontSize = 9.sp)
+            }
+            Switch(checked = p.silentMode, onCheckedChange = { on ->
+                Control.editActive { it.copy(silentMode = on) }; reload()
+            })
+        }
     }
 
     Section("الموديل") {

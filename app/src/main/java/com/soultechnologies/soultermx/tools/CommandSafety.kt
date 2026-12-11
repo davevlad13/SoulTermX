@@ -110,6 +110,20 @@ object CommandSafety {
      */
     fun mustAsk(@Suppress("UNUSED_PARAMETER") verdict: Verdict): Boolean = true
 
+    /**
+     * The same question for a profile level, so the tap can be relaxed by a setting and never by
+     * the app deciding for itself.
+     *
+     * Level 0 is [mustAsk] above and the shipped default: every call waits. Level 1 keeps the tap
+     * for anything that is not a plain read. Level 2 runs without one and leaves the action log as
+     * the record. An unknown level asks, because the failure has to be on the side of asking.
+     */
+    fun mustAsk(level: Int, verdict: Verdict): Boolean = when (level) {
+        1 -> verdict != Verdict.READ_ONLY
+        2 -> false
+        else -> true
+    }
+
     /** The label shown above the command, so he knows which kind of thing he is approving. */
     fun label(verdict: Verdict): Pair<String, String> = when (verdict) {
         Verdict.CHANGES -> "هيغيّر حاجة على التليفون" to "changes something on the phone"

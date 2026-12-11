@@ -161,8 +161,29 @@ Things that are not a tool:
         return chat(extra.toString(), user)
     }
 
+    /**
+     * The last grammar built, keyed by the exact tool list it was built from.
+     *
+     * The router asks for the grammar on every command, and the string work over 19 tools is paid
+     * again for the same answer every time. The key is the list itself, so a tool switched on or
+     * off in the profile rebuilds it and nothing else does; the two fields are written under one
+     * lock because the mind builds prompts off the main thread.
+     */
+    private var grammarKey: List<String> = emptyList()
+    private var grammarValue: String = ""
+
     /** GBNF: the router may only emit a JSON tool call with a known tool name. */
+    @Synchronized
     fun grammar(names: List<String> = Tools.enabledNames()): String {
+        if (grammarValue.isNotEmpty() && names == grammarKey) return grammarValue
+        val built = grammarFor(names)
+        grammarKey = names.toList()
+        grammarValue = built
+        return built
+    }
+
+    /** The same grammar, always built from scratch: pure, so a test can hold the cache to it. */
+    internal fun grammarFor(names: List<String>): String {
         // Same manifest as the catalogue above, so the grammar can never allow a tool the prompt
         // does not describe, or describe one the grammar forbids.
         // GBNF literals are syntax, not output: the quotes around the name have to be spelled

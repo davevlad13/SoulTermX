@@ -93,9 +93,10 @@ private fun AppRoot() {
 
     // Warm the mind once, off the main thread, so the first question is not a cold start. A
     // bundled model is copied out of the APK on the first launch: 400 MB of writing that must
-    // never happen on the UI thread.
+    // never happen on the UI thread. With the profile's keep-warm switch off nothing is read here
+    // at all: Mind.ensureModel brings the model up on the first question that needs it.
     LaunchedEffect(Unit) {
-        if (!Engine.ready) {
+        if (!Engine.ready && Control.active.keepWarm) {
             val spec = Models.spec(Models.selected)
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val file = Models.ensure(spec) ?: return@withContext

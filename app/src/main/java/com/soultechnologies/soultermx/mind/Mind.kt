@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import com.soultechnologies.soultermx.Diag
 import com.soultechnologies.soultermx.Env
 import com.soultechnologies.soultermx.control.Control
+import com.soultechnologies.soultermx.control.narrates
+import com.soultechnologies.soultermx.control.speaks
 import com.soultechnologies.soultermx.corpus.Retrieval
 import com.soultechnologies.soultermx.memory.MindDb
 import com.soultechnologies.soultermx.term.Session
@@ -54,10 +56,21 @@ object Mind {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var loaded = false
 
+    /**
+     * How many past messages the talker may read, and how many are kept on disk.
+     *
+     * Six is three exchanges, which is as much as the talker's small window can carry next to the
+     * answer budget. The table keeps more than that, so a restart and the log still have something
+     * to show.
+     */
+    private const val HISTORY_TURNS = 6
+    private const val HISTORY_KEEP = 200
+
     fun loadHistory() {
         if (loaded) return
         loaded = true
-        val rows = MindDb.messages(200)
+        runCatching { MindDb.pruneMessages(HISTORY_KEEP) }
+        val rows = MindDb.messages(HISTORY_KEEP)
         lines.clear()
         rows.forEach { lines.add(Line(it.role, it.text, ts = it.ts)) }
     }
@@ -65,6 +78,33 @@ object Mind {
     fun clearHistory() {
         MindDb.clearMessages()
         lines.clear()
+    }
+
+    /**
+     * The last few exchanges, written for the talker only.
+     *
+     * The router is deliberately not given this: it was scored on one utterance and keeps the
+     * prompt it was trained on, byte for byte. The talker is the prose writer, and prose without
+     * the previous line repeats itself, so the previous turns go in front of his sentence in the
+     * same slot the command library already uses. Pure, so a test can pin the shape.
+     */
+    internal fun talkHistory(rows: List<Pair<String, String>>, en: Boolean, turns: Int = HISTORY_TURNS): String {
+        val kept = rows.takeLast(turns).filter { it.second.isNotBlank() }
+        if (kept.isEmpty()) return ""
+        val sb = StringBuilder()
+        sb.append(if (en) "Earlier in this conversation:\n" else "آخر الكلام في المحادثة دي:\n")
+        for ((role, text) in kept) {
+            val line = text.trim().replace('\n', ' ').take(300)
+            val who = if (role == "user") (if (en) "Ahmed" else "أحمد") else (if (en) "You" else "انت")
+            sb.append("- ").append(who).append(": ").append(line).append("\n")
+        }
+        return sb.append("\n").toString()
+    }
+
+    /** The block for the turn being answered: every line before the one he just sent. */
+    private fun talkHistoryForTurn(): String {
+        val before = lines.toList().dropLast(1).map { it.role to it.text }
+        return talkHistory(before, MindLang.current == Lang.EN)
     }
 
     fun ask(text: String, speak: Boolean = false) {
@@ -82,7 +122,9 @@ object Mind {
                 val via = turnVia
                 withContext(Dispatchers.Main) {
                     append("assistant", answer, stats = stats, via = via)
-                    if (speak) Voice.speak(answer)
+                    // Silent mode is the profile's, not the screen's: with it on the answer is text
+                    // and nothing is read out, even when he asked with the microphone.
+                    if (speaks(speak, Control.active.silentMode)) Voice.speak(answer)
                 }
             } catch (t: Throwable) {
                 Diag.error("Mind", "الدورة وقعت", t)
@@ -135,6 +177,27 @@ object Mind {
         pending = null
     }
 
+    /**
+     * Bring the model up the first time a turn actually needs it.
+     *
+     * The app used to read the weights off disk the moment it opened, whether he asked anything or
+     * not: a slow start, and a warm model sitting in the RAM of a 2 GB phone for nothing. With the
+     * profile's "keep the model loaded" switch off, nothing is read until a question needs the
+     * model, and this is where that happens. The background service is started by Engine.load
+     * itself, so nothing else about the load changes.
+     */
+    private suspend fun ensureModel(): Boolean {
+        if (Engine.ready) return true
+        status = Txt.t("Loading the mind for the first time…", "بحمّل العقل أول مرة…")
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val spec = Models.spec(Models.selected)
+                val file = Models.ensure(spec) ?: return@runCatching false
+                Engine.load(file, spec?.ctx ?: 2048)
+            }.getOrDefault(false)
+        }
+    }
+
     private suspend fun think(text: String): String {
         // 0) an APK installs on the phone; it does not run inside Debian. Say that plainly
         // instead of trying to execute one.
@@ -170,11 +233,11 @@ object Mind {
 
         // 2) talk about the radio is not a command to it: answer in words, never fire a tool
         if (Router.noTool(text)) {
-            if (!Engine.ready) return noModelAnswer()
+            if (!ensureModel()) return noModelAnswer()
             status = Txt.t("Answering…", "برد عليك…")
             val words = withContext(Dispatchers.Default) {
                 Engine.generate(
-                    Prompt.talker(turn, null, null),
+                    Prompt.talker(talkHistoryForTurn() + turn, null, null),
                     "",
                     Control.active.talkerMaxTokens,
                     Control.active.temp,
@@ -192,7 +255,7 @@ object Mind {
         }
 
         // 3) the model reads the sentence and picks a tool
-        if (!Engine.ready) {
+        if (!ensureModel()) {
             return noModelAnswer()
         }
         status = Txt.t("Reading the request…", "العقل بيقرا الطلب…")
@@ -224,7 +287,7 @@ object Mind {
         status = Txt.t("Thinking…", "بيفكر…")
         val free = withContext(Dispatchers.Default) {
             Engine.generate(
-                Prompt.talker(turn, null, null),
+                Prompt.talker(talkHistoryForTurn() + turn, null, null),
                 "",
                 Control.active.talkerMaxTokens,
                 Control.active.temp,
@@ -256,12 +319,17 @@ object Mind {
         return answer
     }
 
-    private suspend fun runCall(call: Router.Call, original: String, via: String = "مطابقة"): String {
+    private suspend fun runCall(
+        call: Router.Call,
+        original: String,
+        via: String = "مطابقة",
+        retry: Boolean = true,
+    ): String {
         // Every command gets one tap first, reads included: his rule, "كل حاجه بعد اذني". Not a
         // refusal, nothing is blocked, and he can always say yes. The verdict only titles the card.
         // forCall answers UNKNOWN, never "safe", when it cannot classify, so this cannot fail open.
         val verdict = CommandSafety.forCall(call.tool, call.args)
-        if (CommandSafety.mustAsk(verdict) && !askToRun(call.tool, call.args.optString("command"), verdict)) {
+        if (CommandSafety.mustAsk(Control.active.askLevel, verdict) && !askToRun(call.tool, call.args.optString("command"), verdict)) {
             MindDb.addAction(call.tool, call.args.toString(), false, "cancelled before running")
             return Txt.t("Cancelled, nothing ran.", "لغيت، محصلش تنفيذ.")
         }
@@ -269,8 +337,15 @@ object Mind {
         lastTool = call.tool
         // Learn as we go: the same call repeated is what the night pass turns into a skill.
         runCatching { MindDb.bumpSkill(call.tool, call.args.toString(), result.ok) }
-        if (!result.ok) return result.ar
-        if (!Control.active.narrateResults || !Engine.ready) return result.ar
+        if (!result.ok) {
+            // One corrective attempt: the model gets its own call back with the failure in the user
+            // turn, and one more chance to name something that can do the job. Never retried twice.
+            if (retry && retryWorth(result)) return retryCall(call, original, result)
+            return result.ar
+        }
+        // Silent mode joins the two quiet paths that already existed: no speech above, and no
+        // narration here. The tool's own words are the answer, which is one generation cheaper.
+        if (!narrates(Control.active.narrateResults, Control.active.silentMode, Engine.ready)) return result.ar
 
         // The model narrates what the tool found, in his language, with the real numbers.
         return runCatching {
@@ -287,6 +362,59 @@ object Mind {
             if (cleaned.length < 12) result.ar else cleaned
         }.getOrDefault(result.ar)
     }
+
+    /**
+     * One corrective attempt after a tool failed.
+     *
+     * The failure goes back into the user turn, in the same slot the command library already uses,
+     * so the frozen system prompt, the prefix cache and the grammar stay exactly what the model was
+     * scored on. The corrected call gets its own tap like every other call, and a retry is never
+     * retried: if this one fails too he sees both failures instead of a loop on a phone that takes
+     * seconds per token.
+     */
+    private suspend fun retryCall(call: Router.Call, original: String, failed: ToolResult): String {
+        if (!Engine.ready) return failed.ar
+        status = Txt.t("That did not work, trying another way…", "دي مشتغلتش، بجرب طريقة تانية…")
+        val note = "\n\n(The tool " + call.tool + " was run and failed: " +
+            failed.ar.take(400).replace('\n', ' ') +
+            ". Choose a corrected call for the same request, or {\"tool\":\"none\",\"args\":{}} if no tool can do it.)"
+        val raw = withContext(Dispatchers.Default) {
+            Engine.generateSplit(
+                Prompt.routerPrefix(),
+                Prompt.routerRest(original + note),
+                Prompt.grammar(),
+                Control.active.routerMaxTokens,
+                0.0f,
+                1,
+                1.0f
+            )
+        }
+        val second = Router.fromModel(raw) ?: return failed.ar
+        if (Tools.spec(second.tool) == null) return failed.ar
+        // The same call again is the same failure: only a different one is worth his tap.
+        if (second.tool == call.tool && second.args.toString() == call.args.toString()) return failed.ar
+        val verdict = CommandSafety.forCall(second.tool, second.args)
+        if (CommandSafety.mustAsk(Control.active.askLevel, verdict) &&
+            !askToRun(second.tool, second.args.optString("command"), verdict)
+        ) {
+            MindDb.addAction(second.tool, second.args.toString(), false, "cancelled before running (retry)")
+            return failed.ar
+        }
+        val fixed = Tools.execute(second.tool, second.args, "إصلاح")
+        lastTool = second.tool
+        runCatching { MindDb.bumpSkill(second.tool, second.args.toString(), fixed.ok) }
+        return if (fixed.ok) fixed.ar else failed.ar + "\n\n" + fixed.ar
+    }
+
+    /**
+     * A failure the model can fix by choosing differently, as opposed to a wiring problem it cannot:
+     * an unknown, unwired or switched-off tool fails the same way the second time, and asking again
+     * only costs a generation. Pure, so the rule is pinned by a test.
+     */
+    internal fun retryWorth(result: ToolResult): Boolean =
+        result.summary != "unknown tool" &&
+            result.summary != "not wired" &&
+            result.summary != "tool disabled by profile"
 
     /**
      * The bigger model, offered only where the mind has already failed on its own terms.
