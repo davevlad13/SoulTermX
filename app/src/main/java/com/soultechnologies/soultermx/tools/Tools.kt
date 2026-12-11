@@ -101,6 +101,46 @@ object Tools {
                 "radio_watch" -> RadioTools.watch(args.optString("ssid", ""))
                 "radio_explain" -> RadioTools.explain(args.optString("target", ""))
                 "radio_export" -> RadioTools.export()
+                "calc" -> {
+                    val v = Daily.calc(args.optString("expr", ""))
+                    if (v == null) ToolResult(false, "التعبير مش مفهوم: " + args.optString("expr", ""), summary = "bad expression")
+                    else ToolResult(true, "النتيجة: " + if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString())
+                }
+                "hash_text" -> {
+                    val text = args.optString("text", "")
+                    if (text.isBlank()) ToolResult(false, "مفيش نص", summary = "empty text")
+                    else ToolResult(true, args.optString("alg", "sha256").lowercase() + ": " + Daily.hashText(text, args.optString("alg", "sha256")))
+                }
+                "net_probe" -> {
+                    val host = args.optString("host", "").trim()
+                    if (host.isBlank()) ToolResult(false, "اكتب اسم أو عنوان", summary = "no host")
+                    else when (args.optString("mode", "dns").lowercase()) {
+                        "tcp" -> {
+                            val ms = Daily.tcpPing(host, args.optInt("port", 443))
+                            if (ms == null) ToolResult(false, "مفيش رد من $host", summary = "no answer")
+                            else ToolResult(true, "$host رد في $ms مللي")
+                        }
+                        "scan" -> {
+                            val ports = listOf(21, 22, 23, 25, 53, 80, 110, 143, 443, 445, 3306, 3389, 8080, 8443)
+                            val open = Daily.portScan(host, ports)
+                            ToolResult(true, if (open.isEmpty()) "مفيش بورت مفتوح من ${ports.size} على $host" else "مفتوح على $host: " + open.joinToString(", "))
+                        }
+                        else -> {
+                            val ips = Daily.dnsLookup(host)
+                            if (ips.isEmpty()) ToolResult(false, "مفيش نتيجة DNS لـ$host", summary = "no dns")
+                            else ToolResult(true, "$host: " + ips.joinToString(", "))
+                        }
+                    }
+                }
+                "whois_lookup" -> {
+                    val q = args.optString("query", "").trim()
+                    if (q.isBlank()) ToolResult(false, "اكتب دومين", summary = "no query")
+                    else {
+                        val text = Daily.whois(q)
+                        if (text.isBlank()) ToolResult(false, "مفيش رد من whois", summary = "no whois reply")
+                        else ToolResult(true, text.take(1500))
+                    }
+                }
                 "repo_onboard" -> RepoTools.onboard(args.optString("url", ""))
                 "shell_run" -> SysTools.shell(args.optString("command", ""))
                 "debian_run" -> SysTools.debian(args.optString("command", ""))

@@ -177,6 +177,36 @@ object Router {
             return call("repo_onboard", "url" to url)
         }
 
+        // The quick tools, in Arabic. Matcher-only: they never reach the model's catalogue.
+        if (t.contains("whois") || t.contains("صاحب الدومين") || t.contains("تسجيل الدومين")) {
+            val q = Regex("([a-z0-9][a-z0-9.-]+\\.[a-z]{2,})").find(raw)?.value
+            if (q != null) return call("whois_lookup", "query" to q)
+        }
+        if (startsWord(t, "احسب") || t.contains("كام يساوي")) {
+            val expr = raw.substringAfter("احسب", raw).trim().ifBlank { raw }
+            if (expr.any { it.isDigit() }) return call("calc", "expr" to expr)
+        }
+        if (t.contains("بصمه") || t.contains("بصمة") || t.contains("هاش")) {
+            val alg = when {
+                t.contains("sha256") || t.contains("شا٢٥٦") -> "sha256"
+                t.contains("sha1") -> "sha1"
+                t.contains("md5") -> "md5"
+                else -> "sha256"
+            }
+            val text = raw.substringAfter("للنص", "").substringAfter("لـ", "").trim().ifBlank { raw }
+            return call("hash_text", "text" to text, "alg" to alg)
+        }
+        // Narrow on purpose: only when he asks for dns or a ping by name, never on the bare word
+        // "port" or "scan", which belong to the nmap commands in the library.
+        val wantsProbe = startsWord(t, "dns") || t.contains("بينج") || startsWord(t, "ping") || t.contains("اعمل dns")
+        if (wantsProbe) {
+            val host = Regex("([a-z0-9][a-z0-9.-]+\\.[a-z]{2,}|\\d{1,3}(\\.\\d{1,3}){3})").find(raw)?.value
+            if (host != null) {
+                val mode = if (t.contains("بينج") || startsWord(t, "ping") || t.contains("tcp")) "tcp" else "dns"
+                return call("net_probe", "host" to host, "mode" to mode)
+            }
+        }
+
         // An explicit shell line wins over everything: "$ ls -la"
         if (raw.startsWith("$")) return call("shell_run", "command" to raw.drop(1).trim())
 
