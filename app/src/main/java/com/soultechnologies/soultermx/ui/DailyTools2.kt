@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.soultechnologies.soultermx.mind.Mind
 import com.soultechnologies.soultermx.radio.RadioMemory
+import com.soultechnologies.soultermx.radio.wardrive.CaptureVault
+import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
 import com.soultechnologies.soultermx.tools.Security
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -289,5 +291,30 @@ fun SecurityCard(ctx: Context, onCopy: (String) -> Unit) {
             Text(report.take(800), color = Body, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
             Button(onClick = { onCopy(report) }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("انسخ التقرير", fontSize = 11.sp) }
         }
+    }
+}
+
+
+/** Item 79: what the card caught, kept where he can find it. */
+@Composable
+fun CaptureVaultCard() {
+    var saved by remember { mutableStateOf("") }
+    val hits = remember { PmkidCapture.history.toList() }
+    val files = remember { CaptureVault.files() }
+    PanelBox("خزنة الكابتشر (${hits.size})") {
+        Text(
+            "بيحفظ الـPMKID والـhandshake اللي الكارت لقطهم: ملف نصي بالتفاصيل، وملف 22000 للـPMKID.",
+            color = Dim, fontSize = 11.sp
+        )
+        Button(onClick = {
+            val now = PmkidCapture.history.toList()
+            val f = CaptureVault.save(now)
+            saved = if (f == null) "مفيش حاجة اتلقطت لسه" else "اتحفظ في ${f.path}"
+        }, colors = ButtonDefaults.buttonColors(containerColor = Mint), modifier = Modifier.padding(top = 6.dp)) {
+            Text("احفظ اللي اتلقط", color = Ink, fontSize = 12.sp)
+        }
+        if (saved.isNotBlank()) Text(saved, color = Body, fontSize = 11.sp)
+        if (files.isNotEmpty()) Text("آخر ملفات: " + files.take(3).joinToString(" · ") { it.name }, color = Dim, fontSize = 10.sp)
+        Text("مش بيتحفظ pcap خام: الكارت بيدينا نتيجة الالتقاط مش كل الفريمات.", color = Dim, fontSize = 10.sp)
     }
 }
