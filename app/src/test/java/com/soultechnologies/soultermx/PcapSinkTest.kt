@@ -22,8 +22,9 @@ class PcapSinkTest {
         val bytes = File(path!!).readBytes()
         // 24-byte global header, then a 16-byte record header and the frame itself.
         assertEquals(24 + 16 + 32, bytes.size)
-        assertEquals(0xa1.toByte(), bytes[0])
-        assertEquals(0xd4.toByte(), bytes[3])
+        // Little-endian pcap magic: the bytes on disk are d4 c3 b2 a1.
+        assertEquals(0xd4.toByte(), bytes[0])
+        assertEquals(0xa1.toByte(), bytes[3])
         assertEquals(105, (bytes[20].toInt() and 0xff) or ((bytes[21].toInt() and 0xff) shl 8))
         assertEquals(32, (bytes[32].toInt() and 0xff) or ((bytes[33].toInt() and 0xff) shl 8))
         assertTrue(File(path).delete())
