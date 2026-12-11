@@ -38,6 +38,7 @@ import com.soultechnologies.soultermx.radio.RadioMemory
 import com.soultechnologies.soultermx.radio.wardrive.CaptureVault
 import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
 import com.soultechnologies.soultermx.tools.Security
+import com.soultechnologies.soultermx.tools.SysTools
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -316,5 +317,59 @@ fun CaptureVaultCard() {
         if (saved.isNotBlank()) Text(saved, color = Body, fontSize = 11.sp)
         if (files.isNotEmpty()) Text("آخر ملفات: " + files.take(3).joinToString(" · ") { it.name }, color = Dim, fontSize = 10.sp)
         Text("مش بيتحفظ pcap خام: الكارت بيدينا نتيجة الالتقاط مش كل الفريمات.", color = Dim, fontSize = 10.sp)
+    }
+}
+
+
+/**
+ * Items 87 to 91 as recipes over Debian, never as model tools: the command library is part of the
+ * prompt, and adding to it would move the pinned bytes. Every one of these names its target in a
+ * confirm before it runs, every time, with no "don't ask again" anywhere.
+ */
+@Composable
+fun HomeNetworkCard() {
+    var target by remember { mutableStateOf("") }
+    var pending by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var out by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    PanelBox("شبكة البيت") {
+        OutlinedTextField(value = target, onValueChange = { target = it }, label = { Text("عنوان أو اسم", fontSize = 11.sp) }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+            Button(onClick = {
+                val t = target.trim().ifBlank { "192.168.1.1" }
+                pending = ("شهادة TLS على $t" to "echo | openssl s_client -connect $t:443 -servername $t 2>/dev/null | openssl x509 -noout -subject -issuer -dates")
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("شهادة TLS", fontSize = 11.sp) }
+            Button(onClick = {
+                val t = target.trim().ifBlank { "example.com" }
+                pending = ("سجلات DNS لـ$t" to "for r in A MX TXT NS; do echo \"== \$r\"; dig +short \$r $t; done")
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("سجلات DNS", fontSize = 11.sp) }
+            Button(onClick = {
+                pending = ("المسارات والجيت واي" to "ip -brief addr; echo; ip route")
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("المسارات", fontSize = 11.sp) }
+            Button(onClick = {
+                pending = ("الأجهزة المجاورة" to "ip neigh show")
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("الجيران", fontSize = 11.sp) }
+        }
+        if (out.isNotBlank()) Text(out.take(800), color = Body, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("بيشتغل جوه ديبيان، والهدف بيبان في التأكيد قبل التنفيذ.", color = Dim, fontSize = 10.sp)
+    }
+    val p = pending
+    if (p != null) {
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(p.first) },
+            text = { Text("هيشتغل الأمر ده على الهدف ده:\n\n" + p.second) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pending = null
+                    out = "بشتغل…"
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { SysTools.debian(p.second) }
+                        out = if (r.ar.isBlank()) "مفيش مخرجات" else r.ar
+                    }
+                }) { Text("شغّله") }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("لأ") } }
+        )
     }
 }

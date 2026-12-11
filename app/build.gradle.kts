@@ -15,8 +15,8 @@ android {
         // which Android 10+ blocks for targetSdk >= 29. Same trick Termux and SoulTerm use.
         targetSdk = 28
         // 4 / 1.0.3: the terminal on a real pty. Bumped every release so it installs in place.
-        versionCode = 24
-        versionName = "1.0.23"
+        versionCode = 25
+        versionName = "1.0.24"
         // Baked at build time from the RUNNER_TOKEN environment variable, which CI fills from a
         // repository secret. Empty in every local build and in the repo, and empty is fine: the
         // app says so at the moment the runner is used, because a missing token must never block a
