@@ -131,7 +131,7 @@ fun CommandsScreen() {
             text = {
                 Column {
                     Text("${c.nameAr} · ${c.safety.ar}", color = Amber, fontSize = 11.sp)
-                    Text(c.argsJson, color = Color(0xFFDCE4F7), fontSize = 10.sp)
+                    Text(c.argsJson, color = Body2, fontSize = 10.sp)
                     if (c.caveat.isNotBlank()) {
                         Text(c.caveat, color = Dim, fontSize = 10.sp, lineHeight = 14.sp)
                     }
@@ -151,9 +151,9 @@ fun CommandsScreen() {
 private fun CommandCard(c: CommandDef, onCopy: () -> Unit, onRun: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val chip = when (c.safety) {
-        Safety.READ_ONLY -> Color(0xFF7ED3A0)
+        Safety.READ_ONLY -> Mint
         Safety.CHANGES -> Amber
-        Safety.SENDS -> Color(0xFFE38B8B)
+        Safety.SENDS -> Danger
     }
     Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(10.dp)) {
         Row {
@@ -162,11 +162,11 @@ private fun CommandCard(c: CommandDef, onCopy: () -> Unit, onRun: () -> Unit) {
             Text(c.safety.en, color = chip, fontSize = 9.sp)
         }
         Text(c.nameAr, color = Dim, fontSize = 10.sp)
-        Text(c.whatEn, color = Color(0xFFDCE4F7), fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(c.whatEn, color = Body2, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
         Text("«${c.trigger}»", color = Amber, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
         Text("${c.tool} · ${c.task}", color = Dim, fontSize = 9.sp)
         if (open) {
-            Text(c.argsJson, color = Color(0xFFC7D0E6), fontSize = 9.sp, lineHeight = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            Text(c.argsJson, color = Body3, fontSize = 9.sp, lineHeight = 13.sp, modifier = Modifier.padding(top = 4.dp))
             if (c.caveat.isNotBlank()) {
                 Text(c.caveat, color = Violet, fontSize = 9.sp, lineHeight = 13.sp, modifier = Modifier.padding(top = 3.dp))
             }

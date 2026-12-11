@@ -85,7 +85,7 @@ fun LogScreen() {
                         Spacer(Modifier.weight(1f))
                         Text(a.tool, color = if (a.ok) Mint else Danger, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     }
-                    Text(a.args.take(160), color = Color(0xFFDCE4F7), fontSize = 11.sp)
+                    Text(a.args.take(160), color = Body2, fontSize = 11.sp)
                     if (a.result.isNotBlank()) Text(a.result.take(220), color = Dim, fontSize = 10.sp)
                 }
             }

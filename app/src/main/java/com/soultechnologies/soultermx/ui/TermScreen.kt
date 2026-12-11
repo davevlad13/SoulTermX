@@ -141,7 +141,7 @@ fun TermScreen() {
 
         Box(
             Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp)
-                .background(Color(0xFF0B1020), RoundedCornerShape(8.dp))
+                .background(Ink, RoundedCornerShape(8.dp))
         ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),

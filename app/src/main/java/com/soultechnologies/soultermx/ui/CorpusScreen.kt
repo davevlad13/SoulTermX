@@ -165,7 +165,7 @@ fun CorpusScreen() {
                         .padding(9.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(r.title, color = Color(0xFFDCE4F7), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text(r.title, color = Body2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.weight(1f))
                         Text(r.id, color = Mint, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                     }
@@ -217,7 +217,7 @@ private fun ColumnScope.CommandHits(
                             .padding(9.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(hit.title, color = Color(0xFFDCE4F7), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(hit.title, color = Body2, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             Spacer(Modifier.weight(1f))
                             Text(hit.id, color = Mint, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                         }
@@ -225,7 +225,7 @@ private fun ColumnScope.CommandHits(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     line,
-                                    color = Color(0xFFDCE4F7),
+                                    color = Body2,
                                     fontSize = 10.sp,
                                     lineHeight = 14.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -373,10 +373,10 @@ private fun CorpusDetail(i: Int, onBack: () -> Unit, onCopy: (String) -> Unit) {
 private fun DrawRow(d: D, onCopy: (String) -> Unit) {
     when (d) {
         is D.Head -> Column {
-            Text(d.title, color = Color(0xFFF3F5F8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(d.title, color = Body, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             if (d.cat.isNotBlank()) Text(d.cat, color = Dim, fontSize = 10.sp)
             Spacer(Modifier.height(4.dp))
-            Text(d.what, color = Color(0xFFDCE4F7), fontSize = 12.sp, lineHeight = 18.sp)
+            Text(d.what, color = Body2, fontSize = 12.sp, lineHeight = 18.sp)
             if (d.use.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(d.use, color = Dim, fontSize = 11.sp, lineHeight = 16.sp)
@@ -388,7 +388,7 @@ private fun DrawRow(d: D, onCopy: (String) -> Unit) {
                 Text(" · ", color = Dim, fontSize = 10.sp)
                 Text(d.tier, color = d.tierColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-            Text(d.line, color = Color(0xFFDCE4F7), fontSize = 10.sp, lineHeight = 15.sp)
+            Text(d.line, color = Body2, fontSize = 10.sp, lineHeight = 15.sp)
         }
         is D.Section -> Text(d.text, color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
         is D.Cmd -> Row(
@@ -397,13 +397,13 @@ private fun DrawRow(d: D, onCopy: (String) -> Unit) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text(d.label, color = Dim, fontSize = 9.sp)
-                Text(d.value, color = Color(0xFFDCE4F7), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Text(d.value, color = Body2, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
             }
             TextButton(onClick = { onCopy(d.value) }) { Text("نسخ", color = Mint, fontSize = 10.sp) }
         }
         is D.Ex -> Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(d.command, color = Color(0xFFDCE4F7), fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                Text(d.command, color = Body2, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
                 TextButton(onClick = { onCopy(d.command) }) { Text("نسخ", color = Mint, fontSize = 10.sp) }
             }
             if (d.what.isNotBlank()) Text(d.what, color = Dim, fontSize = 10.sp, lineHeight = 14.sp)
@@ -411,7 +411,7 @@ private fun DrawRow(d: D, onCopy: (String) -> Unit) {
         is D.Opt -> Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // The whole line, not the bare flag: this is what he copies and runs.
-                Text(withFlag(d.base, d.flag), color = Color(0xFF9FE8D2), fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                Text(withFlag(d.base, d.flag), color = Mint, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
                 // The copy is the whole command with this option on it, not the flag alone: a flag
                 // on its own is not something he can run.
                 TextButton(onClick = { onCopy(withFlag(d.base, d.flag)) }) { Text("نسخ", color = Mint, fontSize = 9.sp) }
@@ -423,7 +423,7 @@ private fun DrawRow(d: D, onCopy: (String) -> Unit) {
         }
         is D.Note -> Column(Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(8.dp)).padding(8.dp)) {
             Text("على أندرويد", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text(d.text, color = Color(0xFFDCE4F7), fontSize = 10.sp, lineHeight = 15.sp)
+            Text(d.text, color = Body2, fontSize = 10.sp, lineHeight = 15.sp)
         }
     }
 }

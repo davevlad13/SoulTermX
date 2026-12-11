@@ -146,7 +146,7 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
         for (t in Tools.all) {
             Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(t.titleAr, color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                    Text(t.titleAr, color = Body, fontSize = 12.sp)
                     Text(t.name + if (t.writes) " · بيكتب" else "", color = Dim, fontSize = 9.sp)
                 }
                 Switch(
@@ -171,7 +171,7 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
             ) {
                 Text(
                     "الموديل اتقاس على ${Control.TRAINED_TALKER_TOKENS} توكن للرد، والبروفايل ده على ${p.talkerMaxTokens}. أظبطه على ${Control.TRAINED_TALKER_TOKENS}؟",
-                    color = Color(0xFFE8EDF9), fontSize = 12.sp, lineHeight = 17.sp,
+                    color = Body, fontSize = 12.sp, lineHeight = 17.sp,
                 )
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
@@ -197,7 +197,7 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
             Control.editActive { it.copy(scanSeconds = v.toInt()) }; reload()
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("العقل يشرح نتيجة الأداة بكلامه", color = Color(0xFFE8EDF9), fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Text("العقل يشرح نتيجة الأداة بكلامه", color = Body, fontSize = 12.sp, modifier = Modifier.weight(1f))
             Switch(checked = p.narrateResults, onCheckedChange = { on ->
                 Control.editActive { it.copy(narrateResults = on) }; reload()
             })
@@ -242,7 +242,7 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
             Column(
                 Modifier.fillMaxWidth().background(if (active) PanelHi else Panel, RoundedCornerShape(12.dp)).padding(10.dp)
             ) {
-                Text(m.displayName, color = if (active) Mint else Color(0xFFE8EDF9), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(m.displayName, color = if (active) Mint else Body, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Text("${m.bytes / 1048576} ميجا · ${m.note}", color = Dim, fontSize = 10.sp, lineHeight = 15.sp)
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!installed) {
@@ -293,7 +293,7 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("اسأل موديل أكبر لما العقل المحلي يقف", color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                Text("اسأل موديل أكبر لما العقل المحلي يقف", color = Body, fontSize = 12.sp)
                 Text("بيبعت سؤالك بس — مفيش أي حاجة تانية من التليفون", color = Dim, fontSize = 9.sp)
             }
             Switch(checked = Escalate.enabled, onCheckedChange = { Escalate.enable(it) })
@@ -422,7 +422,7 @@ private fun AppTab(
     Section("الخلفية") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("العقل يفضل محمّل", color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                Text("العقل يفضل محمّل", color = Body, fontSize = 12.sp)
                 Text("سرفيس في الخلفية بيسيب الموديل في الرام", color = Dim, fontSize = 9.sp)
             }
             Switch(checked = p.keepWarm, onCheckedChange = { on ->
@@ -433,7 +433,7 @@ private fun AppTab(
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("تلخيص الليل", color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                Text("تلخيص الليل", color = Body, fontSize = 12.sp)
                 Text("بيشتغل والتليفون بيتشحن", color = Dim, fontSize = 9.sp)
             }
             Switch(checked = p.sleepEnabled, onCheckedChange = { on ->
@@ -455,7 +455,7 @@ private fun AppTab(
 
     Section("التخزين") {
         val modelsMb = Env.models.listFiles()?.sumOf { it.length() }?.div(1048576L) ?: 0L
-        Text("الموديلات: $modelsMb ميجا", color = Color(0xFFE8EDF9), fontSize = 11.sp)
+        Text("الموديلات: $modelsMb ميجا", color = Body, fontSize = 11.sp)
         Text("شبكات في الذاكرة: ${RadioMemory.countNets()} · أجهزة: ${RadioMemory.countDevices()}", color = Dim, fontSize = 11.sp)
         Text("أفعال في السجل: ${MindDb.actions(500).size}", color = Dim, fontSize = 11.sp)
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -533,14 +533,14 @@ private fun ProfileButton(label: String, active: Boolean, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(containerColor = if (active) Mint else PanelHi)
-    ) { Text(label, color = if (active) Ink else Color(0xFFE8EDF9), fontSize = 11.sp) }
+    ) { Text(label, color = if (active) Ink else Body, fontSize = 11.sp) }
 }
 
 @Composable
 private fun LimitSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            Text(label, color = Color(0xFFE8EDF9), fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text(label, color = Body, fontSize = 11.sp, modifier = Modifier.weight(1f))
             Text(if (value % 1f == 0f) value.toInt().toString() else "%.2f".format(value), color = Mint, fontSize = 11.sp)
         }
         Slider(value = value, onValueChange = onChange, valueRange = range)

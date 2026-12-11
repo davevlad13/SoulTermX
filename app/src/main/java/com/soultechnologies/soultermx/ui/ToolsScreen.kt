@@ -122,7 +122,7 @@ private fun ToolCard(t: ToolDef, lang: Lang) {
         Text(t.titleAr, color = Dim, fontSize = 10.sp)
         Text(
             t.doesAr,
-            color = Color(0xFFDCE4F7), fontSize = 11.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp)
+            color = Body2, fontSize = 11.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp)
         )
         if (t.params.isEmpty()) {
             Text("من غير وسائط", color = Dim, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
@@ -136,7 +136,7 @@ private fun ToolCard(t: ToolDef, lang: Lang) {
                 }
                 Text(
                     "• ${p.name} — ${p.ar}  ($flags)",
-                    color = Color(0xFFC7D0E6), fontSize = 10.sp, lineHeight = 15.sp
+                    color = Body3, fontSize = 10.sp, lineHeight = 15.sp
                 )
             }
         }

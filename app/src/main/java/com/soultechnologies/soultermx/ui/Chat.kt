@@ -98,7 +98,7 @@ fun ChatScreen() {
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick = { cardHidden = true }) { Text("تمام", color = Dim, fontSize = 12.sp) }
                     }
-                    Text(card.text, color = Color(0xFFE8EDF9), fontSize = 14.sp, lineHeight = 21.sp)
+                    Text(card.text, color = Body, fontSize = 14.sp, lineHeight = 21.sp)
                 }
             }
         }
@@ -154,7 +154,7 @@ fun ChatScreen() {
                                     modifier = Modifier.padding(bottom = 3.dp)
                                 )
                             }
-                            Text(Bidi.isolate(line.text), color = if (mine) Color(0xFFDCE4F7) else Color(0xFFE8EDF9), fontSize = 14.sp, lineHeight = 21.sp)
+                            Text(Bidi.isolate(line.text), color = if (mine) Body2 else Body, fontSize = 14.sp, lineHeight = 21.sp)
                             if (line.stats.isNotBlank()) {
                                 Text(
                                     line.stats,
@@ -207,7 +207,7 @@ fun ChatScreen() {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         p.command.ifBlank { p.tool },
-                        color = Color(0xFFDCE4F7), fontSize = 12.sp,
+                        color = Body2, fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace, lineHeight = 17.sp,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -215,7 +215,7 @@ fun ChatScreen() {
                         Button(
                             onClick = { Mind.approve(true) },
                             colors = ButtonDefaults.buttonColors(containerColor = Mint),
-                        ) { Text("نفّذ", color = Color(0xFF06070A), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        ) { Text("نفّذ", color = OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                         Spacer(Modifier.width(8.dp))
                         TextButton(onClick = { Mind.approve(false) }) { Text("إلغاء", color = Dim, fontSize = 12.sp) }
                     }
@@ -237,7 +237,7 @@ fun ChatScreen() {
                     Text("ده اللي هيتبعت، وبس:", color = Dim, fontSize = 10.sp)
                     Text(
                         p.text,
-                        color = Color(0xFFDCE4F7), fontSize = 12.sp,
+                        color = Body2, fontSize = 12.sp,
                         lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp),
                     )
                     Text(
@@ -249,7 +249,7 @@ fun ChatScreen() {
                         Button(
                             onClick = { Mind.approveSend(true) },
                             colors = ButtonDefaults.buttonColors(containerColor = Amber),
-                        ) { Text("ابعت", color = Color(0xFF06070A), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        ) { Text("ابعت", color = OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                         Spacer(Modifier.width(8.dp))
                         TextButton(onClick = { Mind.approveSend(false) }) { Text("لأ", color = Dim, fontSize = 12.sp) }
                     }

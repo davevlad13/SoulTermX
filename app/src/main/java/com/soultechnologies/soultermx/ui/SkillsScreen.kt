@@ -105,7 +105,7 @@ fun SkillsScreen() {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(skills) { s: Skill ->
                 Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(10.dp)) {
-                    Text(s.name, color = Color(0xFFE8EDF9), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(s.name, color = Body, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     Text(
                         "${s.tool} ${s.args.take(60)} · نجحت ${s.ok} · فشلت ${s.fail} · ${Arabic.ago(s.lastUsed)}",
                         color = Dim, fontSize = 10.sp
@@ -120,7 +120,7 @@ fun SkillsScreen() {
             items(cards) { c: Card ->
                 Column(Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(12.dp)).padding(10.dp)) {
                     Text(c.date, color = Amber, fontSize = 10.sp)
-                    Text(c.text, color = Color(0xFFE8EDF9), fontSize = 12.sp, lineHeight = 19.sp)
+                    Text(c.text, color = Body, fontSize = 12.sp, lineHeight = 19.sp)
                 }
             }
         }
