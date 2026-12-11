@@ -5,17 +5,27 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import com.soultechnologies.soultermx.Diag
 import com.soultechnologies.soultermx.Env
 import com.soultechnologies.soultermx.radio.wardrive.UsbBeast
 import com.soultechnologies.soultermx.radio.wardrive.Wardrive
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The radio, with two eyes.
@@ -48,6 +58,8 @@ object Radio {
     private var sessionId = 0L
     private var poller: Thread? = null
     @Volatile private var stopPoll = false
+    /** Throttle fresh Wi-Fi scans to one every ~30s in continuous watching. */
+    private var lastFreshScan = 0L
 
     fun eye(ctx: Context = Env.app): Eye = runCatching {
         val d = UsbBeast.findAdapter(ctx)
@@ -66,6 +78,8 @@ object Radio {
             live = Wardrive.snapshot(freshOnly = false).map {
                 Obs(it.mac, it.ssid, it.rssi, it.channel, it.kind, it.isAp, it.flock, it.lastSeen)
             }
+        } else if (eyeNow == Eye.ANDROID) {
+            live = wifiPeek(ctx)
         }
     }
 
@@ -74,12 +88,13 @@ object Radio {
      * Without it, this asks Android for a scan and listens for Bluetooth advertisements.
      */
     fun scanOnce(ctx: Context = Env.app, seconds: Int = 15, includeBluetooth: Boolean = true): Pair<Eye, List<Obs>> {
-        val e = eye(ctx)
+        val app = ctx.applicationContext
+        val e = eye(app)
         eyeNow = e
         if (e == Eye.USB) {
             if (!Wardrive.running) {
-                Wardrive.start(ctx)
-                sessionId = RadioMemory.startSession(UsbBeast.findAdapter(ctx)?.let { UsbBeast.chipsetName(it) } ?: "USB")
+                Wardrive.start(app)
+                sessionId = RadioMemory.startSession(UsbBeast.findAdapter(app)?.let { UsbBeast.chipsetName(it) } ?: "USB")
             }
             running = true
             adapterName = runCatching { UsbBeast.findAdapter(ctx)?.let { UsbBeast.chipsetName(it) } ?: "" }.getOrDefault("")
@@ -103,22 +118,28 @@ object Radio {
 
         // Android's own radio: visible access points, then Bluetooth neighbours.
         val out = ArrayList<Obs>()
-        val wifi = wifiScan(ctx)
+        val wifi = wifiScan(app)
         out.addAll(wifi)
-        if (includeBluetooth) out.addAll(bluetoothScan(ctx, seconds.coerceAtMost(12)))
+        if (includeBluetooth) out.addAll(bluetoothScan(app, seconds.coerceAtMost(12)))
         live = out
         RadioMemory.record(out)
-        note = if (wifi.isEmpty()) "أندرويد مارجّعش شبكات — اتأكد إن صلاحية الموقع مفعّلة وإن الواي فاي شغال." else "مسح براديو الأندرويد: ${wifi.size} شبكة"
+        note = when {
+            wifi.isEmpty() && note.isBlank() -> "أندرويد مارجّعش شبكات — اتأكد إن صلاحية الموقع مفعّلة وإن الواي فاي شغال."
+            wifi.isEmpty() -> note
+            else -> "مسح براديو الأندرويد: ${wifi.size} شبكة"
+        }
         return Eye.ANDROID to out
     }
 
     fun startWatching(ctx: Context = Env.app, includeBluetooth: Boolean = true) {
+        val app = ctx.applicationContext
         if (running) return
         running = true
         stopPoll = false
-        eyeNow = eye(ctx)
+        lastFreshScan = 0L
+        eyeNow = eye(app)
         if (eyeNow == Eye.USB) {
-            Wardrive.start(ctx)
+            Wardrive.start(app)
             sessionId = RadioMemory.startSession("USB")
         } else {
             sessionId = RadioMemory.startSession("ANDROID")
@@ -134,8 +155,16 @@ object Radio {
                         note = Wardrive.status
                         if (snap.isNotEmpty()) RadioMemory.record(snap)
                     } else {
-                        val snap = wifiScan(ctx)
-                        val ble = if (includeBluetooth) bluetoothScan(ctx, 3) else emptyList()
+                        // Don't hammer startScan() — it is throttled to ~4 calls per 2 minutes.
+                        // Read cached results most loops and request a fresh scan only every 30s.
+                        val now = System.currentTimeMillis()
+                        val snap = if (now - lastFreshScan > 30_000L) {
+                            lastFreshScan = now
+                            wifiScan(app)
+                        } else {
+                            wifiPeek(app)
+                        }
+                        val ble = if (includeBluetooth) bluetoothScan(app, 3) else emptyList()
                         val all = snap + ble
                         live = all
                         RadioMemory.record(all)
@@ -160,7 +189,13 @@ object Radio {
         note = "المسح وقف. اللي اتشاف محفوظ في السجل."
     }
 
-    private fun wifiScan(ctx: Context): List<Obs> {
+    /** Request a fresh Wi-Fi scan and wait for the system to deliver the results. */
+    private fun wifiScan(ctx: Context): List<Obs> = wifiResults(ctx, requestFreshScan = true)
+
+    /** Read the last scan results cached by Android without requesting a new scan. */
+    private fun wifiPeek(ctx: Context): List<Obs> = wifiResults(ctx, requestFreshScan = false)
+
+    private fun wifiResults(ctx: Context, requestFreshScan: Boolean): List<Obs> {
         val out = ArrayList<Obs>()
         val fine = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!fine) {
@@ -169,7 +204,49 @@ object Radio {
         }
         runCatching {
             val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            runCatching { wm.startScan() }
+            if (!wm.isWifiEnabled) {
+                note = "الواي فاي مقفول — شغله من إعدادات الجهاز."
+                return out
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val lm = ctx.applicationContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                if (lm?.isLocationEnabled != true) {
+                    note = "الموقع مقفول — أندرويد مش هيدّي أسماء الشبكات من غيره."
+                    return out
+                }
+            }
+            if (requestFreshScan) {
+                val latch = CountDownLatch(1)
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context?, intent: Intent?) {
+                        if (intent?.action == WifiManager.SCAN_RESULTS_AVAILABLE_ACTION) {
+                            latch.countDown()
+                        }
+                    }
+                }
+                val filter = IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
+                val handlerThread = HandlerThread("wifi-scan").apply { start() }
+                var registered = false
+                try {
+                    ContextCompat.registerReceiver(
+                        ctx,
+                        receiver,
+                        filter,
+                        null,
+                        Handler(handlerThread.looper),
+                        ContextCompat.RECEIVER_NOT_EXPORTED
+                    )
+                    registered = true
+                    val started = wm.startScan()
+                    if (!started) {
+                        note = "أندرويد رفض مسح جديد (محدد بسرعة) — بقرأ آخر نتيجة متاحة."
+                    }
+                    latch.await(5, TimeUnit.SECONDS)
+                } finally {
+                    if (registered) runCatching { ctx.unregisterReceiver(receiver) }
+                    handlerThread.quitSafely()
+                }
+            }
             val results = wm.scanResults ?: emptyList()
             for (r in results) {
                 val ssid = runCatching { r.SSID }.getOrNull()
@@ -208,7 +285,7 @@ object Radio {
                     results?.forEach { onScanResult(0, it) }
                 }
             }
-            val scanner = ad.bluetoothLeScanner
+            val scanner = ad.bluetoothLEScanner
             runCatching { scanner?.startScan(cb) }
             Thread.sleep((seconds.coerceIn(2, 15) * 1000).toLong())
             runCatching { scanner?.stopScan(cb) }
@@ -221,7 +298,7 @@ object Radio {
 
     fun saveCsv(): String? = runCatching {
         val dir = java.io.File("/sdcard/SoulTermX").apply { mkdirs() }
-        val f = java.io.File(dir, "wigle-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date()) + ".csv")
+        val f = java.io.File(dir, "wigle-" + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date()) + ".csv")
         f.writeText(csv())
         f.path
     }.getOrNull()

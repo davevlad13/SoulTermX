@@ -149,6 +149,7 @@ object UsbBeast {
     }
 
     fun requestPermission(ctx: Context, d: UsbDevice) {
+        Diag.log("USB", "requesting permission for ${label(d)} ($idHex)")
         val intent = Intent(ACTION_PERMISSION).setPackage(ctx.packageName)
         val pi = PendingIntent.getBroadcast(ctx, 0, intent, PendingIntent.FLAG_MUTABLE)
         runCatching { manager(ctx).requestPermission(d, pi) }

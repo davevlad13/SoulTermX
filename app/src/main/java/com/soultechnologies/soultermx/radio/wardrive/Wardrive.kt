@@ -173,13 +173,16 @@ object Wardrive {
 
     private fun startGuarded(ctx: Context) {
         CrashGuard.checkpoint("start: before findAdapter")
+        Diag.log("Wardrive", UsbBeast.scanLog(ctx))
         val d = UsbBeast.findAdapter(ctx)
         if (d == null) {
             status = "مفيش كارت مدعوم موصول. وصّل الكارت وجرّب تاني."
+            Diag.log("Wardrive", "no supported adapter found")
             return
         }
         if (!UsbBeast.hasPermission(ctx, d)) {
             status = "مستني إذن أندرويد للكارت…"
+            Diag.log("Wardrive", "requesting USB permission for ${UsbBeast.label(d)}")
             runCatching { UsbBeast.requestPermission(ctx, d) }
             return
         }
@@ -198,6 +201,7 @@ object Wardrive {
         worker = Thread {
             runCatching {
                 CrashGuard.checkpoint("worker: begin, chip=$chip")
+                Diag.log("Wardrive", "worker starting for $chip (${UsbBeast.label(d)})")
                 when (chip) {
                     UsbBeast.Chipset.RT3070 -> {
                         CrashGuard.checkpoint("worker: before firmware upload")
@@ -243,6 +247,7 @@ object Wardrive {
                 Unit
             }.onFailure {
                 CrashGuard.record("worker", it)
+                Diag.log("Wardrive", "worker failed: ${it.message ?: it.javaClass.simpleName}")
                 status = "خطأ: " + (it.message ?: it.javaClass.simpleName)
             }
             running = false

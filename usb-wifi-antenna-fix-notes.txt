@@ -1,0 +1,85 @@
+SoulTerm X — USB Wi-Fi antenna not reading
+============================================
+
+Reported by user:
+"But the wifi antenna before was read by the app, now it doesn't"
+(clarified: the USB Wi-Fi adapter, not the phone's internal Wi-Fi)
+
+MOST LIKELY CAUSE
+-----------------
+The USB wardriving path asked Android for USB permission using a PendingIntent
+broadcast (UsbBeast.ACTION_PERMISSION), but the app had no BroadcastReceiver
+registered to listen for that answer.
+
+That means:
+- The first time the adapter was plugged in, the permission dialog appeared and the
+  user granted it. The permission was remembered, so the adapter worked.
+- After the adapter was unplugged/replugged, or after an app reinstall/system update,
+  the permission dialog appeared again, but the app never heard the "granted" result.
+  The scan button then looped on an empty sighting list because Wardrive never
+  actually restarted.
+
+Additionally, the app could not auto-start when the adapter was plugged in because
+there was no receiver for ACTION_USB_DEVICE_ATTACHED and no USB device filter.
+
+FILES CHANGED
+-------------
+1. app/src/main/java/com/soultechnologies/soultermx/radio/wardrive/UsbPermissionReceiver.kt
+   (new file)
+   - Listens for the custom USB permission result.
+   - Listens for USB device attached events.
+   - Auto-starts Wardrive when a supported adapter is attached/approved.
+
+2. app/src/main/res/xml/usb_device_filter.xml
+   (new file)
+   - Lists every VID/PID that UsbBeast already supports.
+   - Required so Android delivers ACTION_USB_DEVICE_ATTACHED to the receiver/activity.
+
+3. app/src/main/AndroidManifest.xml
+   - Registered UsbPermissionReceiver with the two intent filters above.
+   - Added ACTION_USB_DEVICE_ATTACHED to MainActivity so plugging the adapter can
+     open the app.
+
+4. app/src/main/java/com/soultechnologies/soultermx/radio/wardrive/Wardrive.kt
+   - Added Diag.log() calls in startGuarded() so the diagnostic log shows:
+       * the USB devices Android enumerated
+       * whether a supported adapter was found
+       * whether permission was requested/granted
+       * when the worker thread starts/fails
+   - This makes future USB debugging much easier (read it in the Log tab).
+
+5. app/src/main/java/com/soultechnologies/soultermx/radio/wardrive/UsbBeast.kt
+   - Added a Diag.log() call when requestPermission() is invoked.
+
+6. app/src/main/java/com/soultechnologies/soultermx/radio/Radio.kt
+   - Passes ctx.applicationContext to Wardrive.start()/stop() instead of the Activity
+     context, preventing a context leak if the worker thread outlives the screen.
+
+WHAT TO TEST
+------------
+1. Unplug the USB adapter.
+2. Kill the app (swipe it away).
+3. Plug the adapter in.
+   - The app should either open automatically or, if it was already open, the
+     adapter should be detected and Wardrive should start.
+4. If a permission dialog appears, tap "Allow".
+   - The app should now hear the result and start scanning automatically.
+5. Tap "مسح 15 ثانية" or "مراقبة مستمرة" on the Radio tab.
+   - Networks/clients should appear.
+
+IF IT STILL DOESN'T WORK
+------------------------
+Open the Log tab and read the diagnostics. You should see lines tagged "Wardrive",
+"USB", or "RT3070"/"MT7612U"/"RTL..." depending on your adapter. Send those lines
+and we can pinpoint whether the problem is:
+   - adapter not enumerated
+   - permission denied
+   - firmware upload failure
+   - monitor thread crash
+   - no frames arriving from the USB endpoint
+
+NOTE
+----
+I cannot build or run the app in this environment (no JDK/Android SDK), so this fix
+is based on static analysis of the USB permission flow. The receiver and device
+filter are the standard Android pattern for this exact problem.

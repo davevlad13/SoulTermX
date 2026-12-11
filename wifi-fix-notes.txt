@@ -1,0 +1,69 @@
+SoulTerm X — Wi-Fi antenna not reading
+========================================
+
+Reported by user:
+"But the wifi antenna before was read by the app, now it doesn't, could you check it"
+
+FINDINGS
+--------
+The Wi-Fi reading path in app/src/main/java/com/soultechnologies/soultermx/radio/Radio.kt
+was calling WifiManager.startScan() and then immediately reading wm.scanResults.
+
+Why that stopped working:
+1. startScan() is asynchronous. The fresh results are delivered by the system through
+   the SCAN_RESULTS_AVAILABLE_ACTION broadcast, not instantly.
+2. startScan() is throttled on Android 9+ to roughly 4 calls per 2 minutes. The
+   continuous-watching poller was calling it every 4 seconds, so it quickly got blocked
+   and returned empty results.
+3. If Wi-Fi or system location was disabled, scanResults was empty with no clear
+   message to the user.
+
+FIX APPLIED
+------------
+File changed: app/src/main/java/com/soultechnologies/soultermx/radio/Radio.kt
+
+1. New wifiScan() implementation
+   - Registers a BroadcastReceiver for WifiManager.SCAN_RESULTS_AVAILABLE_ACTION.
+   - Calls startScan().
+   - Waits up to 5 seconds for the broadcast.
+   - Reads wm.scanResults after the broadcast arrives or after the timeout.
+   - If startScan() returns false (throttled), it falls back to the last cached results.
+
+2. New wifiPeek() helper
+   - Reads wm.scanResults without requesting a new scan.
+   - Used by the continuous-watching poller most of the time.
+
+3. Throttling guard in continuous watching
+   - Fresh scans are requested only once every 30 seconds.
+   - Between fresh scans the poller only peeks at cached results.
+   - This stays under Android's ~4 scans / 2 minutes limit.
+
+4. Better error diagnostics
+   The code now checks and reports:
+   - Missing ACCESS_FINE_LOCATION permission
+   - Wi-Fi disabled
+   - System location disabled (Android 9+)
+   - Scan throttled by the system
+
+5. Radio.peek() updated
+   - For the Android (no-USB-adapter) path it now refreshes the live list from
+     cached Wi-Fi results instead of leaving it empty.
+
+TESTING STEPS
+-------------
+1. Build and install the app.
+2. Make sure Wi-Fi is on and location permission is granted.
+3. On Android 9+ make sure system location/GPS is enabled.
+4. Tap "مسح 15 ثانية" on the Radio tab. Networks should appear within a few seconds.
+5. Try "مراقبة مستمرة". It should keep updating without stopping after a few seconds.
+6. If nothing appears, read the status note:
+   - "صلاحية الموقع مرفوضة" → grant location permission
+   - "الواي فاي مقفول" → turn Wi-Fi on
+   - "الموقع مقفول" → turn system location on
+   - "أندرويد رفض مسح جديد" → Android throttled the scan; wait a moment and retry
+
+NOTE
+----
+I could not build or run the app in this environment because there is no JDK,
+Android SDK, or Gradle wrapper present. The fix is based on static analysis of
+Radio.kt and Android Wi-Fi scanning behavior.

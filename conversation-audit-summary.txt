@@ -1,0 +1,118 @@
+SoulTerm X — Audit Conversation Summary
+=======================================
+
+USER (initial request):
+"Audit check the complete project and check for any mistakes"
+
+AGENT (audit findings):
+I inspected the SoulTerm X Android project (build files, manifest, Kotlin sources,
+JNI bridge, assets/scripts, tests, CI workflow) and produced the following findings.
+I could not run the project's own unit tests or build an APK because this environment
+has no JDK, Android SDK, NDK, or Gradle wrapper.
+
+CRITICAL ISSUES
+----------------
+1. SHA-256 byte-to-hex formatter is wrong
+   File: app/src/main/java/com/soultechnologies/soultermx/mind/Models.kt
+   String.format("%02x", b) on a Kotlin Byte sign-extends negative bytes, so any
+   hash containing high bytes becomes longer than 64 hex chars. Model hash checks
+   fail and the app refuses to load/delete models. Same bug exists in
+   RadioMemory.hash().
+   Fix: format (b.toInt() and 0xFF) instead.
+
+2. SQLite UPSERT is incompatible with minSdk = 26
+   Files: MindDb.kt, RadioMemory.kt
+   ON CONFLICT ... DO UPDATE requires SQLite 3.24 (Android 11+). On Android 8-10
+   the app crashes with a syntax error the first time it records a radio sighting
+   or learns a skill.
+   Fix: bump minSdk to 30, or use UPDATE-then-INSERT inside a transaction.
+
+3. Signing keystore + plaintext password committed to git
+   Files: app/build.gradle.kts, app/soultermx.keystore, .gitignore
+   The keystore file and its store/key passwords are in source control.
+   Fix: rotate the key, read passwords from environment/CI secrets, remove the
+   keystore from git history, and add *.keystore to .gitignore.
+
+HIGH ISSUES
+------------
+4. AndroidManifest.xml sets usesCleartextTraffic="true". This exposes the app to
+   HTTP traffic; remove it and use a narrow networkSecurityConfig if needed.
+
+5. Radio.scanOnce() starts the USB wardrive driver but never stops it. The adapter
+   stays in monitor mode and the wake lock stays held.
+
+6. Models.download() does not truncate the .part file when a server ignores the
+   Range header, causing resumed downloads to fail hash/length checks.
+
+7. Native-library packaging is inconsistent: Gradle sets
+   useLegacyPackaging = false (comment says "do not extract"), but the manifest
+   has extractNativeLibs="true", which overrides it.
+
+MEDIUM / LOW ISSUES
+--------------------
+8. No Gradle wrapper (gradlew) in the repo; local builds are not reproducible.
+9. LICENSE-WARDRIVE-GPL3.txt is referenced but missing.
+10. WiGLE CSV frequency calculation is wrong for 5 GHz channels.
+11. MindService has no android:foregroundServiceType; will crash on Android 14+ if
+    targetSdk is ever raised.
+12. Lint checks are disabled in app/build.gradle.kts.
+13. targetSdk = 28 is intentional for sideloading but blocks Play Store updates.
+14. README says the build refuses to produce an APK without the bundled model, but
+    no build check enforces it.
+15. ControlScreen permission list is incomplete for Android 12+ / 13+.
+
+USER (follow-up):
+"What do you think we should do to solve all the problems and what could we add or
+change in the app to be more efficient and to look more good and more efficient tasks"
+
+AGENT (recommended fixes and improvements):
+
+FIXES (in priority order)
+-------------------------
+1. Fix the SHA-256 formatter with b.toInt().and(0xFF).
+2. Replace SQLite UPSERT with minSdk bump to 30 or manual UPDATE+INSERT.
+3. Rotate the signing key and move credentials out of source.
+4. Remove usesCleartextTraffic="true".
+5. Make Radio.scanOnce() stop the USB driver after the scan window, or redesign
+   the button as explicit continuous capture.
+6. Truncate the .part file in Models.download() when restarting from byte 0.
+7. Make native-library packaging consistent with the actual script needs.
+8. Add the Gradle wrapper.
+9. Add the missing GPLv3 license file for wardrive code.
+10. Fix WiGLE 5 GHz frequency math.
+11. Add foregroundServiceType and matching permission to MindService.
+12. Re-enable release lint checks.
+13. Enforce the bundled model asset in the Gradle build.
+14. Update ControlScreen permission list.
+
+EFFICIENCY IMPROVEMENTS
+-----------------------
+- Lazy-load the LLM only when an open-ended question is asked.
+- Cache Prompt.grammar() instead of rebuilding it on every call.
+- Batch radio DB inserts inside one transaction for large scans.
+- Use derivedStateOf for expensive UI derivations (e.g. sorted radio lists).
+- Migrate from raw SQLiteDatabase to Room for compile-time SQL safety and easier
+  migrations.
+- Replace MindService + WakeLock "keep warm" with user-controlled foreground-only
+  behavior to save battery.
+- Use WorkManager instead of JobScheduler for the nightly consolidation pass.
+- Add a libs.versions.toml catalog and enable R8 for release builds.
+- Add a baseline profile to speed up first-launch Compose and model load paths.
+
+UX / VISUAL IMPROVEMENTS
+-------------------------
+- Add quick-action chips in chat for common commands (امسح, الأجهزة, نفذ …).
+- Add copy/share/retry actions on message bubbles.
+- Show a typing/thinking indicator instead of plain "شغال…".
+- Add empty states, pull-to-refresh, and Snackbar error messages.
+- Build a permission onboarding screen before MainActivity.
+- Add signal-history graph, watchlist notifications, and filter chips on Radio.
+- Improve the model-download card with clear states.
+- Replace emoji tab icons with Material icons; support navigation rail on tablets.
+- Add command history, cancel button for long-running tools, skill shortcut chips,
+  AP/device detail bottom sheet, and export formats (JSON, Kismet).
+
+USER (final request):
+"Could you give me a txt file with this conversation"
+
+This file was created as the requested summary.
