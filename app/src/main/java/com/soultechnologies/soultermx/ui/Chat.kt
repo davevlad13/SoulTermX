@@ -2,7 +2,9 @@ package com.soultechnologies.soultermx.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,11 +50,13 @@ import com.soultechnologies.soultermx.mind.Models
 import com.soultechnologies.soultermx.sleep.Sleep
 import com.soultechnologies.soultermx.voice.Voice
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen() {
     val ctx = LocalContext.current
     var input by remember { mutableStateOf("") }
     var speakReplies by remember { mutableStateOf(false) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val listState = rememberLazyListState()
     val card = remember { MindDb.latestCard() }
     var cardHidden by remember { mutableStateOf(false) }
@@ -123,11 +127,20 @@ fun ChatScreen() {
             }
             items(Mind.lines) { line ->
                 val mine = line.role == "user"
+                var actionsOpen by remember(line.ts, line.text) { mutableStateOf(false) }
+                var flash by remember(line.ts, line.text) { mutableStateOf("") }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
                     Box(
                         Modifier
                             .fillMaxWidth(0.9f)
                             .background(if (mine) PanelHi else Panel, RoundedCornerShape(14.dp))
+                            // A tap opens the three things he does with a line he already has;
+                            // a long press does the same, because a tap is also how a text field
+                            // gets focus and a stray tap should not hide the actions again.
+                            .combinedClickable(
+                                onClick = { actionsOpen = !actionsOpen },
+                                onLongClick = { actionsOpen = true },
+                            )
                             .padding(11.dp)
                     ) {
                         Column {
@@ -148,6 +161,33 @@ fun ChatScreen() {
                                     color = Dim, fontSize = 9.sp, lineHeight = 13.sp,
                                     modifier = Modifier.padding(top = 3.dp)
                                 )
+                            }
+                            if (actionsOpen) {
+                                Row(
+                                    Modifier.padding(top = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(onClick = {
+                                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(line.text))
+                                        flash = "اتنسخ ✓"
+                                    }) { Text("انسخ", color = Mint, fontSize = 11.sp) }
+                                    TextButton(onClick = { shareText(ctx, line.text) }) {
+                                        Text("شارك", color = Mint, fontSize = 11.sp)
+                                    }
+                                    if (!mine) {
+                                        TextButton(onClick = {
+                                            val q = promptBefore(line)
+                                            when {
+                                                q == null -> flash = "مفيش سؤال أعيده"
+                                                Mind.busy -> flash = "استنى لما يخلص"
+                                                else -> { flash = ""; Mind.ask(q) }
+                                            }
+                                        }) { Text("جرب تاني", color = Amber, fontSize = 11.sp) }
+                                    }
+                                    if (flash.isNotBlank()) {
+                                        Text(flash, color = Mint, fontSize = 10.sp)
+                                    }
+                                }
                             }
                         }
                     }
