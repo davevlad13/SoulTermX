@@ -61,6 +61,7 @@ fun DailyToolsScreen() {
         item { ContactsCard(ctx) }
         item { SmsCard(ctx) }
         item { PermissionsCard(ctx) }
+        item { SecurityCard(ctx) { clip.setText(AnnotatedString(it)) } }
         item { CalcCard() }
         item { PasswordCard(onCopy = { clip.setText(AnnotatedString(it)) }) }
         item { HashCard(onCopy = { clip.setText(AnnotatedString(it)) }) }

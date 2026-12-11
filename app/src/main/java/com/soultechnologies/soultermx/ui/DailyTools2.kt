@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.soultechnologies.soultermx.mind.Mind
+import com.soultechnologies.soultermx.radio.RadioMemory
+import com.soultechnologies.soultermx.tools.Security
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -252,6 +254,40 @@ internal fun PanelBox(title: String, body: @Composable () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(10.dp)) {
             Text(title, color = Mint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             Column(Modifier.padding(top = 6.dp)) { body() }
+        }
+    }
+}
+
+
+/** Item 103: name a hash from its shape. Item 104: write up what was found. */
+@Composable
+fun SecurityCard(ctx: Context, onCopy: (String) -> Unit) {
+    var hash by remember { mutableStateOf("") }
+    var guess by remember { mutableStateOf<List<String>>(emptyList()) }
+    var report by remember { mutableStateOf("") }
+    PanelBox("أمن") {
+        OutlinedTextField(value = hash, onValueChange = { hash = it }, label = { Text("بصمة تحب تعرف نوعها", fontSize = 11.sp) }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = { guess = Security.identifyHash(hash) }, colors = ButtonDefaults.buttonColors(containerColor = Mint), modifier = Modifier.padding(top = 6.dp)) {
+            Text("اعرف النوع", color = Ink, fontSize = 12.sp)
+        }
+        if (guess.isNotEmpty()) Text("ممكن تكون: " + guess.joinToString(" / "), color = Body, fontSize = 12.sp)
+        else if (hash.isNotBlank()) Text("مش شكل بصمة معروفة", color = Dim, fontSize = 11.sp)
+        Button(onClick = {
+            val nets = runCatching { RadioMemory.countNets() }.getOrDefault(0)
+            val devs = runCatching { RadioMemory.countDevices() }.getOrDefault(0)
+            report = Security.report(
+                "الجهاز نفسه",
+                listOf(
+                    "الراديو" to listOf("شبكات محفوظة: $nets", "أجهزة محفوظة: $devs"),
+                    "الملاحظات" to loadNotes(ctx).take(10),
+                )
+            )
+        }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi), modifier = Modifier.padding(top = 6.dp)) {
+            Text("اعمل تقرير", fontSize = 12.sp)
+        }
+        if (report.isNotBlank()) {
+            Text(report.take(800), color = Body, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+            Button(onClick = { onCopy(report) }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("انسخ التقرير", fontSize = 11.sp) }
         }
     }
 }
