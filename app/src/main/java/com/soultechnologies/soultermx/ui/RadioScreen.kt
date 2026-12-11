@@ -399,6 +399,9 @@ private fun NetLevel(onOpenTerminal: () -> Unit) {
     var asking by remember(n) { mutableStateOf(false) }
     var command by remember(n) { mutableStateOf("") }
     var note by remember(n) { mutableStateOf("") }
+    // Which channel the card is pinned to, if any. It lives in UsbBeast, so the screen reads it
+    // back on every visit instead of keeping a second copy that can drift.
+    var lockedCh by remember(n) { mutableStateOf(UsbBeast.lockChannel) }
     val title = n.ssid?.takeIf { it.isNotBlank() } ?: when {
         n.kind == "CELL" -> "برج محمول"
         n.kind == "BLE" -> "جهاز بلوتوث"
@@ -424,6 +427,39 @@ private fun NetLevel(onOpenTerminal: () -> Unit) {
             color = Violet, fontSize = 11.sp, lineHeight = 16.sp,
             modifier = Modifier.padding(top = 6.dp)
         )
+
+        // Pin the card to this network's channel instead of letting it sweep. On one channel it
+        // hears every frame there and misses nothing by being somewhere else, which is what makes
+        // watching a single network worth anything.
+        if (d is Dev.Usb && n.kind == "WIFI") {
+            val lockCh = Channels.legal(n.channel ?: 0)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                Button(
+                    onClick = { if (lockCh != null) { UsbBeast.setLock(lockCh); lockedCh = lockCh } },
+                    colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
+                ) {
+                    Text(
+                        when {
+                            lockCh == null -> "القناة مش معروفة"
+                            lockedCh == lockCh -> "مقفول على قناة $lockCh"
+                            else -> "اقفل الكارت على قناة $lockCh"
+                        },
+                        color = Mint, fontSize = 12.sp
+                    )
+                }
+                if (lockedCh != null) {
+                    TextButton(onClick = { UsbBeast.setLock(null); lockedCh = null }) {
+                        Text("فك القفل", color = Dim, fontSize = 12.sp)
+                    }
+                }
+            }
+            if (lockedCh != null) {
+                Text(
+                    "الكارت قافل على قناة $lockedCh ومش بيتنقل. الشبكات على قنوات تانية مش هتظهر لحد ما تفك القفل.",
+                    color = Amber, fontSize = 11.sp, lineHeight = 16.sp
+                )
+            }
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
             Button(

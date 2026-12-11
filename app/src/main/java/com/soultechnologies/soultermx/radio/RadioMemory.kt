@@ -100,23 +100,32 @@ object RadioMemory {
                 if (o.mac.isBlank() || o.mac == "00:00:00:00:00:00" || o.mac == "ff:ff:ff:ff:ff:ff") continue
                 if (o.isAp) {
                     val ssid = o.ssid?.takeIf { it.isNotBlank() }
+                    // Android 10 is SQLite 3.22 and has no UPSERT (3.24), so the old statement
+                    // threw and the whole scan was rolled back: nothing was ever recorded on his
+                    // phone. INSERT OR IGNORE then UPDATE is the same fold on every version.
                     d.execSQL(
-                        "INSERT INTO nets(mac, ssid, kind, first_seen, last_seen, seen, best_rssi, last_rssi, channel) " +
-                            "VALUES(?,?,?,?,?,1,?,?,?) ON CONFLICT(mac) DO UPDATE SET " +
-                            "last_seen=?, seen=seen+1, last_rssi=?, best_rssi=MAX(best_rssi,?), " +
-                            "ssid=COALESCE(excluded.ssid, nets.ssid), channel=COALESCE(excluded.channel, nets.channel)",
-                        arrayOf<Any?>(o.mac, ssid, o.kind, now, now, o.rssi, o.rssi, o.channel, now, o.rssi, o.rssi)
+                        "INSERT OR IGNORE INTO nets(mac, ssid, kind, first_seen, last_seen, seen, best_rssi, last_rssi, channel) " +
+                            "VALUES(?,?,?,?,?,0,?,?,?)",
+                        arrayOf<Any?>(o.mac, ssid, o.kind, now, now, o.rssi, o.rssi, o.channel)
+                    )
+                    d.execSQL(
+                        "UPDATE nets SET last_seen=?, seen=seen+1, last_rssi=?, best_rssi=MAX(best_rssi,?), " +
+                            "ssid=COALESCE(?, ssid), channel=COALESCE(?, channel) WHERE mac=?",
+                        arrayOf<Any?>(now, o.rssi, o.rssi, ssid, o.channel, o.mac)
                     )
                 } else {
                     val h = hash(o.mac)
                     val probes = o.probes.joinToString("\u0001")
                     d.execSQL(
-                        "INSERT INTO devices(hash, oui, label, kind, first_seen, last_seen, seen, best_rssi, last_rssi, probes) " +
-                            "VALUES(?,?,?,?,?,?,1,?,?,?) ON CONFLICT(hash) DO UPDATE SET " +
-                            "last_seen=?, seen=seen+1, last_rssi=?, best_rssi=MAX(best_rssi,?), " +
-                            "label=COALESCE(excluded.label, devices.label), " +
-                            "probes=CASE WHEN length(COALESCE(devices.probes,'')) > 0 THEN devices.probes ELSE excluded.probes END",
-                        arrayOf<Any?>(h, oui(o.mac), o.ssid, o.kind, now, now, o.rssi, o.rssi, probes, now, o.rssi, o.rssi)
+                        "INSERT OR IGNORE INTO devices(hash, oui, label, kind, first_seen, last_seen, seen, best_rssi, last_rssi, probes) " +
+                            "VALUES(?,?,?,?,?,?,0,?,?,?)",
+                        arrayOf<Any?>(h, oui(o.mac), o.ssid, o.kind, now, now, o.rssi, o.rssi, probes)
+                    )
+                    d.execSQL(
+                        "UPDATE devices SET last_seen=?, seen=seen+1, last_rssi=?, best_rssi=MAX(best_rssi,?), " +
+                            "label=COALESCE(?, label), " +
+                            "probes=CASE WHEN length(COALESCE(probes,'')) > 0 THEN probes ELSE ? END WHERE hash=?",
+                        arrayOf<Any?>(now, o.rssi, o.rssi, o.ssid, probes, h)
                     )
                 }
             }
@@ -266,7 +275,14 @@ object RadioMemory {
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
         for (r in nets(2000)) {
             val ch = r.channel ?: 0
-            val freq = if (ch == 0) 0 else if (ch == 14) 2484 else 2407 + ch * 5
+            // 2.4 GHz is 2407 + 5*channel, channel 14 is 2484, and everything above is 5 GHz:
+            // 5000 + 5*channel. The old line put channel 36 at 2587 and every 5 GHz row was wrong.
+            val freq = when {
+                ch <= 0 -> 0
+                ch == 14 -> 2484
+                ch <= 13 -> 2407 + ch * 5
+                else -> 5000 + ch * 5
+            }
             sb.append(r.mac).append(',')
                 .append((r.ssid ?: "").replace(",", " ")).append(',')
                 .append("[ESS]").append(',')

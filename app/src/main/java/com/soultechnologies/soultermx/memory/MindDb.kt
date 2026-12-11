@@ -143,10 +143,17 @@ object MindDb {
     fun learn(name: String, tool: String, args: String, source: String) {
         val d = db() ?: return
         runCatching {
+            val now = System.currentTimeMillis()
+            // Android 10 ships SQLite 3.22 and UPSERT needs 3.24, so the old
+            // INSERT ... ON CONFLICT threw here and runCatching swallowed it: no skill was ever
+            // recorded on his phone. INSERT OR IGNORE then UPDATE does the same job on 3.22.
             d.execSQL(
-                "INSERT INTO skills(name, tool, args, ok, fail, last_used, created, source) VALUES(?,?,?,1,0,?,?,?) " +
-                    "ON CONFLICT(tool, args) DO UPDATE SET ok = ok + 1, last_used = ?, name = ?",
-                arrayOf<Any?>(name, tool, args, System.currentTimeMillis(), System.currentTimeMillis(), source, System.currentTimeMillis(), name)
+                "INSERT OR IGNORE INTO skills(name, tool, args, ok, fail, last_used, created, source) VALUES(?,?,?,0,0,?,?,?)",
+                arrayOf<Any?>(name, tool, args, now, now, source)
+            )
+            d.execSQL(
+                "UPDATE skills SET ok = ok + 1, last_used = ?, name = ? WHERE tool = ? AND args = ?",
+                arrayOf<Any?>(now, name, tool, args)
             )
         }
     }

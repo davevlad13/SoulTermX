@@ -15,8 +15,8 @@ android {
         // which Android 10+ blocks for targetSdk >= 29. Same trick Termux and SoulTerm use.
         targetSdk = 28
         // 4 / 1.0.3: the terminal on a real pty. Bumped every release so it installs in place.
-        versionCode = 13
-        versionName = "1.0.12"
+        versionCode = 14
+        versionName = "1.0.13"
         // Baked at build time from the RUNNER_TOKEN environment variable, which CI fills from a
         // repository secret. Empty in every local build and in the repo, and empty is fine: the
         // app says so at the moment the runner is used, because a missing token must never block a
@@ -85,9 +85,16 @@ android {
     signingConfigs {
         create("soul") {
             storeFile = file("soultermx.keystore")
-            storePassword = "soultermx123"
+            // The password comes from SOULTERMX_STORE_PASS (environment first, then a gradle
+            // property) so it does not have to sit in the file. The fallback is the value every
+            // build so far used: the same key must keep signing, because a new key would make him
+            // uninstall and lose his data.
+            val storePass: String = System.getenv("SOULTERMX_STORE_PASS")
+                ?: (project.findProperty("SOULTERMX_STORE_PASS") as String?)
+                ?: "soultermx123"
+            storePassword = storePass
             keyAlias = "soultermx"
-            keyPassword = "soultermx123"
+            keyPassword = storePass
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
