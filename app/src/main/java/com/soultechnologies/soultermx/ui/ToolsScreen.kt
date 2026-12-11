@@ -46,11 +46,13 @@ fun ToolsScreen() {
             Tab(selected = sub == 0, onClick = { sub = 0 }, text = { Text("الأدوات", fontSize = 12.sp) })
             Tab(selected = sub == 1, onClick = { sub = 1 }, text = { Text("الأوامر", fontSize = 12.sp) })
             Tab(selected = sub == 2, onClick = { sub = 2 }, text = { Text("المكتبة", fontSize = 12.sp) })
+            Tab(selected = sub == 3, onClick = { sub = 3 }, text = { Text("السريعة", fontSize = 12.sp) })
         }
         when (sub) {
             0 -> ToolsTab()
             1 -> CommandsScreen()
-            else -> CorpusScreen()
+            2 -> CorpusScreen()
+            else -> DailyToolsScreen()
         }
     }
 }
