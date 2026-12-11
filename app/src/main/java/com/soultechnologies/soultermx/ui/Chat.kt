@@ -273,13 +273,13 @@ fun ChatScreen() {
                 maxLines = 4
             )
             Spacer(Modifier.width(6.dp))
-            Button(
-                onClick = {
+            // Hold to talk. The button itself lives in MicButton so this file keeps one job.
+            MicButton(
+                onAsk = { said -> Mind.ask(said, speak = speakReplies) },
+                onFallback = {
                     if (Voice.available(ctx)) runCatching { speech.launch(Voice.recognizerIntent()) }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = PanelHi),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)
-            ) { Text("🎙", fontSize = 16.sp) }
+            )
             Spacer(Modifier.width(6.dp))
             Button(
                 onClick = {
