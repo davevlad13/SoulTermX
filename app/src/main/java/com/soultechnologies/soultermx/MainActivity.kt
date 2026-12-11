@@ -58,7 +58,17 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 SoulTheme {
                     var splash by remember { mutableStateOf(true) }
-                    if (splash) BrandSplash(onDone = { splash = false }) else AppRoot()
+                    // First run explains the five permissions before the system asks for them, and
+                    // remembers that it did: the screen is a one-time introduction, not a gate.
+                    var onboarded by remember { mutableStateOf(com.soultechnologies.soultermx.ui.onboardingDone()) }
+                    when {
+                        splash -> BrandSplash(onDone = { splash = false })
+                        !onboarded -> com.soultechnologies.soultermx.ui.PermissionsGate(onDone = {
+                            com.soultechnologies.soultermx.ui.markOnboardingDone()
+                            onboarded = true
+                        })
+                        else -> AppRoot()
+                    }
                 }
             }
         }
