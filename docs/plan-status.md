@@ -1,17 +1,17 @@
 # Plan status, one row per item
 
-Done: 82. Excluded by him: 9 (28, 45, 55-60, 80). Nothing is cancelled or removed; every other item is built or still to build. 100 is in part: connections are live, content capture needs the CA and proxy and the card says so.
+Done: 86. Excluded by him: 9 (28, 45, 55-60, 80). Nothing is cancelled or removed; every other item is built or still to build. 100 is in part: connections are live, content capture needs the CA and proxy and the card says so.
 
 This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only extended it, so 1.0.30 added one item, not two.
 
 | # | Item | Status |
 |---|---|---|
-| 1 | Multi-step planner | not started |
+| 1 | Multi-step planner | done — 1.0.45 (local split of the request into steps, each copied and sent as it is; prompt untouched) |
 | 2 | Self-healing retry | done — pre-1.0.13 |
 | 3 | Conversation memory | done — pre-1.0.13 |
 | 4 | Grammar cache | done — pre-1.0.13 |
-| 5 | Model per task | not started |
-| 6 | Local RAG over logs/skills | not started |
+| 5 | Model per task | done — 1.0.45 (request kind decides the token budget; router and talker paths unchanged otherwise) |
+| 6 | Local RAG over logs/skills | done — 1.0.45 (BM25 over his own txt/log/md/json/csv, no model and no network) |
 | 7 | Proactive morning card | not started |
 | 8 | Ask-before-act levels | done — pre-1.0.13 |
 | 9 | Silent mode | done — pre-1.0.13 |
@@ -23,7 +23,7 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 15 | WorkManager nightly pass | not started |
 | 16 | Baseline profile | not started |
 | 17 | R8 / minification | not started |
-| 18 | Battery-aware model | not started |
+| 18 | Battery-aware model | done — 1.0.45 (under 20% and not charging, the talker cap drops to a quarter; charging restores it) |
 | 19 | Quick-action chips | done — 1.0.15 |
 | 20 | Skill chips | done — 1.0.15 |
 | 21 | Copy/share/retry | done — 1.0.15 |

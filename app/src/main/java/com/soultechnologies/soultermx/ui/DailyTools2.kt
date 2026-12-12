@@ -44,6 +44,9 @@ import com.soultechnologies.soultermx.radio.wardrive.PcapSink
 import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
 import com.soultechnologies.soultermx.tools.Automation
 import com.soultechnologies.soultermx.tools.ApkInspect
+import com.soultechnologies.soultermx.mind.Budget
+import com.soultechnologies.soultermx.mind.Planner
+import com.soultechnologies.soultermx.mind.Retrieval
 import com.soultechnologies.soultermx.tools.Ble
 import com.soultechnologies.soultermx.tools.Campaign
 import com.soultechnologies.soultermx.tools.Towers
@@ -1611,6 +1614,71 @@ fun BleCard(ctx: Context) {
             }
         }
         Text("المسافة تقدير من الإشارة مش قياس. القراءة (96) بتقرا اسم الجهاز (0x2A00) بس، وعلى أجهزتك انت.", color = Dim, fontSize = Type.meta)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
+    }
+}
+
+/** Items 1, 5, 6 and 18: a local planner, the token budget in force, and a search over his own files. */
+@Composable
+fun MindCard(ctx: Context) {
+    var request by remember { mutableStateOf("") }
+    var steps by remember { mutableStateOf(listOf<Planner.Step>()) }
+    var query by remember { mutableStateOf("") }
+    var hits by remember { mutableStateOf(listOf<Retrieval.Chunk>()) }
+    var out by remember { mutableStateOf("") }
+    var battery by remember { mutableStateOf(100) }
+    var charging by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+        battery = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+        charging = bm?.isCharging ?: false
+    }
+
+    PanelBox("عقل") {
+        Text("خطة", color = Mint, fontSize = Type.label)
+        OutlinedTextField(value = request, onValueChange = { request = it }, label = { Text("اكتب الطلب", fontSize = Type.meta) }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            steps = Planner.plan(request)
+            out = if (steps.isEmpty()) "اكتب حاجة الأول" else "${steps.size} خطوة — كل واحدة تبعتها في الشات زي ما هي"
+        }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("اقسم لخطوات", fontSize = Type.body) }
+        steps.forEach { s ->
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(Planner.line(s), color = Body, fontSize = Type.meta, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    val clip = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    clip?.setPrimaryClip(android.content.ClipData.newPlainText("step", s.text))
+                    out = "اتنسخت الخطوة ${s.index}"
+                }) { Text("انسخ", color = Mint, fontSize = Type.meta) }
+            }
+        }
+        Text(Budget.describe(Budget.kind(request), battery, charging), color = Dim, fontSize = Type.meta)
+        Text("التقسيم محلي من صياغة الطلب نفسها — مش بيغير البرومبت المثبت ولا قائمة الأدوات اللي الموديل بيشوفها.", color = Dim, fontSize = Type.meta)
+
+        Text("بحث في ملفاتك", color = Mint, fontSize = Type.label, modifier = Modifier.padding(top = Space.s))
+        OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("كلمة البحث", fontSize = Type.meta) }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            if (query.isBlank()) { out = "اكتب كلمة"; return@Button }
+            out = "بيدور…"
+            scope.launch {
+                val found = withContext(Dispatchers.IO) {
+                    val roots = listOf(
+                        File("/sdcard/SoulTermX"),
+                        File(ctx.filesDir, "logs"),
+                        File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "logs"),
+                    )
+                    Retrieval.search(Retrieval.index(roots), query, 6)
+                }
+                hits = found
+                out = if (found.isEmpty()) "مفيش نتيجة في ملفاتك" else "${found.size} نتيجة"
+            }
+        }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("ابحث", color = Ink, fontSize = Type.body) }
+        hits.forEach { h ->
+            Text(h.source.substringAfterLast('/'), color = Mint, fontSize = Type.meta)
+            Text(h.text.take(200), color = Body, fontSize = Type.meta)
+        }
+        Text("بحث BM25 محلي على txt وlog وmd وjson وcsv. مفيش نت ومفيش موديل في الطريق.", color = Dim, fontSize = Type.meta)
         if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
     }
 }

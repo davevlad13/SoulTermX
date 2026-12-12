@@ -239,7 +239,7 @@ object Mind {
                 Engine.generate(
                     Prompt.talker(talkHistoryForTurn() + turn, null, null),
                     "",
-                    Control.active.talkerMaxTokens,
+                    Budget.talkerCap(text, Control.active.talkerMaxTokens),
                     Control.active.temp,
                     Control.active.topK,
                     Control.active.topP
@@ -289,7 +289,7 @@ object Mind {
             Engine.generate(
                 Prompt.talker(talkHistoryForTurn() + turn, null, null),
                 "",
-                Control.active.talkerMaxTokens,
+                Budget.talkerCap(text, Control.active.talkerMaxTokens),
                 Control.active.temp,
                 Control.active.topK,
                 Control.active.topP
@@ -352,7 +352,7 @@ object Mind {
             val said = Engine.generate(
                 Prompt.talker(original, call.tool, result.ar),
                 "",
-                Control.active.talkerMaxTokens,
+                Budget.talkerCap(original, Control.active.talkerMaxTokens),
                 Control.active.temp,
                 Control.active.topK,
                 Control.active.topP
