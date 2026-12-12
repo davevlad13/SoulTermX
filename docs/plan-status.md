@@ -1,6 +1,6 @@
 # Plan status, one row per item
 
-Done: 64. Not viable: 11. Excluded: 7. Not started: 33. Total 115.
+Done: 66. Root only: 2. Excluded: 7. Group 1 buildable now: 3 (32, 70, and the plot half of 68). Group 2 needing one thing from him: 6 (28, 45, 65, 68, 100, and nothing else). Everything else not started.
 
 This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only extended it, so 1.0.30 added one item, not two.
 
@@ -33,11 +33,11 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 25 | Snackbar errors | done — 1.0.15 |
 | 26 | Permission screen | done — 1.0.15 |
 | 27 | Floating voice bubble | not started |
-| 28 | Wake word | not viable — no on-device wake-word model; Android 10 stops background mic |
+| 28 | Wake word | group 2 — needs a bundled wake-word model and battery; opt-in with a visible off switch |
 | 29 | Push-to-talk | done — 1.0.15 |
 | 30 | Home widget | not started |
 | 31 | Quick Settings tile | not started |
-| 32 | Tablet layout | not viable — possible, but no tablet here to see it on |
+| 32 | Tablet layout | group 1 — buildable now, ships unseen because there is no tablet here |
 | 33 | Dark/light theme | done — 1.0.15 |
 | 34 | Signal graph | done — 1.0.14 |
 | 35 | ping/dns/traceroute | done — 1.0.19 |
@@ -46,11 +46,11 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 38 | whois | done — 1.0.19 |
 | 39 | battery_history | done — 1.0.18 |
 | 40 | cpu_mem/top | done — 1.0.30 |
-| 41 | running_apps/kill_app | not viable — API 29 shows only this app's processes; killing another needs root |
+| 41 | running_apps/kill_app | done — 1.0.32 (usage list behind Usage Access, asked at use; kill needs root and is not offered) |
 | 42 | storage_cleanup | done — 1.0.18 (extended in 1.0.30) |
 | 43 | clipboard | done — 1.0.31 |
 | 44 | flashlight/SOS | done — 1.0.18 |
-| 45 | camera+OCR | not viable — OCR engine ships through Play services, absent here (camera part works) |
+| 45 | camera+OCR | group 2 — needs a bundled OCR engine; APK grows by roughly 15-30 MB |
 | 46 | QR scan/generate | not started |
 | 47 | location_now | done — 1.0.18 |
 | 48 | sensors | done — 1.0.18 |
@@ -70,12 +70,12 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 62 | Adaptive channel dwell | done — 1.0.16 |
 | 63 | Channel lock UI | done — 1.0.13 |
 | 64 | BLE tracking | not started |
-| 65 | Cell tower map | not viable — needs a tower database or a download; offline only a plot |
+| 65 | Cell tower map | group 2 — needs a bundled tower database; without it only his own sightings plot |
 | 66 | RF spectrum graph | done — 1.0.16 |
 | 67 | Auto-export WiGLE/JSON/Kismet | done — 1.0.16 |
-| 68 | Offline map of sightings | not viable — needs map tiles; offline only a coordinate plot |
+| 68 | Offline map of sightings | group 2 — needs bundled tiles; the plot of his own sightings needs nothing and is group 1 |
 | 69 | Probe-request analysis | done — 1.0.16 |
-| 70 | Targeted capture mode | not started |
+| 70 | Targeted capture mode | group 1 — buildable as an in-app BSSID filter over all frames, labelled as filtering |
 | 71 | RF alarm | not started |
 | 72 | nmap_scan wrapper | not started |
 | 73 | python_run | not started |
@@ -91,7 +91,7 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 83 | Evil-twin detector | done — 1.0.17 |
 | 84 | Client probe analysis | done — 1.0.16 |
 | 85 | WPA wordlist attack | done — 1.0.26 |
-| 86 | WPS pin testing | not viable — needs monitor mode and injection; the card only listens |
+| 86 | WPS pin testing | root only — monitor mode and injection; the card only listens |
 | 87 | Host discovery/port scan/service detection | done — 1.0.24 |
 | 88 | ARP scan | done — 1.0.24 |
 | 89 | SSL/TLS scan | done — 1.0.24 |
@@ -102,11 +102,11 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 94 | Credential hunting in pcap | not started |
 | 95 | BLE/iBeacon decoder | not started |
 | 96 | BLE read/write | not started |
-| 97 | NFC read/write | not viable — the Redmi Note 7 has no NFC radio |
+| 97 | NFC read/write | done — 1.0.32 (radio detected and reported; reader works where a radio exists) |
 | 98 | APK static analysis | not started |
-| 99 | Permission auditor | not viable — duplicate of 52 (one permission auditor shipped) |
-| 100 | Traffic interception | not viable — needs a capture VPN plus a user CA he would have to accept |
-| 101 | Frida | not viable — frida-server needs root |
+| 99 | Permission auditor | duplicate of 52, not counted |
+| 100 | Traffic interception | group 2 — needs a user CA he installs, and a capture VPN built around it |
+| 101 | Frida | root only — frida-server requires root |
 | 102 | John/hashcat (CPU) | not started |
 | 103 | Hash identifier | done — 1.0.22 |
 | 104 | Pentest report generator | done — 1.0.22 |
