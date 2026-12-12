@@ -42,6 +42,7 @@ import com.soultechnologies.soultermx.radio.wardrive.CaptureVault
 import com.soultechnologies.soultermx.radio.wardrive.PcapSink
 import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
 import com.soultechnologies.soultermx.tools.Automation
+import com.soultechnologies.soultermx.tools.Campaign
 import com.soultechnologies.soultermx.tools.CaStore
 import com.soultechnologies.soultermx.tools.Connections
 import com.soultechnologies.soultermx.tools.DnsVpnService
@@ -1193,4 +1194,101 @@ fun ProxyCard(ctx: Context) {
         Text("الحدود بصراحة: الـVPN بيمسك DNS بس، مش كل الترافيك. والبروكسي بيمرر HTTP وCONNECT، ومش بيفتح TLS لسه، فمحتوى HTTPS مش ظاهر. وأي تطبيق مش واثق في شهادة المستخدم — وأغلب التطبيقات على أندرويد ٧ وطالع — هيفضل مشفر.", color = Amber, fontSize = Type.meta)
         if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
     }
+}
+
+/** Items 105 and 106: a named campaign with its own steps, run one at a time with a confirm each. */
+@Composable
+fun CampaignCard(ctx: Context) {
+    var list by remember { mutableStateOf(loadCampaigns(ctx)) }
+    var name by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf("") }
+    var out by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf<Campaign.Step?>(null) }
+    var adding by remember { mutableStateOf<Int?>(null) }
+    var stepTitle by remember { mutableStateOf("") }
+    var stepCmd by remember { mutableStateOf("") }
+    var stepDebian by remember { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+
+    PanelBox("حملة") {
+        Text("حملة = اسم وهدف وخطوات انت كتبتها. كل خطوة بتسأل قبل ما تشتغل.", color = Dim, fontSize = Type.meta)
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("اسم الحملة", fontSize = Type.meta) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = target, onValueChange = { target = it }, label = { Text("الهدف (اختياري)", fontSize = Type.meta) }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            if (name.isBlank()) { out = "اكتب اسم"; return@Button }
+            list = list + Campaign.Profile((System.currentTimeMillis() and 0x7fffffff).toInt(), name.trim(), target.trim(), emptyList())
+            saveCampaigns(ctx, list); name = ""; target = ""; out = "اتحفظت الحملة"
+        }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("احفظ الحملة", color = Ink, fontSize = Type.body) }
+
+        list.forEach { p ->
+            Text(p.name + (if (p.target.isBlank()) "" else " · " + p.target) + " (" + p.steps.size + " خطوة)", color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = { adding = p.id }) { Text("زود خطوة", color = Mint, fontSize = Type.meta) }
+                TextButton(onClick = { list = list.filter { it.id != p.id }; saveCampaigns(ctx, list) }) { Text("امسح", color = Amber, fontSize = Type.meta) }
+            }
+            p.steps.forEach { s ->
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(s.title, color = Dim, fontSize = Type.meta, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { running = s }) { Text("نفّذ", color = Mint, fontSize = Type.meta) }
+                }
+            }
+        }
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
+    }
+
+    val addingTo = adding
+    if (addingTo != null) {
+        AlertDialog(
+            onDismissRequest = { adding = null },
+            title = { Text("خطوة جديدة") },
+            text = {
+                Column {
+                    OutlinedTextField(value = stepTitle, onValueChange = { stepTitle = it }, label = { Text("العنوان", fontSize = Type.meta) }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = stepCmd, onValueChange = { stepCmd = it }, label = { Text("الأمر", fontSize = Type.meta) }, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = { stepDebian = true }) { Text(if (stepDebian) "ديبيان ✓" else "ديبيان", fontSize = Type.meta) }
+                        TextButton(onClick = { stepDebian = false }) { Text(if (!stepDebian) "أندرويد ✓" else "أندرويد", fontSize = Type.meta) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val s = Campaign.Step(stepTitle.ifBlank { stepCmd.take(20) }, stepCmd, stepDebian)
+                    list = list.map { if (it.id == addingTo) it.copy(steps = it.steps + s) else it }
+                    saveCampaigns(ctx, list)
+                    adding = null; stepTitle = ""; stepCmd = ""
+                    out = "اتضافت الخطوة"
+                }) { Text("ضيف") }
+            },
+            dismissButton = { TextButton(onClick = { adding = null }) { Text("لأ") } }
+        )
+    }
+
+    val r = running
+    if (r != null) {
+        AlertDialog(
+            onDismissRequest = { running = null },
+            title = { Text("هينفذ الخطوة دي؟") },
+            text = { Text(Campaign.describe(r)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    running = null
+                    out = "بينفذ…"
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) { if (r.debian) SysTools.debian(r.command) else SysTools.shell(r.command) }
+                        out = (if (res.ok) "تم. " else "فشل. ") + res.ar.take(300)
+                    }
+                }) { Text("نفّذ") }
+            },
+            dismissButton = { TextButton(onClick = { running = null }) { Text("لأ") } }
+        )
+    }
+}
+
+private fun campaignPrefs(ctx: Context) = ctx.getSharedPreferences("campaigns", Context.MODE_PRIVATE)
+
+private fun loadCampaigns(ctx: Context): List<Campaign.Profile> = Campaign.decode(campaignPrefs(ctx).getString("list", "") ?: "")
+
+private fun saveCampaigns(ctx: Context, list: List<Campaign.Profile>) {
+    campaignPrefs(ctx).edit().putString("list", Campaign.encode(list)).apply()
 }

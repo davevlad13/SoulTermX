@@ -73,6 +73,18 @@
             android:exported="false" />
 
         <!-- Item 100: a VPN that carries DNS only, so nothing about his connection breaks. -->
+        <!-- Item 31: the tile turns the DNS logger on and off; it never invents its own state. -->
+        <service
+            android:name=".tools.QsTile"
+            android:exported="true"
+            android:icon="@android:drawable/ic_menu_manage"
+            android:label="SoulTermX DNS"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".tools.DnsVpnService"
             android:permission="android.permission.BIND_VPN_SERVICE"
