@@ -39,6 +39,7 @@ import com.soultechnologies.soultermx.radio.RadioMemory
 import com.soultechnologies.soultermx.radio.wardrive.CaptureVault
 import com.soultechnologies.soultermx.radio.wardrive.PcapSink
 import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
+import com.soultechnologies.soultermx.tools.Crack
 import com.soultechnologies.soultermx.tools.Daily
 import com.soultechnologies.soultermx.tools.Security
 import com.soultechnologies.soultermx.tools.SysTools
@@ -403,5 +404,47 @@ fun PcapCard() {
             if (on) Text("$frames فريم · ${Daily.humanBytes(bytes)}", color = Body, fontSize = 11.sp)
         }
         if (info.isNotBlank()) Text(info, color = Body, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+
+/**
+ * Item 85: a wordlist against a PMKID he already holds. Nothing leaves the phone, nothing is sent,
+ * and the card says how slow this is on a phone CPU and that a handshake cannot be checked here.
+ */
+@Composable
+fun CrackCard() {
+    var line by remember { mutableStateOf("") }
+    var words by remember { mutableStateOf("") }
+    var out by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    var tried by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    PanelBox("كسر PMKID") {
+        OutlinedTextField(value = line, onValueChange = { line = it }, label = { Text("سطر 22000", fontSize = 11.sp) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = words, onValueChange = { words = it }, label = { Text("كلمات، واحدة في كل سطر", fontSize = 11.sp) }, modifier = Modifier.fillMaxWidth())
+        Text("بطيء على الموبايل: كل كلمة PBKDF2 4096 لفة. بيشتغل على PMKID بس، مش على handshake.", color = Dim, fontSize = 10.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+            Button(onClick = {
+                val t = Crack.parse22000(line)
+                val list = words.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                if (t == null) { out = "السطر مش سطر 22000 صحيح"; return@Button }
+                if (list.isEmpty()) { out = "اكتب كلمات"; return@Button }
+                running = true; tried = 0; out = "بجرب…"
+                scope.launch {
+                    val hit = withContext(Dispatchers.Default) {
+                        Crack.tryWordlist(list, t) { n -> tried = n; running }
+                    }
+                    out = when {
+                        hit != null -> "لقيتها: $hit"
+                        !running -> "وقفت عند $tried كلمة"
+                        else -> "مفيش واحدة منهم نافعة ($tried كلمة)"
+                    }
+                    running = false
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("جرّب", color = Ink, fontSize = 12.sp) }
+            if (running) Button(onClick = { running = false }, colors = ButtonDefaults.buttonColors(containerColor = Amber)) { Text("وقّف", color = Ink, fontSize = 12.sp) }
+        }
+        if (out.isNotBlank()) Text(out + if (tried > 0) " · $tried" else "", color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
