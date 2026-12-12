@@ -72,6 +72,8 @@ fun DailyToolsScreen() {
         item { ClipboardCard(ctx) }
         item { UsageCard(ctx) }
         item { NfcCard(ctx) }
+        item { TrafficCard(ctx) }
+        item { RootToolsCard(ctx) }
         item { HomeNetworkCard() }
         item { CalcCard() }
         item { PasswordCard(onCopy = { clip.setText(AnnotatedString(it)) }) }

@@ -42,7 +42,9 @@ import com.soultechnologies.soultermx.radio.wardrive.CaptureVault
 import com.soultechnologies.soultermx.radio.wardrive.PcapSink
 import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
 import com.soultechnologies.soultermx.tools.Automation
+import com.soultechnologies.soultermx.tools.Connections
 import com.soultechnologies.soultermx.tools.Crack
+import com.soultechnologies.soultermx.tools.RootCheck
 import com.soultechnologies.soultermx.tools.LocalServer
 import com.soultechnologies.soultermx.tools.Mqtt
 import com.soultechnologies.soultermx.tools.Nfc
@@ -912,5 +914,77 @@ fun NfcCard(ctx: Context) {
             Text("الكتابة على التاج مش هنا: محتاجة تاج قابل للكتابة وتأكيد بالنص، وهتتضاف لما يكون فيه تاج حقيقي في إيدك.", color = Dim, fontSize = 10.sp)
         }
         if (line.isNotBlank()) Text(line, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Item 100: what is connected right now, and the one line saying what content capture needs. */
+@Composable
+fun TrafficCard(ctx: Context) {
+    var conns by remember { mutableStateOf(listOf<Connections.Conn>()) }
+    var out by remember { mutableStateOf("") }
+    var tick by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(tick) {
+        conns = withContext(Dispatchers.IO) { Connections.open() }
+    }
+
+    PanelBox("الاتصالات") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { tick++ }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("حدّث", fontSize = 11.sp) }
+            Button(onClick = {
+                val i = android.content.Intent("android.settings.SECURITY_SETTINGS")
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { ctx.startActivity(i) }.onFailure { out = "مقدرتش أفتح إعدادات الأمان" }
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("شهادات الجهاز", fontSize = 11.sp) }
+        }
+        if (conns.isEmpty()) Text("مفيش اتصالات مقروءة دلوقتي", color = Dim, fontSize = 10.sp)
+        conns.take(12).forEach { c ->
+            Text(c.proto + " " + Connections.uidOf(ctx, c.uid), color = Mint, fontSize = 10.sp)
+            Text(c.local + " ← " + c.remote + " · " + c.state, color = Body, fontSize = 10.sp)
+        }
+        Text("ده بيوري الوجهة والتطبيق صاحب الاتصال. قراءة المحتوى نفسه محتاجة شهادة CA تثبتها انت على الموبايل وبروكسي شغال، ولسه مش في النسخة دي — البطاقة بتقول كده بدل ما تعرض قائمة فاضية.", color = Amber, fontSize = 10.sp)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Items 86 and 101: root-only tools that check for root when the card opens. */
+@Composable
+fun RootToolsCard(ctx: Context) {
+    var rooted by remember { mutableStateOf<Boolean?>(null) }
+    var out by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        rooted = withContext(Dispatchers.IO) { RootCheck.hasRoot() }
+    }
+
+    PanelBox("أدوات محتاجة روت") {
+        when (rooted) {
+            null -> Text("بيسأل لو الجهاز متجذر…", color = Dim, fontSize = 10.sp)
+            false -> {
+                Text("الجهاز مش متجذر — WPS pin testing وFrida مش هتشتغل.", color = Amber, fontSize = 11.sp)
+                Text(RootCheck.why(), color = Dim, fontSize = 10.sp)
+                Text("اللي يتغير: تفك بوت لودر الموبايل وتعمل روت، وبعدها البطاقة دي هتلاقي su وتشتغل.", color = Dim, fontSize = 10.sp)
+            }
+            true -> {
+                Text("الجهاز متجذر — الأمرين متاحين.", color = Mint, fontSize = 11.sp)
+                Button(onClick = {
+                    out = "بيسأل su…"
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { SysTools.run(listOf("su", "-c", "id")) }
+                        out = if (r.first == 0) r.second.trim().take(120) else "su رجّع ${r.first}"
+                    }
+                }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("اختبر su", fontSize = 11.sp) }
+                Button(onClick = {
+                    out = "بيدور على frida-server…"
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { SysTools.run(listOf("su", "-c", "ls /data/local/tmp | grep -i frida")) }
+                        out = if (r.second.isBlank()) "مفيش frida-server في /data/local/tmp — حطّه الأول" else r.second.trim()
+                    }
+                }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("دور على frida", fontSize = 11.sp) }
+            }
+        }
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }

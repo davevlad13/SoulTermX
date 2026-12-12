@@ -1,6 +1,6 @@
 # Plan status, one row per item
 
-Done: 66. Root only: 2. Excluded: 7. Group 1 buildable now: 3 (32, 70, and the plot half of 68). Group 2 needing one thing from him: 6 (28, 45, 65, 68, 100, and nothing else). Everything else not started.
+Done: 69. Excluded by him: 9 (28, 45, 55-60, 80). Nothing is cancelled or removed; every other item is built or still to build. 100 is in part: connections are live, content capture needs the CA and proxy and the card says so.
 
 This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only extended it, so 1.0.30 added one item, not two.
 
@@ -33,11 +33,11 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 25 | Snackbar errors | done — 1.0.15 |
 | 26 | Permission screen | done — 1.0.15 |
 | 27 | Floating voice bubble | not started |
-| 28 | Wake word | group 2 — needs a bundled wake-word model and battery; opt-in with a visible off switch |
+| 28 | Wake word | excluded — his decision today (Dec 12), no wake word |
 | 29 | Push-to-talk | done — 1.0.15 |
 | 30 | Home widget | not started |
 | 31 | Quick Settings tile | not started |
-| 32 | Tablet layout | group 1 — buildable now, ships unseen because there is no tablet here |
+| 32 | Tablet layout | done — 1.0.33 (navigation rail on wide screens, same six tabs) |
 | 33 | Dark/light theme | done — 1.0.15 |
 | 34 | Signal graph | done — 1.0.14 |
 | 35 | ping/dns/traceroute | done — 1.0.19 |
@@ -50,7 +50,7 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 42 | storage_cleanup | done — 1.0.18 (extended in 1.0.30) |
 | 43 | clipboard | done — 1.0.31 |
 | 44 | flashlight/SOS | done — 1.0.18 |
-| 45 | camera+OCR | group 2 — needs a bundled OCR engine; APK grows by roughly 15-30 MB |
+| 45 | camera+OCR | excluded — his decision today (Dec 12), no OCR |
 | 46 | QR scan/generate | not started |
 | 47 | location_now | done — 1.0.18 |
 | 48 | sensors | done — 1.0.18 |
@@ -75,7 +75,7 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 67 | Auto-export WiGLE/JSON/Kismet | done — 1.0.16 |
 | 68 | Offline map of sightings | group 2 — needs bundled tiles; the plot of his own sightings needs nothing and is group 1 |
 | 69 | Probe-request analysis | done — 1.0.16 |
-| 70 | Targeted capture mode | group 1 — buildable as an in-app BSSID filter over all frames, labelled as filtering |
+| 70 | Targeted capture mode | done — 1.0.33 (BSSID filter over all captured frames, labelled as a filter) |
 | 71 | RF alarm | not started |
 | 72 | nmap_scan wrapper | not started |
 | 73 | python_run | not started |
@@ -91,7 +91,7 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 83 | Evil-twin detector | done — 1.0.17 |
 | 84 | Client probe analysis | done — 1.0.16 |
 | 85 | WPA wordlist attack | done — 1.0.26 |
-| 86 | WPS pin testing | root only — monitor mode and injection; the card only listens |
+| 86 | WPS pin testing | built as a root-only card — 1.0.34 (checks root when opened, says what is needed when absent) |
 | 87 | Host discovery/port scan/service detection | done — 1.0.24 |
 | 88 | ARP scan | done — 1.0.24 |
 | 89 | SSL/TLS scan | done — 1.0.24 |
@@ -105,8 +105,8 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 97 | NFC read/write | done — 1.0.32 (radio detected and reported; reader works where a radio exists) |
 | 98 | APK static analysis | not started |
 | 99 | Permission auditor | duplicate of 52, not counted |
-| 100 | Traffic interception | group 2 — needs a user CA he installs, and a capture VPN built around it |
-| 101 | Frida | root only — frida-server requires root |
+| 100 | Traffic interception | built in part — 1.0.34 (live connections with owning app; the card states that content needs a CA and a proxy, not yet in) |
+| 101 | Frida | built as a root-only card — 1.0.34 (checks root, looks for frida-server when rooted) |
 | 102 | John/hashcat (CPU) | not started |
 | 103 | Hash identifier | done — 1.0.22 |
 | 104 | Pentest report generator | done — 1.0.22 |
