@@ -43,6 +43,7 @@ import com.soultechnologies.soultermx.radio.wardrive.PcapSink
 import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
 import com.soultechnologies.soultermx.tools.Automation
 import com.soultechnologies.soultermx.tools.Campaign
+import com.soultechnologies.soultermx.tools.PcapHunt
 import com.soultechnologies.soultermx.tools.CaStore
 import com.soultechnologies.soultermx.tools.Connections
 import com.soultechnologies.soultermx.tools.DnsVpnService
@@ -1291,4 +1292,39 @@ private fun loadCampaigns(ctx: Context): List<Campaign.Profile> = Campaign.decod
 
 private fun saveCampaigns(ctx: Context, list: List<Campaign.Profile>) {
     campaignPrefs(ctx).edit().putString("list", Campaign.encode(list)).apply()
+}
+
+/** Item 94: what is still in the clear inside a capture he already holds. */
+@Composable
+fun HuntCard() {
+    var findings by remember { mutableStateOf(listOf<PcapHunt.Finding>()) }
+    var out by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    PanelBox("بص في الكابتشر") {
+        Button(onClick = {
+            if (busy) return@Button
+            busy = true
+            out = "بيقرا…"
+            scope.launch {
+                val f = withContext(Dispatchers.IO) {
+                    val file = PcapHunt.newestCapture()
+                    if (file == null) null else PcapHunt.hunt(PcapHunt.payloads(file))
+                }
+                findings = f ?: emptyList()
+                out = when {
+                    f == null -> "مفيش كابتشر محفوظ في /sdcard/SoulTermX/captures"
+                    f.isEmpty() -> "مفيش حاجة واضحة في آخر كابتشر"
+                    else -> "${f.size} حاجة ظاهرة"
+                }
+                busy = false
+            }
+        }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("افحص آخر كابتشر", color = Ink, fontSize = Type.body) }
+        findings.forEach { f ->
+            Text(f.kind + ": " + f.value, color = Amber, fontSize = Type.meta)
+        }
+        Text("بيدور على اللي لسه بيتكتب صريح: Basic auth، وحقول password وusername، ومفاتيح في اللينك. مش بيفك تشفير، فكابتشر HTTPS مش هيدي حاجة — وده سبب حقيقي مش عيب.", color = Dim, fontSize = Type.meta)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
+    }
 }
