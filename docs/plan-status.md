@@ -1,0 +1,123 @@
+# Plan status, one row per item
+
+Done: 64. Not viable: 11. Excluded: 7. Not started: 33. Total 115.
+
+This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only extended it, so 1.0.30 added one item, not two.
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Multi-step planner | not started |
+| 2 | Self-healing retry | done — pre-1.0.13 |
+| 3 | Conversation memory | done — pre-1.0.13 |
+| 4 | Grammar cache | done — pre-1.0.13 |
+| 5 | Model per task | not started |
+| 6 | Local RAG over logs/skills | not started |
+| 7 | Proactive morning card | not started |
+| 8 | Ask-before-act levels | done — pre-1.0.13 |
+| 9 | Silent mode | done — pre-1.0.13 |
+| 10 | English responses | not started |
+| 11 | Tool-result cache | done — pre-1.0.13 |
+| 12 | Lazy model loading | done — pre-1.0.13 |
+| 13 | Batch radio DB writes | not started |
+| 14 | Room migration | not started |
+| 15 | WorkManager nightly pass | not started |
+| 16 | Baseline profile | not started |
+| 17 | R8 / minification | not started |
+| 18 | Battery-aware model | not started |
+| 19 | Quick-action chips | done — 1.0.15 |
+| 20 | Skill chips | done — 1.0.15 |
+| 21 | Copy/share/retry | done — 1.0.15 |
+| 22 | Thinking indicator | done — 1.0.15 |
+| 23 | Empty states | done — 1.0.15 |
+| 24 | Pull-to-refresh | done — 1.0.15 |
+| 25 | Snackbar errors | done — 1.0.15 |
+| 26 | Permission screen | done — 1.0.15 |
+| 27 | Floating voice bubble | not started |
+| 28 | Wake word | not viable — no on-device wake-word model; Android 10 stops background mic |
+| 29 | Push-to-talk | done — 1.0.15 |
+| 30 | Home widget | not started |
+| 31 | Quick Settings tile | not started |
+| 32 | Tablet layout | not viable — possible, but no tablet here to see it on |
+| 33 | Dark/light theme | done — 1.0.15 |
+| 34 | Signal graph | done — 1.0.14 |
+| 35 | ping/dns/traceroute | done — 1.0.19 |
+| 36 | port_scan | done — 1.0.19 |
+| 37 | speed_test | done — 1.0.20 |
+| 38 | whois | done — 1.0.19 |
+| 39 | battery_history | done — 1.0.18 |
+| 40 | cpu_mem/top | done — 1.0.30 |
+| 41 | running_apps/kill_app | not viable — API 29 shows only this app's processes; killing another needs root |
+| 42 | storage_cleanup | done — 1.0.18 (extended in 1.0.30) |
+| 43 | clipboard | done — 1.0.31 |
+| 44 | flashlight/SOS | done — 1.0.18 |
+| 45 | camera+OCR | not viable — OCR engine ships through Play services, absent here (camera part works) |
+| 46 | QR scan/generate | not started |
+| 47 | location_now | done — 1.0.18 |
+| 48 | sensors | done — 1.0.18 |
+| 49 | contacts_search | done — 1.0.20 |
+| 50 | send_sms | done — 1.0.20 |
+| 51 | hash_file/password_gen/encrypt | done — 1.0.18 |
+| 52 | app_permissions auditor | done — 1.0.20 |
+| 53 | converter/calculator | done — 1.0.18 |
+| 54 | notes with AI summary | done — 1.0.20 (notes, no AI summary) |
+| 55 | summarize_file | excluded |
+| 56 | search_text | excluded |
+| 57 | index_folder | excluded |
+| 58 | read_pdf | excluded |
+| 59 | ocr_image | excluded |
+| 60 | compare_files | excluded |
+| 61 | Watchlist notifications | done — 1.0.16 |
+| 62 | Adaptive channel dwell | done — 1.0.16 |
+| 63 | Channel lock UI | done — 1.0.13 |
+| 64 | BLE tracking | not started |
+| 65 | Cell tower map | not viable — needs a tower database or a download; offline only a plot |
+| 66 | RF spectrum graph | done — 1.0.16 |
+| 67 | Auto-export WiGLE/JSON/Kismet | done — 1.0.16 |
+| 68 | Offline map of sightings | not viable — needs map tiles; offline only a coordinate plot |
+| 69 | Probe-request analysis | done — 1.0.16 |
+| 70 | Targeted capture mode | not started |
+| 71 | RF alarm | not started |
+| 72 | nmap_scan wrapper | not started |
+| 73 | python_run | not started |
+| 74 | apt_install | not started |
+| 75 | curl/wget | not started |
+| 76 | git_clone | not started |
+| 77 | Script aliases | not started |
+| 78 | User-defined JSON tools | not started |
+| 79 | Handshake/PMKID vault | done — 1.0.23 |
+| 80 | Deauthentication tool | excluded |
+| 81 | Hidden SSID discovery | done — 1.0.16 |
+| 82 | Rogue AP detection | done — 1.0.17 |
+| 83 | Evil-twin detector | done — 1.0.17 |
+| 84 | Client probe analysis | done — 1.0.16 |
+| 85 | WPA wordlist attack | done — 1.0.26 |
+| 86 | WPS pin testing | not viable — needs monitor mode and injection; the card only listens |
+| 87 | Host discovery/port scan/service detection | done — 1.0.24 |
+| 88 | ARP scan | done — 1.0.24 |
+| 89 | SSL/TLS scan | done — 1.0.24 |
+| 90 | DNS enumeration | done — 1.0.24 |
+| 91 | DHCP/gateway/route | done — 1.0.24 |
+| 92 | Network topology map | not started |
+| 93 | Live .pcap capture | done — 1.0.25 |
+| 94 | Credential hunting in pcap | not started |
+| 95 | BLE/iBeacon decoder | not started |
+| 96 | BLE read/write | not started |
+| 97 | NFC read/write | not viable — the Redmi Note 7 has no NFC radio |
+| 98 | APK static analysis | not started |
+| 99 | Permission auditor | not viable — duplicate of 52 (one permission auditor shipped) |
+| 100 | Traffic interception | not viable — needs a capture VPN plus a user CA he would have to accept |
+| 101 | Frida | not viable — frida-server needs root |
+| 102 | John/hashcat (CPU) | not started |
+| 103 | Hash identifier | done — 1.0.22 |
+| 104 | Pentest report generator | done — 1.0.22 |
+| 105 | Campaign mode | not started |
+| 106 | Pentest profile | not started |
+| 107 | IFTTT-style rules | done — 1.0.27 |
+| 108 | Geofence rules | done — 1.0.29 |
+| 109 | Charging/time rules | done — 1.0.27 |
+| 110 | MQTT client | done — 1.0.28 |
+| 111 | Webhook caller | done — 1.0.27 |
+| 112 | SSH server | done — 1.0.28 |
+| 113 | Local web dashboard | done — 1.0.28 |
+| 114 | File server SMB/FTP | done — 1.0.28 (HTTP, not SMB/FTP) |
+| 115 | Full backup/restore | done — 1.0.27 |
