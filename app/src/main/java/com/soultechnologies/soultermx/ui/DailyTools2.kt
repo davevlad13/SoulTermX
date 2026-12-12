@@ -3,6 +3,7 @@ package com.soultechnologies.soultermx.ui
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.BatteryManager
 import android.provider.ContactsContract
 import android.telephony.SmsManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -39,6 +41,7 @@ import com.soultechnologies.soultermx.radio.RadioMemory
 import com.soultechnologies.soultermx.radio.wardrive.CaptureVault
 import com.soultechnologies.soultermx.radio.wardrive.PcapSink
 import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
+import com.soultechnologies.soultermx.tools.Automation
 import com.soultechnologies.soultermx.tools.Crack
 import com.soultechnologies.soultermx.tools.Daily
 import com.soultechnologies.soultermx.tools.Security
@@ -47,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.net.URL
 
 /**
@@ -446,5 +450,122 @@ fun CrackCard() {
             if (running) Button(onClick = { running = false }, colors = ButtonDefaults.buttonColors(containerColor = Amber)) { Text("وقّف", color = Ink, fontSize = 12.sp) }
         }
         if (out.isNotBlank()) Text(out + if (tried > 0) " · $tried" else "", color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+
+/** Items 107, 109, 111 and 115: backup, a webhook he aims himself, and local rules. */
+@Composable
+fun AutomationCard(ctx: Context) {
+    var out by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var ruleText by remember { mutableStateOf("") }
+    var afterHour by remember { mutableStateOf("") }
+    var onCharge by remember { mutableStateOf(false) }
+    var rules by remember { mutableStateOf(loadRules(ctx)) }
+    var confirmUrl by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    PanelBox("أتمتة") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                val root = ctx.dataDir
+                val files = listOf(ctx.filesDir, File(root, "databases"), File(root, "shared_prefs"))
+                    .flatMap { d -> d.walkTopDown().filter { it.isFile }.toList() }
+                val outFile = File("/sdcard/SoulTermX/backup-" + System.currentTimeMillis() + ".zip")
+                val ok = Automation.backup(files, root, outFile)
+                out = if (ok) "اتحفظ: ${outFile.path} (${files.size} ملف)" else "مش قادر أحفظ — التخزين؟"
+            }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("احفظ نسخة", color = Ink, fontSize = 11.sp) }
+            Button(onClick = {
+                val newest = File("/sdcard/SoulTermX").listFiles()?.filter { it.name.startsWith("backup-") && it.name.endsWith(".zip") }
+                    ?.maxByOrNull { it.lastModified() }
+                out = if (newest == null) "مفيش نسخة محفوظة"
+                else {
+                    val n = Automation.restore(newest, ctx.dataDir)
+                    "اترجّع $n ملف من ${newest.name} — اقفل التطبيق وافتحه تاني."
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("ارجّع نسخة", fontSize = 11.sp) }
+        }
+        OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Webhook URL", fontSize = 11.sp) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+        OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("JSON", fontSize = 11.sp) }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = { if (url.isBlank()) out = "اكتب اللينك" else confirmUrl = url },
+            colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("ابعت", fontSize = 11.sp) }
+        Text("قواعد", color = Mint, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        OutlinedTextField(value = ruleText, onValueChange = { ruleText = it }, label = { Text("التنبيه", fontSize = 11.sp) }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(value = afterHour, onValueChange = { afterHour = it.filter { c -> c.isDigit() } }, label = { Text("بعد الساعة", fontSize = 10.sp) }, modifier = Modifier.width(120.dp))
+            Button(onClick = { onCharge = !onCharge }, colors = ButtonDefaults.buttonColors(containerColor = if (onCharge) Mint else PanelHi)) {
+                Text(if (onCharge) "على الشاحن ✓" else "على الشاحن", color = if (onCharge) Ink else Dim, fontSize = 10.sp)
+            }
+        }
+        Button(onClick = {
+            if (ruleText.isBlank()) { out = "اكتب نص التنبيه"; return@Button }
+            val r = Automation.Rule(
+                id = (System.currentTimeMillis() and 0x7fffffff).toInt(),
+                text = ruleText.trim(),
+                afterHour = afterHour.toIntOrNull() ?: -1,
+                onlyOnCharge = onCharge,
+            )
+            rules = rules + r
+            saveRules(ctx, rules)
+            ruleText = ""; afterHour = ""; onCharge = false
+            out = "اتحفظت القاعدة"
+        }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("احفظ القاعدة", color = Ink, fontSize = 11.sp) }
+        Button(onClick = {
+            val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            val charging = bm?.isCharging ?: false
+            val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            val due = Automation.due(rules, hour, charging)
+            due.forEach { postRule(ctx, it.text) }
+            out = if (due.isEmpty()) "مفيش قاعدة مستحقة دلوقتي (الساعة $hour، شاحن: $charging)" else "اطلقت ${due.size}: " + due.joinToString(" · ") { it.text }
+        }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("افحص دلوقتي", fontSize = 11.sp) }
+        if (rules.isNotEmpty()) Text("${rules.size} قاعدة محفوظة", color = Dim, fontSize = 10.sp)
+        Text("القواعد بتتفحص وانت فاتح التطبيق — أندرويد ١٠ مش بيسيب مؤقت شغال في الخلفية.", color = Dim, fontSize = 10.sp)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+    val cu = confirmUrl
+    if (cu != null) {
+        AlertDialog(
+            onDismissRequest = { confirmUrl = null },
+            title = { Text("هيبعت JSON للعنوان ده؟") },
+            text = { Text(cu + "\n\n" + body.take(300)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmUrl = null
+                    out = "بيبعت…"
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { Automation.postJson(cu, body.ifBlank { "{}" }) }
+                        out = if (r == null) "فشل الإرسال" else "رد ${r.first}: " + r.second
+                    }
+                }) { Text("ابعت") }
+            },
+            dismissButton = { TextButton(onClick = { confirmUrl = null }) { Text("لأ") } }
+        )
+    }
+}
+
+private fun rulesPrefs(ctx: Context) = ctx.getSharedPreferences("rules", Context.MODE_PRIVATE)
+
+private fun loadRules(ctx: Context): List<Automation.Rule> =
+    (rulesPrefs(ctx).getString("rules", "") ?: "").split("\n").mapNotNull { line ->
+        val p = line.split("|")
+        if (p.size < 4) null else Automation.Rule(p[0].toIntOrNull() ?: return@mapNotNull null, p[1], p[2].toIntOrNull() ?: -1, p[3] == "1")
+    }
+
+private fun saveRules(ctx: Context, rules: List<Automation.Rule>) {
+    rulesPrefs(ctx).edit().putString("rules", rules.joinToString("\n") { "${it.id}|${it.text}|${it.afterHour}|${if (it.onlyOnCharge) 1 else 0}" }).apply()
+}
+
+private fun postRule(ctx: Context, text: String) {
+    runCatching {
+        com.soultechnologies.soultermx.radio.WatchAlert.channel(ctx)
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val n = androidx.core.app.NotificationCompat.Builder(ctx, com.soultechnologies.soultermx.radio.WatchAlert.CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle("قاعدة اشتغلت")
+            .setContentText(text)
+            .setAutoCancel(true)
+            .build()
+        nm.notify(9000 + (text.hashCode() and 0xff), n)
     }
 }

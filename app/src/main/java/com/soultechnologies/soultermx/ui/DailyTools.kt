@@ -65,6 +65,7 @@ fun DailyToolsScreen() {
         item { CaptureVaultCard() }
         item { PcapCard() }
         item { CrackCard() }
+        item { AutomationCard(ctx) }
         item { HomeNetworkCard() }
         item { CalcCard() }
         item { PasswordCard(onCopy = { clip.setText(AnnotatedString(it)) }) }
