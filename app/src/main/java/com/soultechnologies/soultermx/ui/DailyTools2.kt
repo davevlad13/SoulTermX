@@ -48,6 +48,8 @@ import com.soultechnologies.soultermx.mind.Budget
 import com.soultechnologies.soultermx.mind.Planner
 import com.soultechnologies.soultermx.mind.Retrieval
 import com.soultechnologies.soultermx.tools.Ble
+import com.soultechnologies.soultermx.tools.HashCrack
+import com.soultechnologies.soultermx.tools.Topology
 import com.soultechnologies.soultermx.tools.Campaign
 import com.soultechnologies.soultermx.tools.Towers
 import com.soultechnologies.soultermx.tools.RfAlarm
@@ -1680,5 +1682,83 @@ fun MindCard(ctx: Context) {
         }
         Text("بحث BM25 محلي على txt وlog وmd وjson وcsv. مفيش نت ومفيش موديل في الطريق.", color = Dim, fontSize = Type.meta)
         if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
+    }
+}
+
+/** Item 102: a wordlist against a hash, on the CPU, with a stop button. */
+@Composable
+fun HashCrackCard() {
+    var hash by remember { mutableStateOf("") }
+    var words by remember { mutableStateOf("") }
+    var out by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    var tried by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    PanelBox("كسر هاش") {
+        OutlinedTextField(value = hash, onValueChange = { hash = it.trim() }, label = { Text("الهاش", fontSize = Type.meta) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = words, onValueChange = { words = it }, label = { Text("كلمات، كل واحدة في سطر", fontSize = Type.meta) }, modifier = Modifier.fillMaxWidth())
+        val algo = HashCrack.guess(hash)
+        Text(if (algo == null) "النوع مش معروف من الطول" else "النوع: ${algo.label}", color = if (algo == null) Dim else Mint, fontSize = Type.meta)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                val a = algo ?: run { out = "اكتب هاش صحيح"; return@Button }
+                val list = words.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+                if (list.isEmpty()) { out = "مفيش كلمات"; return@Button }
+                running = true; tried = 0; out = "بيجرب…"
+                scope.launch {
+                    val hit = withContext(Dispatchers.Default) {
+                        HashCrack.tryWordlist(list, hash, a, { n -> tried = n }, { running })
+                    }
+                    running = false
+                    out = when {
+                        hit != null -> "لقيتها: $hit"
+                        else -> "مفيش واحدة منهم نافعة ($tried كلمة)"
+                    }
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("جرّب", color = Ink, fontSize = Type.body) }
+            if (running) Button(onClick = { running = false }, colors = ButtonDefaults.buttonColors(containerColor = Amber)) { Text("وقّف", color = Ink, fontSize = Type.body) }
+        }
+        Text("MD5 وSHA-1 وSHA-256 وSHA-512 وNTLM. مفيش bcrypt ولا scrypt: على معالج موبايل بياخدوا أيام، ومش هقولك غير كده.", color = Dim, fontSize = Type.meta)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
+    }
+}
+
+/** Item 92: his network as recorded, drawn as a ring around the gateway. */
+@Composable
+fun TopologyCard() {
+    var labels by remember { mutableStateOf(listOf<String>()) }
+    var summary by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    fun load() {
+        scope.launch {
+            val devices = withContext(Dispatchers.IO) {
+                runCatching { com.soultechnologies.soultermx.radio.RadioMemory.devices(12) }.getOrDefault(emptyList<com.soultechnologies.soultermx.radio.HistRow>())
+            }
+            val names = devices.map { d -> d.ssid?.takeIf { it.isNotBlank() } ?: (d.kind + " · " + d.mac.takeLast(5)) }.take(11)
+            labels = listOf("الموبايل ده") + names
+            summary = Topology.summary(null, devices.size, null)
+        }
+    }
+
+    LaunchedEffect(Unit) { load() }
+
+    PanelBox("شبكتك") {
+        Button(onClick = { load() }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("حدّث", fontSize = Type.body) }
+        if (labels.isNotEmpty()) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(200.dp)) {
+                val nodes = Topology.layout(labels, size.width, size.height)
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                nodes.forEach { n ->
+                    drawLine(color = com.soultechnologies.soultermx.ui.Dim, start = androidx.compose.ui.geometry.Offset(cx, cy), end = androidx.compose.ui.geometry.Offset(n.x, n.y), strokeWidth = 2f)
+                    drawCircle(color = if (n.self) com.soultechnologies.soultermx.ui.Amber else com.soultechnologies.soultermx.ui.Mint, radius = 8f, center = androidx.compose.ui.geometry.Offset(n.x, n.y))
+                }
+                drawCircle(color = com.soultechnologies.soultermx.ui.Mint, radius = 12f, center = androidx.compose.ui.geometry.Offset(cx, cy))
+            }
+        }
+        Text(summary, color = Dim, fontSize = Type.meta)
+        if (labels.size <= 1) Text("مفيش أجهزة متسجلة لسه — امسح من شاشة الراديو الأول.", color = Dim, fontSize = Type.meta)
     }
 }

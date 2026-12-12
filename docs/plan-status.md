@@ -1,6 +1,6 @@
 # Plan status, one row per item
 
-Done: 86. Excluded by him: 9 (28, 45, 55-60, 80). Nothing is cancelled or removed; every other item is built or still to build. 100 is in part: connections are live, content capture needs the CA and proxy and the card says so.
+Done: 89. Excluded by him: 9 (28, 45, 55-60, 80). Nothing is cancelled or removed; every other item is built or still to build. 100 is in part: connections are live, content capture needs the CA and proxy and the card says so.
 
 This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only extended it, so 1.0.30 added one item, not two.
 
@@ -20,7 +20,7 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 12 | Lazy model loading | done — pre-1.0.13 |
 | 13 | Batch radio DB writes | not started |
 | 14 | Room migration | not started |
-| 15 | WorkManager nightly pass | not started |
+| 15 | WorkManager nightly pass | done — 1.0.46 (daily on charge via WorkManager; old JobScheduler job cancelled) |
 | 16 | Baseline profile | not started |
 | 17 | R8 / minification | not started |
 | 18 | Battery-aware model | done — 1.0.45 (under 20% and not charging, the talker cap drops to a quarter; charging restores it) |
@@ -97,7 +97,7 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 89 | SSL/TLS scan | done — 1.0.24 |
 | 90 | DNS enumeration | done — 1.0.24 |
 | 91 | DHCP/gateway/route | done — 1.0.24 |
-| 92 | Network topology map | not started |
+| 92 | Network topology map | done — 1.0.46 (ring drawn from recorded devices; card says it is not a live scan) |
 | 93 | Live .pcap capture | done — 1.0.25 |
 | 94 | Credential hunting in pcap | done — 1.0.40 (basic auth, form fields, keys in URLs; HTTPS finds nothing and says why) |
 | 95 | BLE/iBeacon decoder | done — 1.0.44 (names, 16-bit service UUIDs, iBeacon uuid/major/minor) |
@@ -107,7 +107,7 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 99 | Permission auditor | duplicate of 52, not counted |
 | 100 | Traffic interception | built — 1.0.34 connections, 1.0.37 CA + DNS tunnel + proxy + HAR, 1.0.38 TLS bridge behind a switch (untested on device) |
 | 101 | Frida | built as a root-only card — 1.0.34 (checks root, looks for frida-server when rooted) |
-| 102 | John/hashcat (CPU) | not started |
+| 102 | John/hashcat (CPU) | done — 1.0.46 (MD5, SHA-1, SHA-256, SHA-512, NTLM with a stop button; no bcrypt/scrypt) |
 | 103 | Hash identifier | done — 1.0.22 |
 | 104 | Pentest report generator | done — 1.0.22 |
 | 105 | Campaign mode | done — 1.0.39 (named campaign with its own steps, each confirmed) |

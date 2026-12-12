@@ -84,6 +84,8 @@ fun DailyToolsScreen() {
         item { SightingMapCard(ctx) }
         item { BleCard(ctx) }
         item { MindCard(ctx) }
+        item { HashCrackCard() }
+        item { TopologyCard() }
         item { HomeNetworkCard() }
         item { CalcCard() }
         item { PasswordCard(onCopy = { clip.setText(AnnotatedString(it)) }) }

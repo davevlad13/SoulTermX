@@ -44,20 +44,20 @@ object Sleep {
     private const val JOB_ID = 7711
     private val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
+    /**
+     * Item 15: scheduling moved to WorkManager. The old JobScheduler job is cancelled on the same
+     * call, so an install that already has it does not end up with two nightly runs.
+     */
     fun install(ctx: Context) {
-        val js = ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
-        val comp = ComponentName(ctx, SleepJob::class.java)
+        runCatching {
+            val js = ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler
+            js?.cancel(JOB_ID)
+        }
         if (!com.soultechnologies.soultermx.control.Control.active.sleepEnabled) {
-            runCatching { js.cancel(JOB_ID) }
+            SleepWorker.cancel(ctx)
             return
         }
-        val info = JobInfo.Builder(JOB_ID, comp)
-            .setRequiresCharging(true)
-            .setPeriodic(6 * 60 * 60 * 1000L, 60 * 60 * 1000L)
-            .setPersisted(true)
-            .build()
-        runCatching { js.schedule(info) }
-            .onFailure { Diag.error("Sleep", "جدولة تلخيص الليل فشلت", it) }
+        SleepWorker.schedule(ctx)
     }
 
     data class Outcome(val learned: Int, val improved: Int, val dropped: Int, val topSkill: String?, val actions: Int, val card: String)
