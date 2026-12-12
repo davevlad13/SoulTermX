@@ -797,3 +797,35 @@ fun DeviceCard(ctx: Context) {
         )
     }
 }
+
+/** Item 43: the clipboard he already has, read and written in one place. */
+@Composable
+fun ClipboardCard(ctx: Context) {
+    var shown by remember { mutableStateOf("") }
+    var draft by remember { mutableStateOf("") }
+    var out by remember { mutableStateOf("") }
+    val cm = remember { ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager }
+
+    fun read() {
+        val clip = runCatching { cm?.primaryClip }.getOrNull()
+        val text = if (clip == null || clip.itemCount == 0) null else clip.getItemAt(0).coerceToText(ctx)?.toString()
+        shown = text ?: ""
+        out = if (text.isNullOrBlank()) "الحافظة فاضية" else "مقروءة (${text.length} حرف)"
+    }
+
+    PanelBox("الحافظة") {
+        Button(onClick = { read() }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("اقرا الحافظة", fontSize = 11.sp) }
+        if (shown.isNotBlank()) {
+            Text(shown.take(400), color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            TextButton(onClick = { draft = shown }) { Text("انقلها للمربع تحت", color = Mint, fontSize = 10.sp) }
+        }
+        OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("تكتب هنا وتنسخ", fontSize = 10.sp) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+        Button(onClick = {
+            if (draft.isBlank()) { out = "مفيش حاجة تنسخ"; return@Button }
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("SoulTermX", draft))
+            out = "اتنسخ (${draft.length} حرف)"
+        }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("انسخ", color = Ink, fontSize = 11.sp) }
+        Text("أندرويد ١٠ بيمنع قراءة الحافظة من غير ما تكون فاتح التطبيق، وده اللي بيحصل هنا.", color = Dim, fontSize = 10.sp)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
