@@ -47,6 +47,7 @@ import com.soultechnologies.soultermx.tools.LocalServer
 import com.soultechnologies.soultermx.tools.Mqtt
 import com.soultechnologies.soultermx.tools.Places
 import com.soultechnologies.soultermx.tools.Daily
+import com.soultechnologies.soultermx.tools.Device
 import com.soultechnologies.soultermx.tools.Security
 import com.soultechnologies.soultermx.tools.SysTools
 import kotlinx.coroutines.Dispatchers
@@ -730,4 +731,69 @@ private fun loadPlaces(ctx: Context): List<Places.Place> = Places.decode(placesP
 
 private fun savePlaces(ctx: Context, list: List<Places.Place>) {
     placesPrefs(ctx).edit().putString("list", Places.encode(list)).apply()
+}
+
+/** Items 40 and 42: what the phone is doing, and the biggest files he can clear out. */
+@Composable
+fun DeviceCard(ctx: Context) {
+    var memLine by remember { mutableStateOf("") }
+    var cpuLine by remember { mutableStateOf("") }
+    var files by remember { mutableStateOf(listOf<Device.Big>()) }
+    var out by remember { mutableStateOf("") }
+    var doomed by remember { mutableStateOf<Device.Big?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun refresh() {
+        scope.launch {
+            val m = withContext(Dispatchers.IO) { Device.mem() }
+            memLine = if (m == null) "مش متاح: مقدرتش أقرا /proc/meminfo"
+            else "ذاكرة: ${Device.human(m.usedKb * 1024)} من ${Device.human(m.totalKb * 1024)} (${m.usedPercent()}%)"
+            val a = withContext(Dispatchers.IO) { Device.cpuTicks() }
+            delay(500)
+            val b = withContext(Dispatchers.IO) { Device.cpuTicks() }
+            val pct = Device.cpuPercent(a, b)
+            val load = Device.loadAverage()
+            cpuLine = when {
+                pct == null -> "مش متاح: /proc/stat مش بيقرا"
+                load == null -> "معالج: $pct%"
+                else -> "معالج: $pct% · الحمل: $load"
+            }
+            files = withContext(Dispatchers.IO) { Device.bigFiles(File("/sdcard")) }
+        }
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    PanelBox("جهاز") {
+        Text(memLine, color = Body, fontSize = 11.sp)
+        Text(cpuLine, color = Body, fontSize = 11.sp)
+        Button(onClick = { refresh() }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("حدّث", fontSize = 11.sp) }
+        Text("أكبر ملفات على /sdcard", color = Mint, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        if (files.isEmpty()) Text("مفيش ملفات فوق ٢٠ ميجا", color = Dim, fontSize = 10.sp)
+        files.forEach { f ->
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(Device.human(f.bytes) + " · " + f.path.substringAfterLast('/'), color = Body, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { doomed = f }) { Text("امسح", color = Amber, fontSize = 10.sp) }
+            }
+        }
+        Text("المعالج هنا للموبايل كله. نسبة كل تطبيق لوحده مش مقروءة على أندرويد ١٠ من غير روت.", color = Dim, fontSize = 10.sp)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+    val d = doomed
+    if (d != null) {
+        AlertDialog(
+            onDismissRequest = { doomed = null },
+            title = { Text("هيمسح الملف ده؟") },
+            text = { Text(d.path + "\n" + Device.human(d.bytes)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    doomed = null
+                    val ok = File(d.path).delete()
+                    out = if (ok) "اتمسح: " + d.path.substringAfterLast('/') else "مقدرتش أمسحه"
+                    files = files.filter { it.path != d.path }
+                }) { Text("امسح") }
+            },
+            dismissButton = { TextButton(onClick = { doomed = null }) { Text("لأ") } }
+        )
+    }
 }
