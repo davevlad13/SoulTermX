@@ -38,3 +38,13 @@ app is ever handed to anyone outside this account, or published anywhere, these 
 license texts of the packages whose manual pages are included have to be checked and shipped with
 it first. That check is a release gate, not a formality: `scripts/release.sh` refuses to publish
 unless this file is present and still names the corpus.
+
+## Bouncy Castle (bcprov, bcutil, bcpkix 1.78.1)
+MIT-style licence (Bouncy Castle Licence). Used to build the X.509 CA and per-host leaf
+certificates for the traffic inspector. https://www.bouncycastle.org/licence.html
+
+## Reference implementations consulted, not vendored
+- tausifzaman/T4xSuite, MIT: non-root per-app VPN MITM on Android, on-device CA. Read as a
+  reference for structure only; no file copied.
+- dmitryshelomanov/lenswire, MIT: TUN to local MITM chain, HAR export, fail-open behaviour.
+  Read as a reference for the export format and failure modes only; no file copied.
