@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -47,7 +48,9 @@ import com.soultechnologies.soultermx.tools.ApkInspect
 import com.soultechnologies.soultermx.mind.Budget
 import com.soultechnologies.soultermx.mind.Planner
 import com.soultechnologies.soultermx.mind.Retrieval
+import com.soultechnologies.soultermx.bubble.BubbleService
 import com.soultechnologies.soultermx.tools.Ble
+import com.soultechnologies.soultermx.tools.Qr
 import com.soultechnologies.soultermx.tools.HashCrack
 import com.soultechnologies.soultermx.tools.Topology
 import com.soultechnologies.soultermx.tools.Campaign
@@ -1760,5 +1763,86 @@ fun TopologyCard() {
         }
         Text(summary, color = Dim, fontSize = Type.meta)
         if (labels.size <= 1) Text("مفيش أجهزة متسجلة لسه — امسح من شاشة الراديو الأول.", color = Dim, fontSize = Type.meta)
+    }
+}
+
+/** Items 27, 30 and 46: the bubble, the widget, and a QR he can make or read from a picture. */
+@Composable
+fun ExtrasCard(ctx: Context) {
+    var out by remember { mutableStateOf("") }
+    var qrText by remember { mutableStateOf("") }
+    var decoded by remember { mutableStateOf("") }
+    var bitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var bubbleOn by remember { mutableStateOf(BubbleService.running) }
+    val scope = rememberCoroutineScope()
+
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bmp = android.provider.MediaStore.Images.Media.getBitmap(ctx.contentResolver, uri)
+                    Qr.decode(bmp)
+                }.getOrNull()
+            }
+            decoded = text ?: ""
+            out = if (text == null) "مفيش QR واضح في الصورة دي" else "اللي في الصورة: $text"
+        }
+    }
+
+    PanelBox("زيادات") {
+        Text("الفقاعة", color = Mint, fontSize = Type.label)
+        if (!BubbleService.canDraw(ctx)) {
+            Text("محتاج إذن الظهور فوق التطبيقات — من غيره مفيش فقاعة.", color = Amber, fontSize = Type.meta)
+            Button(onClick = {
+                runCatching { ctx.startActivity(BubbleService.permissionIntent(ctx)) }.onFailure { out = "مقدرتش أفتح الإعدادات" }
+            }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("افتح الإذن", color = Ink, fontSize = Type.body) }
+        } else {
+            Button(onClick = {
+                if (bubbleOn) { BubbleService.stop(ctx); bubbleOn = false; out = "الفقاعة وقفت" }
+                else { BubbleService.start(ctx); bubbleOn = true; out = "الفقاعة شغالة — اسحبها زي ما تحب" }
+            }, colors = ButtonDefaults.buttonColors(containerColor = if (bubbleOn) Amber else Mint)) {
+                Text(if (bubbleOn) "وقّف الفقاعة" else "شغّل الفقاعة", color = Ink, fontSize = Type.body)
+            }
+        }
+        Text("الفقاعة بتفتح التطبيق بس — مش بتسمع المايك لوحدها.", color = Dim, fontSize = Type.meta)
+
+        Text("QR", color = Mint, fontSize = Type.label, modifier = Modifier.padding(top = Space.s))
+        OutlinedTextField(value = qrText, onValueChange = { qrText = it }, label = { Text("نص أو لينك", fontSize = Type.meta) }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                if (qrText.isBlank()) { out = "اكتب حاجة"; return@Button }
+                val bmp = Qr.encode(qrText)
+                bitmap = bmp
+                out = if (bmp == null) "مقدرتش أرسم الـQR" else "جاهز — احفظه من الصورة"
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("اعمل QR", fontSize = Type.body) }
+            Button(onClick = {
+                val bmp = bitmap ?: return@Button
+                scope.launch {
+                    val path = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val dir = File("/sdcard/SoulTermX").apply { mkdirs() }
+                            val f = File(dir, Qr.fileName())
+                            f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                            f.path
+                        }.getOrNull()
+                    }
+                    out = if (path == null) "مقدرتش أحفظ الصورة" else "اتحفظ: $path"
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("احفظ", color = Ink, fontSize = Type.body) }
+            Button(onClick = { picker.launch("image/*") }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("اقرا من صورة", fontSize = Type.body) }
+        }
+        bitmap?.let {
+            androidx.compose.foundation.Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.fillMaxWidth().height(180.dp).padding(top = Space.xs),
+            )
+        }
+        if (decoded.isNotBlank()) Text(decoded, color = Body, fontSize = Type.body)
+        Text("القراية من صورة انت تختارها، مش من الكاميرا — ده اللي اتبنى هنا.", color = Dim, fontSize = Type.meta)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
     }
 }

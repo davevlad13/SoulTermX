@@ -1,6 +1,6 @@
 # Plan status, one row per item
 
-Done: 89. Excluded by him: 9 (28, 45, 55-60, 80). Nothing is cancelled or removed; every other item is built or still to build. 100 is in part: connections are live, content capture needs the CA and proxy and the card says so.
+Done: 93. Excluded by him: 9 (28, 45, 55-60, 80). Nothing is cancelled or removed; every other item is built or still to build. 100 is in part: connections are live, content capture needs the CA and proxy and the card says so.
 
 This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only extended it, so 1.0.30 added one item, not two.
 
@@ -19,10 +19,10 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 11 | Tool-result cache | done — pre-1.0.13 |
 | 12 | Lazy model loading | done — pre-1.0.13 |
 | 13 | Batch radio DB writes | not started |
-| 14 | Room migration | not started |
+| 14 | Room migration | after install — rewrites the storage layer the radio history reads; his call after he runs this build |
 | 15 | WorkManager nightly pass | done — 1.0.46 (daily on charge via WorkManager; old JobScheduler job cancelled) |
-| 16 | Baseline profile | not started |
-| 17 | R8 / minification | not started |
+| 16 | Baseline profile | done — 1.0.47 (hand-written baseline-prof.txt for startup classes) |
+| 17 | R8 / minification | after install — shrinks the APK but breaks through reflection at runtime; needs the handset to prove |
 | 18 | Battery-aware model | done — 1.0.45 (under 20% and not charging, the talker cap drops to a quarter; charging restores it) |
 | 19 | Quick-action chips | done — 1.0.15 |
 | 20 | Skill chips | done — 1.0.15 |
@@ -32,10 +32,10 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 24 | Pull-to-refresh | done — 1.0.15 |
 | 25 | Snackbar errors | done — 1.0.15 |
 | 26 | Permission screen | done — 1.0.15 |
-| 27 | Floating voice bubble | not started |
+| 27 | Floating voice bubble | done — 1.0.47 (overlay bubble that opens the app; it does not listen to the mic) |
 | 28 | Wake word | excluded — his decision today (Dec 12), no wake word |
 | 29 | Push-to-talk | done — 1.0.15 |
-| 30 | Home widget | not started |
+| 30 | Home widget | done — 1.0.47 (nets and devices counters, tap to open) |
 | 31 | Quick Settings tile | done — 1.0.39 (tile toggles the DNS logger, state read from the service) |
 | 32 | Tablet layout | done — 1.0.33 (navigation rail on wide screens, same six tabs) |
 | 33 | Dark/light theme | done — 1.0.15 |
@@ -51,7 +51,7 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 43 | clipboard | done — 1.0.31 |
 | 44 | flashlight/SOS | done — 1.0.18 |
 | 45 | camera+OCR | excluded — his decision today (Dec 12), no OCR |
-| 46 | QR scan/generate | not started |
+| 46 | QR scan/generate | done — 1.0.47 (generate and save a PNG; decode from a picture he picks, not from the camera) |
 | 47 | location_now | done — 1.0.18 |
 | 48 | sensors | done — 1.0.18 |
 | 49 | contacts_search | done — 1.0.20 |

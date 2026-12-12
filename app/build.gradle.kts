@@ -15,8 +15,8 @@ android {
         // which Android 10+ blocks for targetSdk >= 29. Same trick Termux and SoulTerm use.
         targetSdk = 28
         // 4 / 1.0.3: the terminal on a real pty. Bumped every release so it installs in place.
-        versionCode = 47
-        versionName = "1.0.46"
+        versionCode = 48
+        versionName = "1.0.47"
         // Baked at build time from the RUNNER_TOKEN environment variable, which CI fills from a
         // repository secret. Empty in every local build and in the repo, and empty is fine: the
         // app says so at the moment the runner is used, because a missing token must never block a
@@ -146,6 +146,7 @@ dependencies {
     implementation("org.bouncycastle:bcutil-jdk18on:1.78.1")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.2")
     implementation(platform("androidx.compose:compose-bom:2024.06.00"))

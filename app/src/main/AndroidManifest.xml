@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.BLUETOOTH" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -73,6 +75,23 @@
             android:exported="false" />
 
         <!-- Item 100: a VPN that carries DNS only, so nothing about his connection breaks. -->
+        <!-- Item 27: the floating bubble. It needs the overlay permission, and says so at use. -->
+        <service
+            android:name=".bubble.BubbleService"
+            android:exported="false" />
+
+        <!-- Item 30: a widget with the two counters he asks about, and a way in. -->
+        <receiver
+            android:name=".widget.SoulWidget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_soultermx_info" />
+        </receiver>
+
         <!-- Item 31: the tile turns the DNS logger on and off; it never invents its own state. -->
         <service
             android:name=".tools.QsTile"
