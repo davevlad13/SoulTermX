@@ -37,6 +37,15 @@ object PcapSink {
         private set
     @Volatile var full = false
         private set
+    @Volatile var skipped = 0L
+        private set
+
+    /**
+     * Item 70: capture everything the card hands over, and keep only the frames that carry this
+     * address. This is a filter in the app, not a hardware capture, and the screen says so.
+     */
+    @Volatile var filter: ByteArray? = null
+        private set
 
     private var out: BufferedOutputStream? = null
     private val ring = ByteArray(RING)
@@ -72,9 +81,44 @@ object PcapSink {
         return path
     }
 
+    fun setFilter(mac: String?): Boolean {
+        val bytes = parseMac(mac)
+        filter = bytes
+        return bytes != null || mac.isNullOrBlank()
+    }
+
+    /** "aa:bb:cc:dd:ee:ff" to six bytes, or null when it is not a MAC. */
+    fun parseMac(mac: String?): ByteArray? {
+        if (mac == null) return null
+        val parts = mac.trim().split(":", "-", ".")
+        if (parts.size != 6) return null
+        val out = ByteArray(6)
+        for (i in 0 until 6) {
+            val v = parts[i].toIntOrNull(16) ?: return null
+            if (v !in 0..255) return null
+            out[i] = v.toByte()
+        }
+        return out
+    }
+
+    /** True when one of the three address fields of an 802.11 header equals [mac]. */
+    fun frameTouches(buf: ByteArray, off: Int, n: Int, mac: ByteArray): Boolean {
+        for (at in intArrayOf(4, 10, 16)) {
+            if (at + 6 > n) continue
+            var same = true
+            for (i in 0 until 6) {
+                if (buf[off + at + i] != mac[i]) { same = false; break }
+            }
+            if (same) return true
+        }
+        return false
+    }
+
     /** One received frame. Cheap when off: a volatile read and a return. */
     fun feed(buf: ByteArray, off: Int, n: Int, ch: Int, rssi: Int) {
         if (!running || n <= 0) return
+        val mac = filter
+        if (mac != null && !frameTouches(buf, off, n, mac)) { skipped++; return }
         synchronized(this) {
             if (!running) return
             if (bytes + n + 16 > SESSION_MAX) { full = true; return }

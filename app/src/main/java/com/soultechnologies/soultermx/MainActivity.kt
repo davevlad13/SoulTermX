@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -125,13 +128,33 @@ private fun AppRoot() {
         }
     }
 
+    // Item 32: a wide screen gets a rail on the leading edge instead of a bottom bar. The rail is
+    // the same six tabs in the same order, so nothing new is learned; on a phone nothing changes.
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+
     Scaffold(
         containerColor = com.soultechnologies.soultermx.ui.Ink,
         snackbarHost = { androidx.compose.material3.SnackbarHost(snack) },
         bottomBar = {
-            NavigationBar(containerColor = com.soultechnologies.soultermx.ui.Panel) {
+            if (!wide) {
+                NavigationBar(containerColor = com.soultechnologies.soultermx.ui.Panel) {
+                    TABS.forEachIndexed { i, (label, icon) ->
+                        NavigationBarItem(
+                            selected = tab == i,
+                            onClick = { tab = i },
+                            icon = { Text(icon) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
+        }
+    ) { pad ->
+      androidx.compose.foundation.layout.Row(Modifier.fillMaxSize().padding(pad)) {
+        if (wide) {
+            NavigationRail(containerColor = com.soultechnologies.soultermx.ui.Panel) {
                 TABS.forEachIndexed { i, (label, icon) ->
-                    NavigationBarItem(
+                    NavigationRailItem(
                         selected = tab == i,
                         onClick = { tab = i },
                         icon = { Text(icon) },
@@ -140,8 +163,7 @@ private fun AppRoot() {
                 }
             }
         }
-    ) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).background(com.soultechnologies.soultermx.ui.Ink)) {
+        Column(Modifier.weight(1f).fillMaxSize().background(com.soultechnologies.soultermx.ui.Ink)) {
             BrandHeader()
             Box(Modifier.weight(1f).fillMaxSize()) {
                 when (tab) {
@@ -155,5 +177,6 @@ private fun AppRoot() {
                 }
             }
         }
+      }
     }
 }

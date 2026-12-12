@@ -396,6 +396,8 @@ fun PcapCard() {
     var on by remember { mutableStateOf(PcapSink.running) }
     var info by remember { mutableStateOf(PcapSink.path) }
     var tick by remember { mutableStateOf(0) }
+    var mac by remember { mutableStateOf("") }
+    var filterOn by remember { mutableStateOf(PcapSink.filter != null) }
     LaunchedEffect(on) {
         while (on) { delay(1000); tick++ }
     }
@@ -413,6 +415,15 @@ fun PcapCard() {
             }
             if (on) Text("$frames فريم · ${Daily.humanBytes(bytes)}", color = Body, fontSize = 11.sp)
         }
+        OutlinedTextField(value = mac, onValueChange = { mac = it.trim() }, label = { Text("BSSID للفلتر (اختياري)", fontSize = 10.sp) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                if (PcapSink.setFilter(mac)) { filterOn = PcapSink.filter != null; info = if (filterOn) "بيسجل الفريمات اللي فيها $mac بس" else "الفلتر اتشال" }
+                else info = "العنوان مش MAC صحيح"
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("طبّق الفلتر", fontSize = 11.sp) }
+            if (filterOn) Text("${PcapSink.skipped} فريم مستبعد", color = Dim, fontSize = 10.sp)
+        }
+        Text("الفلتر ده في التطبيق: الكارت بياخد كل الفريمات وانا بكتب اللي فيها العنوان بس. مش التقاط موجّه من الكارت.", color = Dim, fontSize = 10.sp)
         if (info.isNotBlank()) Text(info, color = Body, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
