@@ -44,6 +44,7 @@ import com.soultechnologies.soultermx.radio.wardrive.PcapSink
 import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
 import com.soultechnologies.soultermx.tools.Automation
 import com.soultechnologies.soultermx.tools.ApkInspect
+import com.soultechnologies.soultermx.tools.Ble
 import com.soultechnologies.soultermx.tools.Campaign
 import com.soultechnologies.soultermx.tools.Towers
 import com.soultechnologies.soultermx.tools.RfAlarm
@@ -1521,5 +1522,95 @@ fun SightingMapCard(ctx: Context) {
         points.take(6).forEach { Text(it.first, color = Body, fontSize = Type.meta) }
         Text(Towers.coverageMap(), color = Dim, fontSize = Type.meta)
         if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body)
+    }
+}
+
+/** Items 64, 95 and 96: Bluetooth LE, what it is advertising, and a read from a device he picks. */
+@Composable
+fun BleCard(ctx: Context) {
+    var rows by remember { mutableStateOf(listOf<Triple<String, String, Int>>()) }
+    var out by remember { mutableStateOf("") }
+    var scanning by remember { mutableStateOf(false) }
+    var gatt by remember { mutableStateOf<android.bluetooth.BluetoothGatt?>(null) }
+    val scope = rememberCoroutineScope()
+    val adapter = remember { runCatching { (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager).adapter }.getOrNull() }
+
+    fun scan() {
+        if (adapter == null || !adapter.isEnabled) { out = "مش متاح: البلوتوث مقفول"; return }
+        if (ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            out = "مش متاح: محتاج صلاحية الموقع عشان أندرويد ١٠ يسمح بالمسح"
+            return
+        }
+        rows = emptyList()
+        out = "بيمسح ٦ ثواني…"
+        scanning = true
+        val scanner = adapter.bluetoothLeScanner
+        if (scanner == null) { out = "مش متاح: مفيش ماسح LE"; scanning = false; return }
+        val found = java.util.LinkedHashMap<String, Triple<String, String, Int>>()
+        val cb = object : android.bluetooth.le.ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: android.bluetooth.le.ScanResult) {
+                val rec = result.scanRecord
+                val adv = if (rec == null) null else Ble.decode(rec.bytes, result.isConnectable)
+                val name = result.device?.name ?: adv?.name ?: "(بدون اسم)"
+                val detail = buildString {
+                    adv?.ibeacon?.let { append("iBeacon ${it.uuid.take(8)}… ${it.major}/${it.minor} · ") }
+                    if (!adv?.services.isNullOrEmpty()) append(adv!!.services.joinToString(",") + " · ")
+                    append(Ble.distanceLine(result.rssi, adv?.txPower ?: -59))
+                }
+                found[result.device.address] = Triple(result.device.address, name + " · " + detail, result.rssi)
+            }
+            override fun onScanFailed(errorCode: Int) { out = "المسح فشل ($errorCode)"; scanning = false }
+        }
+        runCatching { scanner.startScan(cb) }.onFailure { out = "مش قادر أبدأ المسح"; scanning = false }
+        scope.launch {
+            delay(6000)
+            runCatching { scanner.stopScan(cb) }
+            rows = found.values.toList()
+            scanning = false
+            out = if (rows.isEmpty()) "مفيش أجهزة LE حواليك" else "${rows.size} جهاز"
+        }
+    }
+
+    fun readName(address: String) {
+        if (adapter == null) return
+        out = "بيتصل بـ $address…"
+        val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return
+        val cb = object : android.bluetooth.BluetoothGattCallback() {
+            override fun onConnectionStateChange(g: android.bluetooth.BluetoothGatt, status: Int, newState: Int) {
+                if (newState == android.bluetooth.BluetoothProfile.STATE_CONNECTED) {
+                    gatt = g
+                    g.discoverServices()
+                } else if (newState == android.bluetooth.BluetoothProfile.STATE_DISCONNECTED) {
+                    out = "الاتصال اتقفل"
+                }
+            }
+            override fun onServicesDiscovered(g: android.bluetooth.BluetoothGatt, status: Int) {
+                val ch = g.getService(java.util.UUID.fromString("00001800-0000-1000-8000-00805f9b34fb"))
+                    ?.getCharacteristic(java.util.UUID.fromString("00002a00-0000-1000-8000-00805f9b34fb"))
+                if (ch == null) { out = "الجهاز مش بيعلن اسمه (0x2A00)"; g.disconnect(); return }
+                g.readCharacteristic(ch)
+            }
+            override fun onCharacteristicRead(g: android.bluetooth.BluetoothGatt, ch: android.bluetooth.BluetoothGattCharacteristic, status: Int) {
+                val name = runCatching { ch.getStringValue(0) }.getOrNull() ?: runCatching { ch.value?.toString(Charsets.UTF_8) }.getOrNull()
+                out = "اسم الجهاز: ${name ?: "?"}"
+                g.disconnect()
+            }
+        }
+        runCatching { device.connectGatt(ctx, false, cb, android.bluetooth.BluetoothDevice.TRANSPORT_LE) }
+            .onFailure { out = "مقدرتش أفتح اتصال" }
+    }
+
+    PanelBox("بلوتوث LE") {
+        Button(onClick = { scan() }, colors = ButtonDefaults.buttonColors(containerColor = if (scanning) Amber else Mint)) {
+            Text(if (scanning) "بيمسح…" else "امسح ٦ ثواني", color = Ink, fontSize = Type.body)
+        }
+        rows.take(10).forEach { r ->
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(r.second, color = Body, fontSize = Type.meta, modifier = Modifier.weight(1f))
+                TextButton(onClick = { readName(r.first) }) { Text("اقرا اسمه", color = Mint, fontSize = Type.meta) }
+            }
+        }
+        Text("المسافة تقدير من الإشارة مش قياس. القراءة (96) بتقرا اسم الجهاز (0x2A00) بس، وعلى أجهزتك انت.", color = Dim, fontSize = Type.meta)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
     }
 }

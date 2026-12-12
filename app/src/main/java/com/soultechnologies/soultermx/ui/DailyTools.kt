@@ -82,6 +82,7 @@ fun DailyToolsScreen() {
         item { RfAlarmCard(ctx) }
         item { TowerCard(ctx) }
         item { SightingMapCard(ctx) }
+        item { BleCard(ctx) }
         item { HomeNetworkCard() }
         item { CalcCard() }
         item { PasswordCard(onCopy = { clip.setText(AnnotatedString(it)) }) }
