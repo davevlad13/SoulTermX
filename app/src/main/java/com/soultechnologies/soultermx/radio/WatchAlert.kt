@@ -30,8 +30,32 @@ object WatchAlert {
         }
     }
 
+    private val lastRssi = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /**
+     * Item 71: the same scan batch feeds the signal alarm. It fires on a crossing only, so a
+     * network sitting near the threshold does not produce a stream of notifications.
+     */
+    fun signalAlarms(ctx: Context, items: List<Obs>) {
+        val rule = runCatching {
+            val prefs = ctx.getSharedPreferences("rf_alarm", Context.MODE_PRIVATE)
+            com.soultechnologies.soultermx.tools.RfAlarm.decode(prefs.getString("rule", "") ?: "")
+        }.getOrNull() ?: return
+        for (o in items) {
+            if (!o.isAp) continue
+            val ssid = o.ssid?.takeIf { it.isNotBlank() } ?: continue
+            if (!ssid.equals(rule.ssid, ignoreCase = true)) continue
+            val prev = lastRssi[ssid]
+            lastRssi[ssid] = o.rssi
+            if (com.soultechnologies.soultermx.tools.RfAlarm.crosses(rule, prev, o.rssi)) {
+                com.soultechnologies.soultermx.tools.RfAlarm.fire(ctx, rule, o.rssi)
+            }
+        }
+    }
+
     /** One notification for each watched network in this batch that has not just been announced. */
     fun seen(ctx: Context, items: List<Obs>) {
+        signalAlarms(ctx, items)
         val watched = runCatching { RadioMemory.watches() }.getOrDefault(emptyList())
         if (watched.isEmpty() || items.isEmpty()) return
         val now = System.currentTimeMillis()

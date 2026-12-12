@@ -44,6 +44,7 @@ import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
 import com.soultechnologies.soultermx.tools.Automation
 import com.soultechnologies.soultermx.tools.ApkInspect
 import com.soultechnologies.soultermx.tools.Campaign
+import com.soultechnologies.soultermx.tools.RfAlarm
 import com.soultechnologies.soultermx.tools.PcapHunt
 import com.soultechnologies.soultermx.tools.CaStore
 import com.soultechnologies.soultermx.tools.Connections
@@ -1385,6 +1386,45 @@ fun ApkCard(ctx: Context) {
         }
         lines.forEach { Text(it, color = Body, fontSize = Type.meta) }
         Text("بيقرا البيان والتوقيع بس. مش بيفك كود ومش بيدّعي إنه بيعرف سلوك التطبيق.", color = Dim, fontSize = Type.meta)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
+    }
+}
+
+/** Item 71: one signal alarm, set here and fired from the scan the app already runs. */
+@Composable
+fun RfAlarmCard(ctx: Context) {
+    val prefs = remember { ctx.getSharedPreferences("rf_alarm", Context.MODE_PRIVATE) }
+    var rule by remember { mutableStateOf(RfAlarm.decode(prefs.getString("rule", "") ?: "")) }
+    var ssid by remember { mutableStateOf(rule?.ssid ?: "") }
+    var threshold by remember { mutableStateOf(rule?.thresholdDbm?.toString() ?: "-70") }
+    var stronger by remember { mutableStateOf(rule?.stronger ?: true) }
+    var out by remember { mutableStateOf("") }
+
+    PanelBox("إنذار إشارة") {
+        OutlinedTextField(value = ssid, onValueChange = { ssid = it }, label = { Text("اسم الشبكة", fontSize = Type.meta) }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(value = threshold, onValueChange = { threshold = it.filter { c -> c.isDigit() || c == '-' } }, label = { Text("الحد dBm", fontSize = Type.meta) }, modifier = Modifier.width(110.dp))
+            Button(onClick = { stronger = true }, colors = ButtonDefaults.buttonColors(containerColor = if (stronger) Mint else PanelHi)) {
+                Text("أقوى من", color = if (stronger) Ink else Dim, fontSize = Type.meta)
+            }
+            Button(onClick = { stronger = false }, colors = ButtonDefaults.buttonColors(containerColor = if (!stronger) Mint else PanelHi)) {
+                Text("أضعف من", color = if (!stronger) Ink else Dim, fontSize = Type.meta)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                val t = threshold.toIntOrNull()
+                if (ssid.isBlank() || t == null) { out = "اكتب الشبكة والحد"; return@Button }
+                val r = RfAlarm.Rule(ssid.trim(), t, stronger)
+                prefs.edit().putString("rule", RfAlarm.encode(r)).apply()
+                rule = r
+                out = "اتحفظ: ${r.ssid} ${if (r.stronger) "≥" else "≤"} ${r.thresholdDbm} dBm"
+            }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("احفظ", color = Ink, fontSize = Type.body) }
+            Button(onClick = { prefs.edit().remove("rule").apply(); rule = null; ssid = ""; out = "اتشال" },
+                colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("امسح", fontSize = Type.body) }
+        }
+        Text(if (rule == null) "مفيش إنذار متظبط." else "شغال على ${rule!!.ssid} عند ${rule!!.thresholdDbm} dBm", color = if (rule == null) Dim else Mint, fontSize = Type.meta)
+        Text("الإنذار بيشتغل من المسح اللي التطبيق بيعمله أصلاً — يعني وانت على شاشة الراديو أو الخدمة شغالة. مش دايمون في الخلفية.", color = Dim, fontSize = Type.meta)
         if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
     }
 }
