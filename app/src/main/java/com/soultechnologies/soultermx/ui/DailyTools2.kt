@@ -1086,6 +1086,8 @@ fun ProxyCard(ctx: Context) {
     var caInstalled by remember { mutableStateOf(false) }
     var vpnOn by remember { mutableStateOf(DnsVpnService.running) }
     var names by remember { mutableStateOf(DnsVpnService.recent(20)) }
+    var tlsOn by remember { mutableStateOf(ProxyCore.tlsInspect) }
+    var bodies by remember { mutableStateOf(ProxyCore.bodies()) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -1095,6 +1097,7 @@ fun ProxyCard(ctx: Context) {
         while (on || vpnOn) {
             delay(1500); tick++
             names = DnsVpnService.recent(20)
+            bodies = ProxyCore.bodies()
         }
     }
     val hits = remember(tick, on) { ProxyCore.hits() }
@@ -1141,6 +1144,24 @@ fun ProxyCard(ctx: Context) {
         }
         names.reversed().take(8).forEach { Text(it, color = Body, fontSize = Type.meta) }
 
+        Text("TLS", color = Mint, fontSize = Type.label, modifier = Modifier.padding(top = Space.s))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                if (tlsOn) {
+                    ProxyCore.tlsInspect = false; tlsOn = false; out = "قفلت فتح TLS"
+                } else {
+                    val m = CaStore.load(ctx)
+                    if (m == null) { out = "اعمل الشهادة الأول"; return@Button }
+                    ProxyCore.ca = m
+                    ProxyCore.tlsInspect = true
+                    tlsOn = true
+                    out = "فتح TLS شغال — التطبيقات اللي واثقة في الشهادة بس"
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = if (tlsOn) Amber else PanelHi)) {
+                Text(if (tlsOn) "اقفل فتح TLS" else "افتح TLS (افتراضيًا مقفول)", fontSize = 11.sp)
+            }
+        }
+        Text("لسه مااتجربش على الجهاز ده — لو شغّلته وقولتلي النتيجة أقولك هو بيفتح فعلاً ولا لأ.", color = Amber, fontSize = Type.meta)
         Text("البروكسي", color = Mint, fontSize = Type.label, modifier = Modifier.padding(top = Space.s))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
@@ -1155,7 +1176,7 @@ fun ProxyCard(ctx: Context) {
             }
             Button(onClick = {
                 scope.launch {
-                    val path = withContext(Dispatchers.IO) { Har.write(File("/sdcard/SoulTermX"), ProxyCore.hits()) }
+                    val path = withContext(Dispatchers.IO) { Har.write(File("/sdcard/SoulTermX"), ProxyCore.hits(), ProxyCore.bodies()) }
                     out = if (path == null) "مقدرتش أكتب الملف" else "اتحفظ: $path"
                 }
             }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("صدّر HAR", fontSize = 11.sp) }
@@ -1163,6 +1184,10 @@ fun ProxyCard(ctx: Context) {
         hits.takeLast(8).reversed().forEach { h ->
             Text(h.method + " " + h.host + h.path + (if (h.tunnel) " (نفق)" else ""), color = Mint, fontSize = Type.meta)
             Text("${h.status} · ${Daily.humanBytes(h.bytes)} · ${h.ms}ms", color = Body, fontSize = Type.meta)
+            val key = h.method + " " + h.host + h.path
+            bodies.firstOrNull { it.first == key }?.let { b ->
+                Text(b.third.take(300), color = Dim, fontSize = Type.meta)
+            }
         }
 
         Text("الحدود بصراحة: الـVPN بيمسك DNS بس، مش كل الترافيك. والبروكسي بيمرر HTTP وCONNECT، ومش بيفتح TLS لسه، فمحتوى HTTPS مش ظاهر. وأي تطبيق مش واثق في شهادة المستخدم — وأغلب التطبيقات على أندرويد ٧ وطالع — هيفضل مشفر.", color = Amber, fontSize = Type.meta)

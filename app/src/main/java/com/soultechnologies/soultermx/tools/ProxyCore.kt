@@ -50,6 +50,8 @@ object ProxyCore {
 
     fun clearHits() = hits.clear()
 
+    fun clearBodies() = bodies.clear()
+
     /** Start on [wanted] port (0 picks a free one). Returns the port, or null when it could not bind. */
     @Synchronized
     fun start(wanted: Int = 0, loopbackOnly: Boolean = true): Int? {

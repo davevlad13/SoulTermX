@@ -24,6 +24,9 @@ class ProxyCoreTest {
     /** A two-line origin server: answer anything with the same 200 and body, then close. */
     @Before
     fun setUp() {
+        // The proxy is a singleton: without this, one test's hits are the next test's surprise.
+        ProxyCore.stop(); ProxyCore.clearHits(); ProxyCore.clearBodies()
+        ProxyCore.tlsInspect = false; ProxyCore.ca = null
         origin = ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))
         originPort = origin.localPort
         Thread {

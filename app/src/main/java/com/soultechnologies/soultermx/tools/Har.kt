@@ -6,7 +6,11 @@ import org.json.JSONObject
 /** Item 100, the export half: the recorded requests as a HAR file any browser or Wireshark reads. */
 object Har {
 
-    fun build(hits: List<ProxyCore.Hit>, version: String = "SoulTermX"): String {
+    fun build(
+        hits: List<ProxyCore.Hit>,
+        bodies: List<Triple<String, String, String>> = emptyList(),
+        version: String = "SoulTermX",
+    ): String {
         val entries = JSONArray()
         for (h in hits) {
             val entry = JSONObject()
@@ -34,6 +38,11 @@ object Har {
                 .put("cache", JSONObject())
                 .put("timings", JSONObject().put("send", 0).put("wait", h.ms).put("receive", 0))
                 .put("comment", if (h.tunnel) "CONNECT tunnel: bytes seen, content not decrypted" else "")
+            // Content only where the bridge really terminated TLS; the key is "METHOD host/path".
+            val key = h.method + " " + h.host + h.path
+            bodies.firstOrNull { it.first == key }?.let { body ->
+                entry.getJSONObject("response").getJSONObject("content").put("text", body.third)
+            }
             entries.put(entry)
         }
         return JSONObject()
@@ -44,10 +53,10 @@ object Har {
             .toString(2)
     }
 
-    fun write(dir: java.io.File, hits: List<ProxyCore.Hit>): String? = runCatching {
+    fun write(dir: java.io.File, hits: List<ProxyCore.Hit>, bodies: List<Triple<String, String, String>> = emptyList()): String? = runCatching {
         dir.mkdirs()
         val f = java.io.File(dir, "har-" + System.currentTimeMillis() + ".har")
-        f.writeText(build(hits))
+        f.writeText(build(hits, bodies))
         f.path
     }.getOrNull()
 }
