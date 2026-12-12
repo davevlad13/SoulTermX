@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +45,7 @@ import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
 import com.soultechnologies.soultermx.tools.Automation
 import com.soultechnologies.soultermx.tools.ApkInspect
 import com.soultechnologies.soultermx.tools.Campaign
+import com.soultechnologies.soultermx.tools.Towers
 import com.soultechnologies.soultermx.tools.RfAlarm
 import com.soultechnologies.soultermx.tools.PcapHunt
 import com.soultechnologies.soultermx.tools.CaStore
@@ -1426,5 +1428,98 @@ fun RfAlarmCard(ctx: Context) {
         Text(if (rule == null) "مفيش إنذار متظبط." else "شغال على ${rule!!.ssid} عند ${rule!!.thresholdDbm} dBm", color = if (rule == null) Dim else Mint, fontSize = Type.meta)
         Text("الإنذار بيشتغل من المسح اللي التطبيق بيعمله أصلاً — يعني وانت على شاشة الراديو أو الخدمة شغالة. مش دايمون في الخلفية.", color = Dim, fontSize = Type.meta)
         if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
+    }
+}
+
+/** Item 65: what the serving cell is, decoded from the small table we bundle. */
+@Composable
+fun TowerCard(ctx: Context) {
+    var line by remember { mutableStateOf("") }
+    var extra by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    fun read() {
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    val tm = ctx.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
+                        ?: return@runCatching "مش متاح: مفيش خدمة تليفون" to ""
+                    val cells = tm.allCellInfo ?: return@runCatching "مش متاح: مفيش قراية برج" to ""
+                    val lte = cells.filterIsInstance<android.telephony.CellInfoLte>().firstOrNull()
+                    if (lte == null) {
+                        val gsm = cells.filterIsInstance<android.telephony.CellInfoGsm>().firstOrNull()
+                            ?: return@runCatching "مش متاح: مفيش برج LTE أو GSM مقروء (محتاج صلاحية الموقع)" to ""
+                        val id = gsm.cellIdentity
+                        val mcc = id.mcc.takeIf { it > 0 } ?: 602
+                        val mnc = id.mnc.takeIf { it > 0 } ?: 1
+                        "GSM · ${Towers.operator(mcc, mnc)} · ${id.lac} · ${id.cid}" to ""
+                    } else {
+                        val id = lte.cellIdentity
+                        val mcc = id.mcc.takeIf { it > 0 } ?: 602
+                        val mnc = id.mnc.takeIf { it > 0 } ?: 1
+                        val band = Towers.lteBand(id.earfcn)
+                        "LTE · ${Towers.operator(mcc, mnc)} · ${id.earfcn} · نطاق ${band ?: "؟"} · ${id.ci}" to ""
+                    }
+                }.getOrElse { "مش متاح: ${it.message}" to "" }
+            }
+            line = r.first
+            val loc = withContext(Dispatchers.IO) { Daily.lastLocation(ctx) }
+            extra = if (loc == null) "مفيش قراية موقع حديثة، فمش هقدر أقول أقرب مدينة."
+            else Towers.nearest(loc.first, loc.second)?.let { (c, d) -> "أقرب نقطة مرجعية: ${c.name} (${(d / 1000).toInt()} كم)" } ?: ""
+        }
+    }
+
+    LaunchedEffect(Unit) { read() }
+
+    PanelBox("برج الشبكة") {
+        Button(onClick = { read() }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("اقرا البرج", fontSize = Type.body) }
+        if (line.isNotBlank()) Text(line, color = Body, fontSize = Type.body)
+        if (extra.isNotBlank()) Text(extra, color = Mint, fontSize = Type.meta)
+        Text(Towers.coverageCell(), color = Dim, fontSize = Type.meta)
+    }
+}
+
+/** Item 68: the sightings we actually have coordinates for, drawn on a bare plot. */
+@Composable
+fun SightingMapCard(ctx: Context) {
+    var points by remember { mutableStateOf(listOf<Triple<String, Double, Double>>()) }
+    var out by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    fun load() {
+        scope.launch {
+            val here = withContext(Dispatchers.IO) { Daily.lastLocation(ctx) }
+            val places = withContext(Dispatchers.IO) {
+                Places.decode(ctx.getSharedPreferences("places", Context.MODE_PRIVATE).getString("list", "") ?: "")
+            }
+            val list = ArrayList<Triple<String, Double, Double>>()
+            here?.let { list.add(Triple("انت هنا", it.first, it.second)) }
+            places.forEach { list.add(Triple(it.name, it.lat, it.lon)) }
+            points = list
+            out = if (list.isEmpty()) "مفيش نقطة واحدة عندها إحداثيات — افتح الموقع أو احفظ مكان." else "${list.size} نقطة"
+        }
+    }
+
+    LaunchedEffect(Unit) { load() }
+
+    PanelBox("خريطة اللي شفته") {
+        Button(onClick = { load() }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("حدّث", fontSize = Type.body) }
+        if (points.isNotEmpty()) {
+            val minLat = points.minOf { it.second } - 0.2
+            val maxLat = points.maxOf { it.second } + 0.2
+            val minLon = points.minOf { it.third } - 0.2
+            val maxLon = points.maxOf { it.third } + 0.2
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(180.dp)) {
+                drawRect(color = com.soultechnologies.soultermx.ui.PanelHi)
+                points.forEach { p ->
+                    val x = ((p.third - minLon) / (maxLon - minLon)).toFloat() * size.width
+                    val y = (1f - ((p.second - minLat) / (maxLat - minLat)).toFloat()) * size.height
+                    drawCircle(color = if (p.first == "انت هنا") com.soultechnologies.soultermx.ui.Amber else com.soultechnologies.soultermx.ui.Mint, radius = 6f, center = androidx.compose.ui.geometry.Offset(x, y))
+                }
+            }
+        }
+        points.take(6).forEach { Text(it.first, color = Body, fontSize = Type.meta) }
+        Text(Towers.coverageMap(), color = Dim, fontSize = Type.meta)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body)
     }
 }

@@ -1,6 +1,6 @@
 # Plan status, one row per item
 
-Done: 77. Excluded by him: 9 (28, 45, 55-60, 80). Nothing is cancelled or removed; every other item is built or still to build. 100 is in part: connections are live, content capture needs the CA and proxy and the card says so.
+Done: 79. Excluded by him: 9 (28, 45, 55-60, 80). Nothing is cancelled or removed; every other item is built or still to build. 100 is in part: connections are live, content capture needs the CA and proxy and the card says so.
 
 This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only extended it, so 1.0.30 added one item, not two.
 
@@ -70,10 +70,10 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 62 | Adaptive channel dwell | done — 1.0.16 |
 | 63 | Channel lock UI | done — 1.0.13 |
 | 64 | BLE tracking | not started |
-| 65 | Cell tower map | group 2 — needs a bundled tower database; without it only his own sightings plot |
+| 65 | Cell tower map | done — 1.0.43 (Egypt MCC/MNC, LTE band table, 25 reference points; no per-tower database, card says so) |
 | 66 | RF spectrum graph | done — 1.0.16 |
 | 67 | Auto-export WiGLE/JSON/Kismet | done — 1.0.16 |
-| 68 | Offline map of sightings | group 2 — needs bundled tiles; the plot of his own sightings needs nothing and is group 1 |
+| 68 | Offline map of sightings | done — 1.0.43 (plot of points that carry coordinates; no street tiles, card says so) |
 | 69 | Probe-request analysis | done — 1.0.16 |
 | 70 | Targeted capture mode | done — 1.0.33 (BSSID filter over all captured frames, labelled as a filter) |
 | 71 | RF alarm | done — 1.0.42 (one network, one threshold, fires on crossing, runs on the scan the app already does) |
