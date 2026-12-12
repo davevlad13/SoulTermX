@@ -1,6 +1,6 @@
 # Plan status, one row per item
 
-Done: 75. Excluded by him: 9 (28, 45, 55-60, 80). Nothing is cancelled or removed; every other item is built or still to build. 100 is in part: connections are live, content capture needs the CA and proxy and the card says so.
+Done: 76. Excluded by him: 9 (28, 45, 55-60, 80). Nothing is cancelled or removed; every other item is built or still to build. 100 is in part: connections are live, content capture needs the CA and proxy and the card says so.
 
 This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only extended it, so 1.0.30 added one item, not two.
 
@@ -103,7 +103,7 @@ This table is the count. Item 42 was already in from 1.0.18 and 1.0.30 only exte
 | 95 | BLE/iBeacon decoder | not started |
 | 96 | BLE read/write | not started |
 | 97 | NFC read/write | done — 1.0.32 (radio detected and reported; reader works where a radio exists) |
-| 98 | APK static analysis | code in, no green release build yet (permissions, exported components, targetSdk, signer; manifest only, no decompile) |
+| 98 | APK static analysis | done — 1.0.41 (permissions, exported components, targetSdk, signer; manifest only, no decompile) |
 | 99 | Permission auditor | duplicate of 52, not counted |
 | 100 | Traffic interception | built — 1.0.34 connections, 1.0.37 CA + DNS tunnel + proxy + HAR, 1.0.38 TLS bridge behind a switch (untested on device) |
 | 101 | Frida | built as a root-only card — 1.0.34 (checks root, looks for frida-server when rooted) |
