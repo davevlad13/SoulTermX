@@ -44,7 +44,9 @@ import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
 import com.soultechnologies.soultermx.tools.Automation
 import com.soultechnologies.soultermx.tools.Connections
 import com.soultechnologies.soultermx.tools.Crack
+import com.soultechnologies.soultermx.tools.ProxyCore
 import com.soultechnologies.soultermx.tools.RootCheck
+import com.soultechnologies.soultermx.tools.Scripts
 import com.soultechnologies.soultermx.tools.LocalServer
 import com.soultechnologies.soultermx.tools.Mqtt
 import com.soultechnologies.soultermx.tools.Nfc
@@ -985,6 +987,116 @@ fun RootToolsCard(ctx: Context) {
                 }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("دور على frida", fontSize = 11.sp) }
             }
         }
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Items 77 and 78: his own one-press commands, and the same thing pasted in as JSON. */
+@Composable
+fun ScriptsCard(ctx: Context) {
+    var list by remember { mutableStateOf(loadScripts(ctx)) }
+    var name by remember { mutableStateOf("") }
+    var command by remember { mutableStateOf("") }
+    var debian by remember { mutableStateOf(true) }
+    var json by remember { mutableStateOf("") }
+    var out by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf<Scripts.Script?>(null) }
+    val scope = rememberCoroutineScope()
+
+    PanelBox("سكربتات") {
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("الاسم", fontSize = 10.sp) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = command, onValueChange = { command = it }, label = { Text("الأمر", fontSize = 10.sp) }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Button(onClick = { debian = true }, colors = ButtonDefaults.buttonColors(containerColor = if (debian) Mint else PanelHi)) {
+                Text("ديبيان", color = if (debian) Ink else Dim, fontSize = 10.sp)
+            }
+            Button(onClick = { debian = false }, colors = ButtonDefaults.buttonColors(containerColor = if (!debian) Mint else PanelHi)) {
+                Text("أندرويد", color = if (!debian) Ink else Dim, fontSize = 10.sp)
+            }
+            Button(onClick = {
+                if (name.isBlank() || command.isBlank()) { out = "اكتب الاسم والأمر"; return@Button }
+                list = list + Scripts.Script((System.currentTimeMillis() and 0x7fffffff).toInt(), name.trim(), command.trim(), debian)
+                saveScripts(ctx, list); name = ""; command = ""; out = "اتحفظ"
+            }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("احفظ", color = Ink, fontSize = 11.sp) }
+        }
+        list.forEach { sc ->
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(sc.name + (if (sc.debian) " · ديبيان" else " · أندرويد"), color = Body, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { running = sc }) { Text("شغّل", color = Mint, fontSize = 10.sp) }
+                TextButton(onClick = { list = list.filter { it.id != sc.id }; saveScripts(ctx, list) }) { Text("امسح", color = Amber, fontSize = 10.sp) }
+            }
+        }
+        OutlinedTextField(value = json, onValueChange = { json = it }, label = { Text("JSON: name / command / shell", fontSize = 10.sp) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+        Button(onClick = {
+            val (sc, why) = Scripts.fromJson(json)
+            if (sc == null) { out = why; return@Button }
+            list = list + sc; saveScripts(ctx, list); json = ""; out = "اتحفظ ${sc.name}"
+        }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("ضيف من JSON", fontSize = 11.sp) }
+        Text("الأوامر دي مش من العقل: مش في قائمة الأدوات اللي الموديل بيشوفها، وبتشتغل بس لما تضغط وتأكد الأمر زي ما هو مكتوب.", color = Dim, fontSize = 10.sp)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+
+    val r = running
+    if (r != null) {
+        AlertDialog(
+            onDismissRequest = { running = null },
+            title = { Text("هينفذ الأمر ده في " + (if (r.debian) "ديبيان" else "أندرويد") + "؟") },
+            text = { Text(r.command) },
+            confirmButton = {
+                TextButton(onClick = {
+                    running = null
+                    out = "بينفذ…"
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) {
+                            if (r.debian) SysTools.debian(r.command) else SysTools.shell(r.command)
+                        }
+                        out = (if (res.ok) "تم. " else "فشل (${res.data.optInt("exit")}). ") + res.ar.take(400)
+                    }
+                }) { Text("نفّذ") }
+            },
+            dismissButton = { TextButton(onClick = { running = null }) { Text("لأ") } }
+        )
+    }
+}
+
+private fun scriptsPrefs(ctx: Context) = ctx.getSharedPreferences("scripts", Context.MODE_PRIVATE)
+
+private fun loadScripts(ctx: Context): List<Scripts.Script> = Scripts.decode(scriptsPrefs(ctx).getString("list", "") ?: "")
+
+private fun saveScripts(ctx: Context, list: List<Scripts.Script>) {
+    scriptsPrefs(ctx).edit().putString("list", Scripts.encode(list)).apply()
+}
+
+/** Item 100, stage one: the proxy runs, and the card says exactly what it can and cannot see. */
+@Composable
+fun ProxyCard() {
+    var on by remember { mutableStateOf(ProxyCore.running) }
+    var port by remember { mutableStateOf(ProxyCore.port) }
+    var tick by remember { mutableStateOf(0) }
+    var out by remember { mutableStateOf("") }
+    LaunchedEffect(on) { while (on) { delay(1500); tick++ } }
+    val hits = remember(tick, on) { ProxyCore.hits() }
+
+    PanelBox("بروكسي") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                if (on) { ProxyCore.stop(); on = false; out = "وقّف" }
+                else {
+                    val p = ProxyCore.start(8888)
+                    on = p != null; port = p ?: 0
+                    out = if (p == null) "مش قادر أفتح البورت ٨٨٨٨" else "شغال على 127.0.0.1:8888"
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = if (on) Amber else Mint)) {
+                Text(if (on) "وقّف البروكسي" else "شغّل البروكسي", color = Ink, fontSize = 11.sp)
+            }
+            if (on) Text("${hits.size} طلب", color = Body, fontSize = 10.sp)
+        }
+        hits.takeLast(10).reversed().forEach { h ->
+            Text(h.method + " " + h.host + h.path + (if (h.tunnel) " (نفق)" else ""), color = Mint, fontSize = 10.sp)
+            Text("${h.status} · ${Daily.humanBytes(h.bytes)} · ${h.ms}ms", color = Body, fontSize = 10.sp)
+        }
+        Text("المرحلة دي: HTTP عادي وCONNECT كنفق. مش بيفتح TLS، فالمحتوى جوه HTTPS مش ظاهر، والطلب بيتسجل كاسم موقع وحجم بس.", color = Amber, fontSize = 10.sp)
+        Text("مفيش VPN لسه: البروكسي بيشتغل بس لما حد يوجّه عليه. المرحلة الجاية هي VpnService والشهادة.", color = Dim, fontSize = 10.sp)
         if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
