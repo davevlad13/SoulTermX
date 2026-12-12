@@ -233,4 +233,17 @@ object Daily {
             return s.substring(start, pos).toDouble()
         }
     }
+
+    /**
+     * The freshest location the phone already has, or null when it has none or the permission is
+     * missing. Never invents a coordinate: a fence built on a guessed position is worse than none.
+     */
+    fun lastLocation(ctx: android.content.Context): Pair<Double, Double>? = runCatching {
+        if (ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+        val lm = ctx.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager ?: return null
+        val gps = runCatching { lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER) }.getOrNull()
+        val net = runCatching { lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER) }.getOrNull()
+        val best = listOfNotNull(gps, net).maxByOrNull { it.time } ?: return null
+        best.latitude to best.longitude
+    }.getOrNull()
 }

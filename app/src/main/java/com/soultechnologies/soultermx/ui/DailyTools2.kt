@@ -45,6 +45,7 @@ import com.soultechnologies.soultermx.tools.Automation
 import com.soultechnologies.soultermx.tools.Crack
 import com.soultechnologies.soultermx.tools.LocalServer
 import com.soultechnologies.soultermx.tools.Mqtt
+import com.soultechnologies.soultermx.tools.Places
 import com.soultechnologies.soultermx.tools.Daily
 import com.soultechnologies.soultermx.tools.Security
 import com.soultechnologies.soultermx.tools.SysTools
@@ -654,4 +655,79 @@ fun ServerCard() {
             dismissButton = { TextButton(onClick = { confirmSsh = false }) { Text("لأ") } }
         )
     }
+}
+
+/** Item 108: named places with a radius, and whether he is inside one right now. */
+@Composable
+fun PlacesCard(ctx: Context) {
+    var out by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var radius by remember { mutableStateOf("200") }
+    var lat by remember { mutableStateOf("") }
+    var lon by remember { mutableStateOf("") }
+    var places by remember { mutableStateOf(loadPlaces(ctx)) }
+    var here by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun refresh() {
+        out = "بقرأ الموقع…"
+        scope.launch {
+            val loc = withContext(Dispatchers.IO) { Daily.lastLocation(ctx) }
+            if (loc == null) {
+                here = null
+                out = "مش متاح: مفيش قراية موقع حديثة. افتح الموقع من إعدادات أندرويد أو استنى ثانية في مكان مفتوح."
+                return@launch
+            }
+            here = loc
+            lat = String.format("%.5f", loc.first)
+            lon = String.format("%.5f", loc.second)
+            out = if (places.isEmpty()) "قرأت موقعك. احفظ مكان الأول."
+            else places.joinToString("\n") { Places.line(it, loc.first, loc.second) }
+        }
+    }
+
+    PanelBox("أماكن") {
+        Text("احفظ مكان بنص قطر، والتطبيق يقولك انت جواه ولا بره.", color = Dim, fontSize = 10.sp)
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("الاسم", fontSize = 10.sp) }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(value = lat, onValueChange = { lat = it }, label = { Text("Lat", fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+            OutlinedTextField(value = lon, onValueChange = { lon = it }, label = { Text("Lon", fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+            OutlinedTextField(value = radius, onValueChange = { radius = it.filter { c -> c.isDigit() } }, label = { Text("متر", fontSize = 10.sp) }, modifier = Modifier.width(80.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { refresh() }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("موقعي دلوقتي", fontSize = 11.sp) }
+            Button(onClick = {
+                val la = lat.toDoubleOrNull(); val lo = lon.toDoubleOrNull()
+                if (name.isBlank() || la == null || lo == null) { out = "اكتب الاسم والإحداثيات"; return@Button }
+                val p = Places.Place((System.currentTimeMillis() and 0x7fffffff).toInt(), name.trim(), la, lo, radius.toIntOrNull() ?: 200)
+                places = places + p
+                savePlaces(ctx, places)
+                name = ""
+                out = "اتحفظ ${p.name}"
+            }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("احفظ المكان", color = Ink, fontSize = 11.sp) }
+        }
+        if (places.isNotEmpty()) {
+            Text("${places.size} مكان محفوظ", color = Dim, fontSize = 10.sp)
+            places.forEach { p ->
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(p.name + " · " + p.radiusM + "م", color = Body, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        places = places.filter { it.id != p.id }
+                        savePlaces(ctx, places)
+                        out = "اتشال ${p.name}"
+                    }) { Text("امسح", color = Amber, fontSize = 10.sp) }
+                }
+            }
+        }
+        Text("الفحص بيحصل وانت فاتح الشاشة دي بس. أندرويد ١٠ مش بيسيب التطبيق يراقب الموقع في الخلفية من غير إذن مش مطلوب لسه.", color = Dim, fontSize = 10.sp)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+private fun placesPrefs(ctx: Context) = ctx.getSharedPreferences("places", Context.MODE_PRIVATE)
+
+private fun loadPlaces(ctx: Context): List<Places.Place> = Places.decode(placesPrefs(ctx).getString("list", "") ?: "")
+
+private fun savePlaces(ctx: Context, list: List<Places.Place>) {
+    placesPrefs(ctx).edit().putString("list", Places.encode(list)).apply()
 }

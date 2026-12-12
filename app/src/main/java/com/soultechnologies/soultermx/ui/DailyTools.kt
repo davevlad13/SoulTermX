@@ -67,6 +67,7 @@ fun DailyToolsScreen() {
         item { CrackCard() }
         item { AutomationCard(ctx) }
         item { ServerCard() }
+        item { PlacesCard(ctx) }
         item { HomeNetworkCard() }
         item { CalcCard() }
         item { PasswordCard(onCopy = { clip.setText(AnnotatedString(it)) }) }
