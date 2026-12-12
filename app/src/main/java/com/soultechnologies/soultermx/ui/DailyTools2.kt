@@ -43,6 +43,8 @@ import com.soultechnologies.soultermx.radio.wardrive.PcapSink
 import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
 import com.soultechnologies.soultermx.tools.Automation
 import com.soultechnologies.soultermx.tools.Crack
+import com.soultechnologies.soultermx.tools.LocalServer
+import com.soultechnologies.soultermx.tools.Mqtt
 import com.soultechnologies.soultermx.tools.Daily
 import com.soultechnologies.soultermx.tools.Security
 import com.soultechnologies.soultermx.tools.SysTools
@@ -567,5 +569,89 @@ private fun postRule(ctx: Context, text: String) {
             .setAutoCancel(true)
             .build()
         nm.notify(9000 + (text.hashCode() and 0xff), n)
+    }
+}
+
+/** Items 110, 112, 113 and 114: the phone as a small server on his own network. */
+@Composable
+fun ServerCard() {
+    var out by remember { mutableStateOf("") }
+    var on by remember { mutableStateOf(LocalServer.running) }
+    var host by remember { mutableStateOf("") }
+    var port by remember { mutableStateOf("1883") }
+    var topic by remember { mutableStateOf("") }
+    var payload by remember { mutableStateOf("") }
+    var confirmMqtt by remember { mutableStateOf(false) }
+    var confirmSsh by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val sshCmd = "apt-get install -y openssh-server && ssh-keygen -A && mkdir -p /run/sshd && /usr/sbin/sshd -p 8022; echo exit=$?"
+    PanelBox("سيرفر الموبايل") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                if (on) { LocalServer.stop(); on = false; out = "وقّفت السيرفر" }
+                else {
+                    val ok = LocalServer.start(8080)
+                    on = ok
+                    out = if (!ok) "مش قادر أفتح البورت ٨٠٨٠"
+                    else "شغال: http://" + (LocalServer.lanAddress() ?: "127.0.0.1") + ":8080"
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = if (on) Amber else Mint)) {
+                Text(if (on) "وقّف السيرفر" else "شغّل السيرفر", color = Ink, fontSize = 11.sp)
+            }
+            if (on) Text("/ بيوري الحالة، /files بيوري /sdcard", color = Dim, fontSize = 10.sp)
+        }
+        Text("السيرفر ده HTTP على شبكتك المحلية، مش SMB ولا FTP. بيقف لما التطبيق يتقفل.", color = Dim, fontSize = 10.sp)
+        Text("MQTT", color = Mint, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(value = host, onValueChange = { host = it.trim() }, label = { Text("Broker", fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+            OutlinedTextField(value = port, onValueChange = { port = it.filter { c -> c.isDigit() } }, label = { Text("Port", fontSize = 10.sp) }, modifier = Modifier.width(80.dp))
+        }
+        OutlinedTextField(value = topic, onValueChange = { topic = it.trim() }, label = { Text("Topic", fontSize = 10.sp) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = payload, onValueChange = { payload = it }, label = { Text("Payload", fontSize = 10.sp) }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            if (host.isBlank() || topic.isBlank()) { out = "اكتب العنوان وال topic"; return@Button }
+            confirmMqtt = true
+        }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("انشر", fontSize = 11.sp) }
+        Text("SSH", color = Mint, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        Button(onClick = { confirmSsh = true }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("شغّل sshd على 8022", fontSize = 11.sp) }
+        Text("بيفتح sshd جوه ديبيان. بروتوس مش بيشغّل خدمة دايمة، فلو التطبيق اتقفل الخدمة بتقف معاه.", color = Dim, fontSize = 10.sp)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+    if (confirmMqtt) {
+        val line = host + ":" + port + " → " + topic + " · " + payload
+        AlertDialog(
+            onDismissRequest = { confirmMqtt = false },
+            title = { Text("هينشر الرسالة دي؟") },
+            text = { Text(line) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmMqtt = false
+                    out = "بينشر…"
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { Mqtt.publish(host, port.toIntOrNull() ?: 1883, topic, payload) }
+                        out = if (ok) "اتبعتت" else "فشل الاتصال بالـ broker"
+                    }
+                }) { Text("انشر") }
+            },
+            dismissButton = { TextButton(onClick = { confirmMqtt = false }) { Text("لأ") } }
+        )
+    }
+    if (confirmSsh) {
+        AlertDialog(
+            onDismissRequest = { confirmSsh = false },
+            title = { Text("هينفذ الأمر ده جوه ديبيان؟") },
+            text = { Text(sshCmd) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmSsh = false
+                    out = "بينفذ…"
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { SysTools.debian(sshCmd) }
+                        out = (if (r.ok) "شغال على 8022. " else "فشل. ") + r.ar.take(400)
+                    }
+                }) { Text("نفّذ") }
+            },
+            dismissButton = { TextButton(onClick = { confirmSsh = false }) { Text("لأ") } }
+        )
     }
 }
