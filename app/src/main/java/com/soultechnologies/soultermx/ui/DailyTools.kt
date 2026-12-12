@@ -78,6 +78,7 @@ fun DailyToolsScreen() {
         item { ProxyCard(ctx) }
         item { CampaignCard(ctx) }
         item { HuntCard() }
+        item { ApkCard(ctx) }
         item { HomeNetworkCard() }
         item { CalcCard() }
         item { PasswordCard(onCopy = { clip.setText(AnnotatedString(it)) }) }

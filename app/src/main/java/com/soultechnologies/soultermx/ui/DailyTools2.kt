@@ -42,6 +42,7 @@ import com.soultechnologies.soultermx.radio.wardrive.CaptureVault
 import com.soultechnologies.soultermx.radio.wardrive.PcapSink
 import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
 import com.soultechnologies.soultermx.tools.Automation
+import com.soultechnologies.soultermx.tools.ApkInspect
 import com.soultechnologies.soultermx.tools.Campaign
 import com.soultechnologies.soultermx.tools.PcapHunt
 import com.soultechnologies.soultermx.tools.CaStore
@@ -1325,6 +1326,65 @@ fun HuntCard() {
             Text(f.kind + ": " + f.value, color = Amber, fontSize = Type.meta)
         }
         Text("بيدور على اللي لسه بيتكتب صريح: Basic auth، وحقول password وusername، ومفاتيح في اللينك. مش بيفك تشفير، فكابتشر HTTPS مش هيدي حاجة — وده سبب حقيقي مش عيب.", color = Dim, fontSize = Type.meta)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
+    }
+}
+
+/** Item 98: what an APK declares, read from the file, without running it. */
+@Composable
+fun ApkCard(ctx: Context) {
+    var path by remember { mutableStateOf("") }
+    var lines by remember { mutableStateOf(listOf<String>()) }
+    var out by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    fun inspect(p: String) {
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    val f = File(p)
+                    if (!f.isFile) return@runCatching null
+                    val pm = ctx.packageManager
+                    val info = pm.getPackageArchiveInfo(p, android.content.pm.PackageManager.GET_PERMISSIONS or android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+                        ?: return@runCatching null
+                    val perms = info.requestedPermissions?.toList() ?: emptyList()
+                    val exported = ArrayList<String>()
+                    info.activities?.filter { it.exported }?.forEach { exported.add("activity " + it.name.substringAfterLast('.')) }
+                    info.services?.filter { it.exported }?.forEach { exported.add("service " + it.name.substringAfterLast('.')) }
+                    info.receivers?.filter { it.exported }?.forEach { exported.add("receiver " + it.name.substringAfterLast('.')) }
+                    val signing = info.signingInfo?.apkContentsSigners?.firstOrNull()
+                    val sha = signing?.let {
+                        java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray())
+                            .joinToString(":") { b -> String.format("%02x", b) }.take(23)
+                    } ?: "?"
+                    ApkInspect.Summary(
+                        pkg = info.packageName,
+                        versionName = info.versionName ?: "?",
+                        targetSdk = info.applicationInfo?.targetSdkVersion ?: 0,
+                        permissions = perms,
+                        exported = exported,
+                        signerSha256 = sha,
+                    )
+                }.getOrNull()
+            }
+            if (r == null) { lines = emptyList(); out = "مش قادر أقرا الملف ده كـAPK" }
+            else { lines = ApkInspect.highlights(r); out = ApkInspect.count(r) + " · توقيع " + r.signerSha256 }
+        }
+    }
+
+    PanelBox("تحليل APK") {
+        OutlinedTextField(value = path, onValueChange = { path = it }, label = { Text("مسار الملف", fontSize = Type.meta) }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { if (path.isBlank()) out = "اكتب مسار APK" else { out = "بيقرا…"; inspect(path.trim()) } },
+                colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("افحص", color = Ink, fontSize = Type.body) }
+            Button(onClick = {
+                val dl = File("/sdcard/Download")
+                val first = dl.listFiles()?.filter { it.name.endsWith(".apk") }?.maxByOrNull { it.lastModified() }
+                if (first == null) out = "مفيش APK في Download" else { path = first.path; out = "بيقرا…"; inspect(first.path) }
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("آخر APK في Download", fontSize = Type.body) }
+        }
+        lines.forEach { Text(it, color = Body, fontSize = Type.meta) }
+        Text("بيقرا البيان والتوقيع بس. مش بيفك كود ومش بيدّعي إنه بيعرف سلوك التطبيق.", color = Dim, fontSize = Type.meta)
         if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
     }
 }
