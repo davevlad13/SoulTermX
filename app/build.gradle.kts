@@ -15,8 +15,8 @@ android {
         // which Android 10+ blocks for targetSdk >= 29. Same trick Termux and SoulTerm use.
         targetSdk = 28
         // 4 / 1.0.3: the terminal on a real pty. Bumped every release so it installs in place.
-        versionCode = 37
-        versionName = "1.0.36"
+        versionCode = 38
+        versionName = "1.0.37"
         // Baked at build time from the RUNNER_TOKEN environment variable, which CI fills from a
         // repository secret. Empty in every local build and in the repo, and empty is fine: the
         // app says so at the moment the runner is used, because a missing token must never block a
@@ -59,6 +59,11 @@ android {
     kotlinOptions { jvmTarget = "17" }
 
     packaging {
+        // BouncyCastle ships the same OSGI manifest three times; the certificate code does not
+        // need any of them, so the duplicates are excluded rather than merged.
+        resources {
+            excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/versions/9/module-info.class")
+        }
         jniLibs {
             // Diagnostic build: do not extract the native libraries. The installer then has no
             // staging/extraction step, and the loader maps the .so straight out of the APK.

@@ -75,7 +75,7 @@ fun DailyToolsScreen() {
         item { TrafficCard(ctx) }
         item { RootToolsCard(ctx) }
         item { ScriptsCard(ctx) }
-        item { ProxyCard() }
+        item { ProxyCard(ctx) }
         item { HomeNetworkCard() }
         item { CalcCard() }
         item { PasswordCard(onCopy = { clip.setText(AnnotatedString(it)) }) }

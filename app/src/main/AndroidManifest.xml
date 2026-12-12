@@ -72,6 +72,16 @@
             android:name=".radio.WatchService"
             android:exported="false" />
 
+        <!-- Item 100: a VPN that carries DNS only, so nothing about his connection breaks. -->
+        <service
+            android:name=".tools.DnsVpnService"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+
         <!-- Not exported: system broadcasts still reach it, and no other app can send our
              permission action and start a capture behind his back. -->
         <receiver

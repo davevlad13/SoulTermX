@@ -42,7 +42,10 @@ import com.soultechnologies.soultermx.radio.wardrive.CaptureVault
 import com.soultechnologies.soultermx.radio.wardrive.PcapSink
 import com.soultechnologies.soultermx.radio.wardrive.PmkidCapture
 import com.soultechnologies.soultermx.tools.Automation
+import com.soultechnologies.soultermx.tools.CaStore
 import com.soultechnologies.soultermx.tools.Connections
+import com.soultechnologies.soultermx.tools.DnsVpnService
+import com.soultechnologies.soultermx.tools.Har
 import com.soultechnologies.soultermx.tools.Crack
 import com.soultechnologies.soultermx.tools.ProxyCore
 import com.soultechnologies.soultermx.tools.RootCheck
@@ -1067,36 +1070,102 @@ private fun saveScripts(ctx: Context, list: List<Scripts.Script>) {
     scriptsPrefs(ctx).edit().putString("list", Scripts.encode(list)).apply()
 }
 
-/** Item 100, stage one: the proxy runs, and the card says exactly what it can and cannot see. */
+/**
+ * Item 100: the CA, the DNS tunnel, the proxy, the request list and the export.
+ *
+ * Every line on this card is something that was checked, and every limit is stated in his words:
+ * the tunnel carries DNS only, a user CA is ignored by most apps on Android 7 and later, and apps
+ * that pin their certificates stay encrypted whatever we do.
+ */
 @Composable
-fun ProxyCard() {
+fun ProxyCard(ctx: Context) {
     var on by remember { mutableStateOf(ProxyCore.running) }
-    var port by remember { mutableStateOf(ProxyCore.port) }
     var tick by remember { mutableStateOf(0) }
     var out by remember { mutableStateOf("") }
-    LaunchedEffect(on) { while (on) { delay(1500); tick++ } }
+    var caReady by remember { mutableStateOf(CaStore.exists(ctx)) }
+    var caInstalled by remember { mutableStateOf(false) }
+    var vpnOn by remember { mutableStateOf(DnsVpnService.running) }
+    var names by remember { mutableStateOf(DnsVpnService.recent(20)) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        caInstalled = withContext(Dispatchers.IO) { CaStore.installedInTrustStore(ctx) }
+    }
+    LaunchedEffect(on, vpnOn) {
+        while (on || vpnOn) {
+            delay(1500); tick++
+            names = DnsVpnService.recent(20)
+        }
+    }
     val hits = remember(tick, on) { ProxyCore.hits() }
 
-    PanelBox("بروكسي") {
+    PanelBox("مراقب الترافيك") {
+        Text("الشهادة", color = Mint, fontSize = Type.label)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                val m = CaStore.ensure(ctx)
+                caReady = m != null
+                out = if (m == null) "مقدرتش أعمل الشهادة" else "الشهادة اتعملت"
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text(if (caReady) "الشهادة موجودة" else "أنشئ الشهادة", fontSize = 11.sp) }
+            Button(onClick = {
+                val path = CaStore.exportToDownloads(ctx)
+                out = if (path == null) "مقدرتش أصدّرها" else "اتصدّرت في $path — ثبّتها من الإعدادات"
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("صدّرها", fontSize = 11.sp) }
+            Button(onClick = {
+                val i = android.content.Intent("android.settings.SECURITY_SETTINGS").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { ctx.startActivity(i) }.onFailure { out = "مقدرتش أفتح الإعدادات" }
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("إعدادات الشهادات", fontSize = 11.sp) }
+        }
+        Text(if (caInstalled) "الشهادة مثبتة في مخزن المستخدم ✓" else "الشهادة مش مثبتة في مخزن المستخدم — ثبّتها من الإعدادات وارجع.", color = if (caInstalled) Mint else Amber, fontSize = Type.meta)
+        Text(CaStore.removalNote(), color = Dim, fontSize = Type.meta)
+
+        Text("DNS", color = Mint, fontSize = Type.label, modifier = Modifier.padding(top = Space.s))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                val prep = android.net.VpnService.prepare(ctx)
+                if (prep != null) {
+                    prep.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { ctx.startActivity(prep) }.onFailure { out = "محتاج توافق على الـVPN" }
+                    out = "وافق على الـVPN وارجع، وبعدها شغّله تاني"
+                } else {
+                    DnsVpnService.start(ctx)
+                    vpnOn = true
+                    out = "بيسجل أسماء المواقع"
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = if (vpnOn) Amber else Mint)) {
+                Text(if (vpnOn) "شغال" else "شغّل تسجيل DNS", color = Ink, fontSize = 11.sp)
+            }
+            if (vpnOn) Button(onClick = { DnsVpnService.stop(ctx); vpnOn = false; out = "وقّف" }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) {
+                Text("وقّف", fontSize = 11.sp)
+            }
+        }
+        names.reversed().take(8).forEach { Text(it, color = Body, fontSize = Type.meta) }
+
+        Text("البروكسي", color = Mint, fontSize = Type.label, modifier = Modifier.padding(top = Space.s))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
                 if (on) { ProxyCore.stop(); on = false; out = "وقّف" }
                 else {
                     val p = ProxyCore.start(8888)
-                    on = p != null; port = p ?: 0
+                    on = p != null
                     out = if (p == null) "مش قادر أفتح البورت ٨٨٨٨" else "شغال على 127.0.0.1:8888"
                 }
             }, colors = ButtonDefaults.buttonColors(containerColor = if (on) Amber else Mint)) {
                 Text(if (on) "وقّف البروكسي" else "شغّل البروكسي", color = Ink, fontSize = 11.sp)
             }
-            if (on) Text("${hits.size} طلب", color = Body, fontSize = 10.sp)
+            Button(onClick = {
+                scope.launch {
+                    val path = withContext(Dispatchers.IO) { Har.write(File("/sdcard/SoulTermX"), ProxyCore.hits()) }
+                    out = if (path == null) "مقدرتش أكتب الملف" else "اتحفظ: $path"
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("صدّر HAR", fontSize = 11.sp) }
         }
-        hits.takeLast(10).reversed().forEach { h ->
-            Text(h.method + " " + h.host + h.path + (if (h.tunnel) " (نفق)" else ""), color = Mint, fontSize = 10.sp)
-            Text("${h.status} · ${Daily.humanBytes(h.bytes)} · ${h.ms}ms", color = Body, fontSize = 10.sp)
+        hits.takeLast(8).reversed().forEach { h ->
+            Text(h.method + " " + h.host + h.path + (if (h.tunnel) " (نفق)" else ""), color = Mint, fontSize = Type.meta)
+            Text("${h.status} · ${Daily.humanBytes(h.bytes)} · ${h.ms}ms", color = Body, fontSize = Type.meta)
         }
-        Text("المرحلة دي: HTTP عادي وCONNECT كنفق. مش بيفتح TLS، فالمحتوى جوه HTTPS مش ظاهر، والطلب بيتسجل كاسم موقع وحجم بس.", color = Amber, fontSize = 10.sp)
-        Text("مفيش VPN لسه: البروكسي بيشتغل بس لما حد يوجّه عليه. المرحلة الجاية هي VpnService والشهادة.", color = Dim, fontSize = 10.sp)
-        if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+
+        Text("الحدود بصراحة: الـVPN بيمسك DNS بس، مش كل الترافيك. والبروكسي بيمرر HTTP وCONNECT، ومش بيفتح TLS لسه، فمحتوى HTTPS مش ظاهر. وأي تطبيق مش واثق في شهادة المستخدم — وأغلب التطبيقات على أندرويد ٧ وطالع — هيفضل مشفر.", color = Amber, fontSize = Type.meta)
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = Type.body, modifier = Modifier.padding(top = Space.xs))
     }
 }
