@@ -45,6 +45,8 @@ import com.soultechnologies.soultermx.tools.Automation
 import com.soultechnologies.soultermx.tools.Crack
 import com.soultechnologies.soultermx.tools.LocalServer
 import com.soultechnologies.soultermx.tools.Mqtt
+import com.soultechnologies.soultermx.tools.Nfc
+import com.soultechnologies.soultermx.tools.Usage
 import com.soultechnologies.soultermx.tools.Places
 import com.soultechnologies.soultermx.tools.Daily
 import com.soultechnologies.soultermx.tools.Device
@@ -266,10 +268,10 @@ fun SmsCard(ctx: Context) {
 
 @Composable
 internal fun PanelBox(title: String, body: @Composable () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp)) {
-        Column(Modifier.fillMaxWidth().padding(10.dp)) {
-            Text(title, color = Mint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Column(Modifier.padding(top = 6.dp)) { body() }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(Space.corner)) {
+        Column(Modifier.fillMaxWidth().padding(Space.m)) {
+            Text(title, color = Mint, fontWeight = FontWeight.Bold, fontSize = Type.card)
+            Column(Modifier.padding(top = Space.s)) { body() }
         }
     }
 }
@@ -827,5 +829,77 @@ fun ClipboardCard(ctx: Context) {
         }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("انسخ", color = Ink, fontSize = 11.sp) }
         Text("أندرويد ١٠ بيمنع قراءة الحافظة من غير ما تكون فاتح التطبيق، وده اللي بيحصل هنا.", color = Dim, fontSize = 10.sp)
         if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Item 41: which apps he has used, behind the one permission that makes it readable. */
+@Composable
+fun UsageCard(ctx: Context) {
+    var granted by remember { mutableStateOf(Usage.hasAccess(ctx)) }
+    var apps by remember { mutableStateOf(listOf<Usage.App>()) }
+    var out by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    fun load() {
+        scope.launch {
+            granted = Usage.hasAccess(ctx)
+            apps = if (granted) withContext(Dispatchers.IO) { Usage.top(ctx) } else emptyList()
+            if (!granted) out = ""
+        }
+    }
+
+    LaunchedEffect(Unit) { load() }
+
+    PanelBox("استخدام التطبيقات") {
+        if (!granted) {
+            Text("محتاج إذن الوصول للاستخدام، ومن غير كده أندرويد ١٠ بيوريني التطبيق ده بس.", color = Amber, fontSize = 11.sp)
+            Button(onClick = {
+                val i = android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { ctx.startActivity(i) }.onFailure { out = "مقدرتش أفتح الإعدادات" }
+            }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("افتح الإعدادات", color = Ink, fontSize = 11.sp) }
+        } else {
+            Button(onClick = { load() }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("حدّث", fontSize = 11.sp) }
+            if (apps.isEmpty()) Text("مفيش استخدام مسجل في آخر ٢٤ ساعة", color = Dim, fontSize = 10.sp)
+            apps.forEach { a ->
+                Row {
+                    Text(a.pkg, color = Body, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    Text(Usage.human(a.ms), color = Mint, fontSize = 10.sp)
+                }
+            }
+        }
+        if (out.isNotBlank()) Text(out, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Item 97: NFC where the phone has it, and a plain line where it does not. */
+@Composable
+fun NfcCard(ctx: Context) {
+    var state by remember { mutableStateOf(Nfc.state(ctx)) }
+    var line by remember { mutableStateOf("") }
+    val activity = remember(ctx) { ctx as? android.app.Activity }
+
+    fun startReading() {
+        val adapter = android.nfc.NfcAdapter.getDefaultAdapter(ctx)
+        if (adapter == null || activity == null) { line = "مفيش NFC على الجهاز ده"; return }
+        runCatching {
+            adapter.enableReaderMode(activity, { tag ->
+                val id = Nfc.hex(tag.id)
+                val ndef = android.nfc.tech.Ndef.get(tag)
+                val text = Nfc.textOf(ndef?.cachedNdefMessage?.records?.firstOrNull())
+                line = "تاج $id" + if (text.isNullOrBlank()) "" else " · $text"
+            }, android.nfc.NfcAdapter.FLAG_READER_NFC_A or android.nfc.NfcAdapter.FLAG_READER_NFC_B or android.nfc.NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS, null)
+            line = "قرا… قرّب التاج من ضهر الموبايل"
+        }.onFailure { line = "مقدرتش أبدأ القراية" }
+    }
+
+    PanelBox("NFC") {
+        state = Nfc.state(ctx)
+        Text(state.reason, color = if (state.present && state.enabled) Mint else Amber, fontSize = 11.sp)
+        if (state.present && state.enabled) {
+            Button(onClick = { startReading() }, colors = ButtonDefaults.buttonColors(containerColor = PanelHi)) { Text("اقرا تاج", fontSize = 11.sp) }
+            Text("الكتابة على التاج مش هنا: محتاجة تاج قابل للكتابة وتأكيد بالنص، وهتتضاف لما يكون فيه تاج حقيقي في إيدك.", color = Dim, fontSize = 10.sp)
+        }
+        if (line.isNotBlank()) Text(line, color = Body, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }

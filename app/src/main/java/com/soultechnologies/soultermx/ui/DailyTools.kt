@@ -70,6 +70,8 @@ fun DailyToolsScreen() {
         item { PlacesCard(ctx) }
         item { DeviceCard(ctx) }
         item { ClipboardCard(ctx) }
+        item { UsageCard(ctx) }
+        item { NfcCard(ctx) }
         item { HomeNetworkCard() }
         item { CalcCard() }
         item { PasswordCard(onCopy = { clip.setText(AnnotatedString(it)) }) }
@@ -84,14 +86,7 @@ fun DailyToolsScreen() {
 }
 
 @Composable
-private fun Panel(title: String, body: @Composable () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp)) {
-        Column(Modifier.fillMaxWidth().padding(10.dp)) {
-            Text(title, color = Mint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Column(Modifier.padding(top = 6.dp)) { body() }
-        }
-    }
-}
+private fun Panel(title: String, body: @Composable () -> Unit) = PanelBox(title, body)
 
 @Composable
 private fun NetworkCard() {

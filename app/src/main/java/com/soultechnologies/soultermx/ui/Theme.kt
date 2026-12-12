@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.soultechnologies.soultermx.Env
 
@@ -141,4 +142,28 @@ fun SoulTheme(content: @Composable () -> Unit) {
         typography = type,
         content = content,
     )
+}
+
+/**
+ * One set of spacing, type and touch sizes for every card in the app.
+ *
+ * Cards take these instead of their own numbers, so a later visual pass changes one file and every
+ * screen moves with it. Material 3 already enforces a 48dp minimum touch target for its buttons;
+ * Space.touch is here for the rows that are tappable without being a Button.
+ */
+object Space {
+    val xs = 4.dp
+    val s = 6.dp
+    val m = 10.dp
+    val l = 16.dp
+    val touch = 48.dp
+    val corner = 10.dp
+}
+
+/** Type scale. Same three sizes the cards already used, now named once. */
+object Type {
+    val card = 13.sp
+    val label = 12.sp
+    val body = 11.sp
+    val meta = 10.sp
 }
