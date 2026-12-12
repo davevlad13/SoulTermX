@@ -33,6 +33,18 @@ object ProxyCore {
         private set
     private var server: ServerSocket? = null
     private val hits = Collections.synchronizedList(ArrayList<Hit>())
+    private val bodies = Collections.synchronizedList(ArrayList<Triple<String, String, String>>())
+
+    /** Off by default: the TLS half stays a switch until it is proven on the handset. */
+    @Volatile var tlsInspect = false
+    /** The CA the leaves are signed with, set by the card once it exists. */
+    @Volatile var ca: Ca.Material? = null
+    /** Test seam: lets a JVM test point the upstream at its own TLS server. */
+    @Volatile var upstreamContext: javax.net.ssl.SSLContext? = null
+    @Volatile var upstreamPortOverride: Int = 443
+
+    /** method, path, first bytes of the body for connections that really decrypted. */
+    fun bodies(): List<Triple<String, String, String>> = synchronized(bodies) { bodies.toList() }
 
     fun hits(): List<Hit> = synchronized(hits) { hits.toList() }
 
@@ -90,6 +102,22 @@ object ProxyCore {
                 val hostPort = target
                 val host = hostPort.substringBefore(':')
                 val p = hostPort.substringAfter(':', "443").toIntOrNull() ?: 443
+                val material = ca
+                if (tlsInspect && material != null) {
+                    out.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray()); out.flush()
+                    val r = runCatching {
+                        TlsMitm.handle(c, host, material, upstreamContext, 4096, if (upstreamPortOverride != 443) upstreamPortOverride else p)
+                    }.getOrNull()
+                    if (r != null) {
+                        synchronized(bodies) { if (bodies.size > 200) bodies.removeAt(0); bodies.add(Triple(r.method + " " + host + r.path, host, r.body)) }
+                        record(Hit(r.method, host, r.path, r.status, r.bytes, System.currentTimeMillis() - started, false))
+                        return
+                    }
+                    // Handshake did not complete. The 200 has already gone out, so the only honest
+                    // thing left is to close: the client sees a failed handshake, which is exactly
+                    // what "this app does not trust the CA" looks like.
+                    return
+                }
                 val upstream = runCatching { Socket().also { it.connect(InetSocketAddress(host, p), 8000) } }.getOrNull()
                 if (upstream == null) { out.write("HTTP/1.1 502 Bad Gateway\r\n\r\n".toByteArray()); out.flush(); return }
                 out.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray()); out.flush()

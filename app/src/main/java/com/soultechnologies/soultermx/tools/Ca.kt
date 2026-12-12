@@ -62,7 +62,9 @@ object Ca {
         val now = System.currentTimeMillis()
         val subject = X500Name("CN=$host")
         val builder = JcaX509v3CertificateBuilder(
-            X500Name(ca.cert.subjectX500Principal.name),
+            // The issuer must be the CA's own subject as it is encoded, not re-typed from a string:
+            // a re-typed DN can differ in RDN order, and a PKCS12 chain then refuses to load.
+            X500Name.getInstance(ca.cert.subjectX500Principal.encoded),
             BigInteger.valueOf(now + host.hashCode()),
             Date(now - 24L * 60 * 60 * 1000),
             Date(now + days * 24L * 60 * 60 * 1000),
