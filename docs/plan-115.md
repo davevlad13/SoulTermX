@@ -137,3 +137,36 @@ Excluded for good: 55-60 (his category 5), 80 (deactivation), and 108/110/112/11
 113. Local web dashboard
 114. File server SMB/FTP
 115. Full backup/restore
+
+---
+
+## What cannot be done honestly on this handset
+
+One line each: the reason, and what would make it possible. Nothing here is faked or skipped
+silently; the rest of the list is built and shipped.
+
+- **28 Wake word** — Android 10 stops background microphone capture and there is no on-device
+  wake-word model in the APK. Possible with a bundled keyword-spotting model plus a foreground
+  microphone service, at a battery cost he would feel every day.
+- **41 running_apps / kill_app** — API 29 returns only this app's own processes, and killing
+  another app needs root. Possible with root or a system signature.
+- **45 OCR half** — the camera capture works; the OCR engine (ML Kit) arrives through Google Play
+  services, which this phone does not have. Possible by bundling a recognizer (tesseract or the
+  bundled ML Kit dependency), which adds roughly 15-30 MB.
+- **86 WPS pin testing** — needs monitor mode and frame injection; the RT3070 path here only
+  listens. Possible with a driver and adapter that allow injection, or with root.
+- **97 NFC read/write** — the Redmi Note 7 has no NFC radio. Possible only on a handset with NFC.
+- **100 Traffic interception of other apps** — a VpnService could do it without root, but it means
+  building a capture VPN and installing a user CA on his phone. Possible if he agrees to the CA
+  install; it is a project, not a screen.
+- **101 Frida** — frida-server needs root. Without it, only repackaging the target APK, which
+  changes the app under test. Possible with root.
+- **32 Tablet layout** — possible in Compose, but there is no tablet here to see it on, so it would
+  ship unseen. Possible the day he has a device to look at it on.
+- **68 Offline map of sightings / 65 cell tower map** — real map tiles or a tower database mean a
+  download; offline, this can only be a coordinate plot of his own sightings. Possible as a plot
+  now, or as a real map with a tile pack or an OpenCellID key.
+
+Correction to my own earlier list: **40 cpu_mem / top is viable** — /proc/meminfo and /proc/stat are
+readable without root, and only per-app CPU of other apps is not. It goes in the build list, not
+here.
