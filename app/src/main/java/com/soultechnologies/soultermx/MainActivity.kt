@@ -25,12 +25,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.soultechnologies.soultermx.control.Control
 import com.soultechnologies.soultermx.mind.Engine
@@ -78,19 +81,31 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * The seven tabs, with one monochrome glyph set.
+ *
+ * They used to be emoji: four drawing styles, full colour, and one of them a plain block, so the bar
+ * looked assembled from different apps. These are text glyphs from the same font at the same weight,
+ * tinted by the theme, which is what "understated and consistent" means here.
+ */
 internal val TABS = listOf(
-    "المحادثة" to "💬",
-    "الراديو" to "📡",
-    "المهارات" to "🧠",
-    "السجل" to "🧾",
-    "الأدوات" to "🛠",
+    "المحادثة" to "✉",
+    "الراديو" to "◉",
+    "المهارات" to "✦",
+    "السجل" to "≡",
+    "الأدوات" to "▦",
     "الطرفية" to "▮",
     "التحكم" to "⚙",
 )
 
 @Composable
 private fun AppRoot() {
-    var tab by remember { mutableStateOf(0) }
+    // The tab is saved, not just remembered: a rotation used to drop him back on Chat, and a tab
+    // that forgets itself is the same class of bug as a screen that forgets its place.
+    var tab by rememberSaveable { mutableStateOf(0) }
+    // Each tab keeps its own remembered state (subtab, filters, open item, scroll) while it is off
+    // screen, so coming back lands him where he was instead of at the top of a reset screen.
+    val tabState = rememberSaveableStateHolder()
     val ctx = LocalContext.current
     // One place shows what any screen wants to say, so a failure cannot scroll past unseen in a
     // list that is already moving.
@@ -142,7 +157,7 @@ private fun AppRoot() {
                         NavigationBarItem(
                             selected = tab == i,
                             onClick = { tab = i },
-                            icon = { Text(icon) },
+                            icon = { Text(icon, fontSize = 16.sp, color = if (tab == i) com.soultechnologies.soultermx.ui.Ink else com.soultechnologies.soultermx.ui.Dim) },
                             label = { Text(label) },
                         )
                     }
@@ -157,7 +172,7 @@ private fun AppRoot() {
                     NavigationRailItem(
                         selected = tab == i,
                         onClick = { tab = i },
-                        icon = { Text(icon) },
+                        icon = { Text(icon, fontSize = 16.sp, color = if (tab == i) com.soultechnologies.soultermx.ui.Ink else com.soultechnologies.soultermx.ui.Dim) },
                         label = { Text(label) },
                     )
                 }
@@ -166,14 +181,16 @@ private fun AppRoot() {
         Column(Modifier.weight(1f).fillMaxSize().background(com.soultechnologies.soultermx.ui.Ink)) {
             BrandHeader()
             Box(Modifier.weight(1f).fillMaxSize()) {
-                when (tab) {
-                    0 -> ChatScreen()
-                    1 -> RadioScreen(onOpenTerminal = { tab = 5 })
-                    2 -> SkillsScreen()
-                    3 -> LogScreen()
-                    4 -> ToolsScreen()
-                    5 -> TermScreen()
-                    else -> ControlScreen()
+                tabState.SaveableStateProvider(tab) {
+                    when (tab) {
+                        0 -> ChatScreen()
+                        1 -> RadioScreen(onOpenTerminal = { tab = 5 })
+                        2 -> SkillsScreen()
+                        3 -> LogScreen()
+                        4 -> ToolsScreen()
+                        5 -> TermScreen()
+                        else -> ControlScreen()
+                    }
                 }
             }
         }
