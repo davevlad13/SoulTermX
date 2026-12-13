@@ -10,6 +10,12 @@ object PmkidCapture {
         val kind: Int = 1, val hashline: String? = null
     )
 
+    /**
+     * Everything captured this run, oldest first. The live list is drained by the screen; this one
+     * is kept so the vault can save the whole session without stealing rows from the display.
+     */
+    val history = java.util.Collections.synchronizedList(ArrayList<Hit>())
+
     private val seen = HashSet<String>()
     private val pending = ConcurrentLinkedQueue<Hit>()
     @Volatile var total = 0; private set
@@ -92,7 +98,9 @@ object PmkidCapture {
                             val essidHex = (ssid ?: "").toByteArray(Charsets.UTF_8).joinToString("") { "%02x".format(it) }
 
                             val line = "WPA*02*$micHex*${ap.replace(":", "")}*${sta.replace(":", "")}*$essidHex*${m1.anonce}*$eapolHex*00"
-                            pending.add(Hit(micHex, ap, sta, ssid, ch, rssi, now, kind = 2, hashline = line))
+                            val hs = Hit(micHex, ap, sta, ssid, ch, rssi, now, kind = 2, hashline = line)
+                            pending.add(hs)
+                            history.add(hs)
                             handshakes++
                             m1cache.remove(pairKey)
                             BeastDiag.log("★ HANDSHAKE captured (M1+M2) — ${ssid ?: "<hidden>"} ($ap) ch$ch")
@@ -114,7 +122,9 @@ object PmkidCapture {
                     val pmkid = sb.toString()
                     synchronized(seen) { if (!seen.add(pmkid)) return }
                     val ssid = runCatching { ssidFor(ap) }.getOrNull()
-                    pending.add(Hit(pmkid, ap, sta, ssid, ch, rssi, now))
+                    val hit = Hit(pmkid, ap, sta, ssid, ch, rssi, now)
+                    pending.add(hit)
+                    history.add(hit)
                     total++
                     BeastDiag.log("★ PMKID captured — ${ssid ?: "<hidden>"} ($ap) ch$ch")
                     return

@@ -1,0 +1,351 @@
+usage: pwn [-h] {asm,checksec,constgrep,cyclic,debug,disasm,disablenx,elfdiff,elfpatch,errno,hex,libcdb,phd,pwnstrip,scramble,shellcraft,template,unhex,update,version} ...
+
+Pwntools Command-line Interface
+
+positional arguments:
+  {asm,checksec,constgrep,cyclic,debug,disasm,disablenx,elfdiff,elfpatch,errno,hex,libcdb,phd,pwnstrip,scramble,shellcraft,template,unhex,update,version}
+    asm                 Assemble shellcode into bytes
+    checksec            Check binary security settings
+    constgrep           Looking up constants from header files. Example: constgrep -c freebsd -m ^PROT_ '3 + 4'
+    cyclic              Cyclic pattern creator/finder
+    debug               Debug a binary in GDB
+    disasm              Disassemble bytes into text format
+    disablenx           Disable NX for an ELF binary
+    elfdiff             Compare two ELF files
+    elfpatch            Patch an ELF file
+    errno               Prints out error messages
+    hex                 Hex-encodes data provided on the command line or stdin
+    libcdb              Print various information about a libc binary
+    phd                 Pretty hex dump
+    pwnstrip            Strip binaries for CTF usage
+    scramble            Shellcode encoder
+    shellcraft          Microwave shellcode -- Easy, fast and delicious
+    template            Generate an exploit template
+    unhex               Decodes hex-encoded data provided on the command line or via stdin.
+    update              Check for pwntools updates
+    version             Pwntools version
+
+options:
+  -h, --help            show this help message and exit
+
+usage: pwn asm [-h] [-f {raw,hex,string,elf}] [-o file] [-c context] [-v AVOID] [-n] [-z] [-d] [-e ENCODER] [-i INFILE] [-r] [line ...]
+
+Assemble shellcode into bytes
+
+positional arguments:
+  line                  Lines to assemble. If none are supplied, use stdin
+
+options:
+  -h, --help            show this help message and exit
+  -f {raw,hex,string,elf}, --format {raw,hex,string,elf}
+                        Output format (defaults to hex for ttys, otherwise raw)
+  -o file, --output file
+                        Output file (defaults to stdout)
+  -c context, --context context
+                        The os/architecture/endianness/bits the shellcode will run in (default: linux/i386), choose from: ['16', '32', '64', 'baremetal', 'freebsd', 'windows', 'android', 'darwin',
+                        'linux', 'cgc', 'powerpc64', 'aarch64', 'powerpc', 'riscv32', 'riscv64', 'sparc64', 'mips64', 'msp430', 'alpha', 'amd64', 'sparc', 'thumb', 'cris', 'i386', 'ia64', 'm68k',
+                        'mips', 's390', 'none', 'avr', 'arm', 'vax', 'little', 'big', 'be', 'eb', 'le', 'el']
+  -v AVOID, --avoid AVOID
+                        Encode the shellcode to avoid the listed bytes (provided as hex)
+  -n, --newline         Encode the shellcode to avoid newlines
+  -z, --zero            Encode the shellcode to avoid NULL bytes
+  -d, --debug           Debug the shellcode with GDB
+  -e ENCODER, --encoder ENCODER
+                        Specific encoder to use
+  -i INFILE, --infile INFILE
+                        Specify input file
+  -r, --run             Run output
+
+usage: pwn checksec [-h] [--file [elf ...]] [elf ...]
+
+Check binary security settings
+
+positional arguments:
+  elf               Files to check
+
+options:
+  -h, --help        show this help message and exit
+  --file [elf ...]  File to check (for compatibility with checksec.sh)
+
+usage: pwn constgrep [-h] [-e] [-i] [-m] [-c arch_or_os] regex [constant]
+
+Looking up constants from header files.
+
+Example: constgrep -c freebsd -m  ^PROT_ '3 + 4'
+
+positional arguments:
+  regex                 The regex matching constant you want to find
+  constant              The constant to find
+
+options:
+  -h, --help            show this help message and exit
+  -e, --exact           Do an exact match for a constant instead of searching for a regex
+  -i, --case-insensitive
+                        Search case insensitive
+  -m, --mask-mode       Instead of searching for a specific constant value, search for values not containing strictly less bits that the given value.
+  -c arch_or_os, --context arch_or_os
+                        The os/architecture/endianness/bits the shellcode will run in (default: linux/i386), choose from: ['16', '32', '64', 'baremetal', 'freebsd', 'windows', 'android', 'darwin',
+                        'linux', 'cgc', 'powerpc64', 'aarch64', 'powerpc', 'riscv32', 'riscv64', 'sparc64', 'mips64', 'msp430', 'alpha', 'amd64', 'sparc', 'thumb', 'cris', 'i386', 'ia64', 'm68k',
+                        'mips', 's390', 'none', 'avr', 'arm', 'vax', 'little', 'big', 'be', 'eb', 'le', 'el']
+
+usage: pwn cyclic [-h] [-a alphabet] [-n length] [-c context] [-l lookup_value | count]
+
+Cyclic pattern creator/finder
+
+positional arguments:
+  count                 Number of characters to print
+
+options:
+  -h, --help            show this help message and exit
+  -a alphabet, --alphabet alphabet
+                        The alphabet to use in the cyclic pattern (defaults to all lower case letters)
+  -n length, --length length
+                        Size of the unique subsequences (defaults to 4).
+  -c context, --context context
+                        The os/architecture/endianness/bits the shellcode will run in (default: linux/i386), choose from: ['16', '32', '64', 'baremetal', 'freebsd', 'windows', 'android', 'darwin',
+                        'linux', 'cgc', 'powerpc64', 'aarch64', 'powerpc', 'riscv32', 'riscv64', 'sparc64', 'mips64', 'msp430', 'alpha', 'amd64', 'sparc', 'thumb', 'cris', 'i386', 'ia64', 'm68k',
+                        'mips', 's390', 'none', 'avr', 'arm', 'vax', 'little', 'big', 'be', 'eb', 'le', 'el']
+  -l lookup_value, -o lookup_value, --offset lookup_value, --lookup lookup_value
+                        Do a lookup instead printing the alphabet
+
+usage: pwn debug [-h] [-x GDBSCRIPT] [--pid PID] [-c context] [--exec EXECUTABLE] [--process PROCESS_NAME] [--sysroot SYSROOT]
+
+Debug a binary in GDB
+
+options:
+  -h, --help            show this help message and exit
+  -x GDBSCRIPT          Execute GDB commands from this file.
+  --pid PID             PID to attach to
+  -c context, --context context
+                        The os/architecture/endianness/bits the shellcode will run in (default: linux/i386), choose from: ['16', '32', '64', 'baremetal', 'freebsd', 'windows', 'android', 'darwin',
+                        'linux', 'cgc', 'powerpc64', 'aarch64', 'powerpc', 'riscv32', 'riscv64', 'sparc64', 'mips64', 'msp430', 'alpha', 'amd64', 'sparc', 'thumb', 'cris', 'i386', 'ia64', 'm68k',
+                        'mips', 's390', 'none', 'avr', 'arm', 'vax', 'little', 'big', 'be', 'eb', 'le', 'el']
+  --exec EXECUTABLE     File to debug
+  --process PROCESS_NAME
+                        Name of the process to attach to (e.g. "bash")
+  --sysroot SYSROOT     GDB sysroot path
+
+usage: pwn disablenx [-h] elf [elf ...]
+
+Disable NX for an ELF binary
+
+positional arguments:
+  elf         Files to check
+
+options:
+  -h, --help  show this help message and exit
+
+usage: pwn disasm [-h] [-c arch_or_os] [-a address] [--color] [--no-color] [hex ...]
+
+Disassemble bytes into text format
+
+positional arguments:
+  hex                   Hex-string to disassemble. If none are supplied, then it uses stdin in non-hex mode.
+
+options:
+  -h, --help            show this help message and exit
+  -c arch_or_os, --context arch_or_os
+                        The os/architecture/endianness/bits the shellcode will run in (default: linux/i386), choose from: ['16', '32', '64', 'baremetal', 'freebsd', 'windows', 'android', 'darwin',
+                        'linux', 'cgc', 'powerpc64', 'aarch64', 'powerpc', 'riscv32', 'riscv64', 'sparc64', 'mips64', 'msp430', 'alpha', 'amd64', 'sparc', 'thumb', 'cris', 'i386', 'ia64', 'm68k',
+                        'mips', 's390', 'none', 'avr', 'arm', 'vax', 'little', 'big', 'be', 'eb', 'le', 'el']
+  -a address, --address address
+                        Base address
+  --color               Color output
+  --no-color            Disable color output
+
+usage: pwn elfdiff [-h] a b
+
+Compare two ELF files
+
+positional arguments:
+  a
+  b
+
+options:
+  -h, --help  show this help message and exit
+
+usage: pwn elfpatch [-h] elf offset bytes
+
+Patch an ELF file
+
+positional arguments:
+  elf         File to patch
+  offset      Offset to patch in virtual address (hex encoded)
+  bytes       Bytes to patch (hex encoded)
+
+options:
+  -h, --help  show this help message and exit
+
+usage: pwn errno [-h] error
+
+Prints out error messages
+
+positional arguments:
+  error       Error message or value
+
+options:
+  -h, --help  show this help message and exit
+
+usage: pwn hex [-h] [-p prefix] [-s separator] [data ...]
+
+Hex-encodes data provided on the command line or stdin
+
+positional arguments:
+  data                  Data to convert into hex
+
+options:
+  -h, --help            show this help message and exit
+  -p prefix, --prefix prefix
+                        Insert a prefix before each byte
+  -s separator, --separator separator
+                        Add a separator between each byte
+
+usage: pwn libcdb [-h] {lookup,hash,file,fetch} ...
+
+Print various information about a libc binary
+
+positional arguments:
+  {lookup,hash,file,fetch}
+    lookup              Lookup a libc version by function offsets
+    hash                Display information of a libc version given an unique hash
+    file                Dump information about a libc binary
+    fetch               Fetch libc database
+
+options:
+  -h, --help            show this help message and exit
+
+usage: pwn phd [-h] [-w WIDTH] [-l [HIGHLIGHT ...]] [-s SKIP] [-c COUNT] [-o OFFSET] [--color [{always,never,auto}]] [file]
+
+Pretty hex dump
+
+positional arguments:
+  file                  File to hexdump. Reads from stdin if missing.
+
+options:
+  -h, --help            show this help message and exit
+  -w WIDTH, --width WIDTH
+                        Number of bytes per line.
+  -l [HIGHLIGHT ...], --highlight [HIGHLIGHT ...]
+                        Byte to highlight.
+  -s SKIP, --skip SKIP  Skip this many initial bytes.
+  -c COUNT, --count COUNT
+                        Only show this many bytes.
+  -o OFFSET, --offset OFFSET
+                        Addresses in left hand column starts at this address.
+  --color [{always,never,auto}]
+                        Colorize the output. When 'auto' output is colorized exactly when stdout is a TTY. Default is 'auto'.
+
+usage: pwn pwnstrip [-h] [-b] [-p FUNCTION] [-o OUTPUT] file
+
+Strip binaries for CTF usage
+
+positional arguments:
+  file
+
+options:
+  -h, --help            show this help message and exit
+  -o OUTPUT, --output OUTPUT
+
+actions:
+  -b, --build-id        Strip build ID
+  -p FUNCTION, --patch FUNCTION
+                        Patch function
+
+usage: pwn scramble [-h] [-f {raw,hex,string,elf}] [-o file] [-c context] [-p] [-v AVOID] [-n] [-z] [-d]
+
+Shellcode encoder
+
+options:
+  -h, --help            show this help message and exit
+  -f {raw,hex,string,elf}, --format {raw,hex,string,elf}
+                        Output format (defaults to hex for ttys, otherwise raw)
+  -o file, --output file
+                        Output file (defaults to stdout)
+  -c context, --context context
+                        The os/architecture/endianness/bits the shellcode will run in (default: linux/i386), choose from: ['16', '32', '64', 'baremetal', 'freebsd', 'windows', 'android', 'darwin',
+                        'linux', 'cgc', 'powerpc64', 'aarch64', 'powerpc', 'riscv32', 'riscv64', 'sparc64', 'mips64', 'msp430', 'alpha', 'amd64', 'sparc', 'thumb', 'cris', 'i386', 'ia64', 'm68k',
+                        'mips', 's390', 'none', 'avr', 'arm', 'vax', 'little', 'big', 'be', 'eb', 'le', 'el']
+  -p, --alphanumeric    Encode the shellcode with an alphanumeric encoder
+  -v AVOID, --avoid AVOID
+                        Encode the shellcode to avoid the listed bytes
+  -n, --newline         Encode the shellcode to avoid newlines
+  -z, --zero            Encode the shellcode to avoid NULL bytes
+  -d, --debug           Debug the shellcode with GDB
+
+usage: pwn shellcraft [-h] [-?] [-o file] [-f format] [-d] [--delim DELIM] [-b] [-a] [-v AVOID] [-n] [-z] [-r] [--color] [--no-color] [--syscalls] [--address ADDRESS] [-l] [-s] [shellcode ...]
+
+Microwave shellcode -- Easy, fast and delicious
+
+positional arguments:
+  shellcode             The shellcodes you want. shellcode [args ...] [+ shellcode [args ...]]
+
+options:
+  -h, --help            show this help message and exit
+  -?, --show            Show shellcode documentation
+  -o file, --out file   Output file (default: stdout)
+  -f format, --format format
+                        Output format (default: hex), choose from {e}lf, {r}aw, {s}tring, {c}-style array, {h}ex string, hex{i}i, {a}ssembly code, {p}reprocssed code, escape{d} hex string
+  -d, --debug           Debug the shellcode with GDB
+  --delim DELIM         Set the delimiter between multilple shellcodes
+  -b, --before          Insert a debug trap before the code
+  -a, --after           Insert a debug trap after the code
+  -v AVOID, --avoid AVOID
+                        Encode the shellcode to avoid the listed bytes
+  -n, --newline         Encode the shellcode to avoid newlines
+  -z, --zero            Encode the shellcode to avoid NULL bytes
+  -r, --run             Run output
+  --color               Color output
+  --no-color            Disable color output
+  --syscalls            List syscalls
+  --address ADDRESS     Load address
+  -l, --list            List available shellcodes, optionally provide a filter
+  -s, --shared          Generated ELF is a shared library
+
+usage: pwn template [-h] [--host HOST] [--port PORT] [--user USER] [--pass PASSWORD] [--libc LIBC] [--path PATH] [--quiet] [--color {never,always,auto}] [--template TEMPLATE] [--no-auto] [exe]
+
+Generate an exploit template. If no arguments are given, the current directory is searched for an executable binary and libc. If only one binary is found, it is assumed to be the challenge binary.
+
+positional arguments:
+  exe                   Target binary. If not given, the current directory is searched for an executable binary.
+
+options:
+  -h, --help            show this help message and exit
+  --host HOST           Remote host / SSH server
+  --port PORT           Remote port / SSH port
+  --user USER           SSH Username
+  --pass PASSWORD, --password PASSWORD
+                        SSH Password
+  --libc LIBC           Path to libc binary to use. If not given, the current directory is searched for a libc binary.
+  --path PATH           Remote path of file on SSH server
+  --quiet               Less verbose template comments
+  --color {never,always,auto}
+                        Print the output in color
+  --template TEMPLATE   Path to a custom template. Tries to use '~/.config/pwntools/templates/pwnup.mako', if it exists. Check '/tmp/toolkit/.venv/lib/python3.10/site-
+                        packages/pwnlib/data/templates/pwnup.mako' for the default template shipped with pwntools.
+  --no-auto             Do not automatically detect missing binaries
+
+usage: pwn unhex [-h] [hex ...]
+
+Decodes hex-encoded data provided on the command line or via stdin.
+
+positional arguments:
+  hex         Hex bytes to decode
+
+options:
+  -h, --help  show this help message and exit
+
+usage: pwn update [-h] [--install] [--pre]
+
+Check for pwntools updates
+
+options:
+  -h, --help  show this help message and exit
+  --install   Install the update automatically.
+  --pre       Check for pre-releases.
+
+usage: pwn version [-h]
+
+Pwntools version
+
+options:
+  -h, --help  show this help message and exit

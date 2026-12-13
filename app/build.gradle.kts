@@ -14,8 +14,20 @@ android {
         // targetSdk 28 on purpose: the mind executes binaries and shell tools from app storage,
         // which Android 10+ blocks for targetSdk >= 29. Same trick Termux and SoulTerm use.
         targetSdk = 28
-        versionCode = 1
-        versionName = "1.0.0"
+        // 4 / 1.0.3: the terminal on a real pty. Bumped every release so it installs in place.
+        versionCode = 49
+        versionName = "1.1.0"
+        // Baked at build time from the RUNNER_TOKEN environment variable, which CI fills from a
+        // repository secret. Empty in every local build and in the repo, and empty is fine: the
+        // app says so at the moment the runner is used, because a missing token must never block a
+        // model delivery. The value never appears on a command line.
+        val runnerToken: String = System.getenv("RUNNER_TOKEN") ?: ""
+        buildConfigField("String", "RUNNER_TOKEN", "\"$runnerToken\"")
+        // The model download token: fine-grained, this repository only, Contents read only. Baked
+        // the same way as the runner token, and empty is fine: RemoteToken falls back to the
+        // runner token so a build with no narrow secret still fetches its own weights.
+        val modelToken: String = System.getenv("GH_MODEL_TOKEN") ?: ""
+        buildConfigField("String", "GH_MODEL_TOKEN", "\"$modelToken\"")
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {
@@ -33,7 +45,11 @@ android {
     }
 
     androidResources { noCompress += listOf("bin", "gguf") }
-    buildFeatures { compose = true }
+    // BuildConfig carries the runner token so a build can ship it without him pasting anything.
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
 
     compileOptions {
@@ -43,6 +59,11 @@ android {
     kotlinOptions { jvmTarget = "17" }
 
     packaging {
+        // BouncyCastle ships the same OSGI manifest three times; the certificate code does not
+        // need any of them, so the duplicates are excluded rather than merged.
+        resources {
+            excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/versions/9/module-info.class")
+        }
         jniLibs {
             // Diagnostic build: do not extract the native libraries. The installer then has no
             // staging/extraction step, and the loader maps the .so straight out of the APK.
@@ -69,16 +90,39 @@ android {
     signingConfigs {
         create("soul") {
             storeFile = file("soultermx.keystore")
-            storePassword = "soultermx123"
+            // The password comes from SOULTERMX_STORE_PASS (environment first, then a gradle
+            // property) so it does not have to sit in the file. The fallback is the value every
+            // build so far used: the same key must keep signing, because a new key would make him
+            // uninstall and lose his data.
+            val storePass: String = System.getenv("SOULTERMX_STORE_PASS")
+                ?: (project.findProperty("SOULTERMX_STORE_PASS") as String?)
+                ?: "soultermx123"
+            storePassword = storePass
             keyAlias = "soultermx"
-            keyPassword = "soultermx123"
+            keyPassword = storePass
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
         }
     }
 
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        // The screenshot test reads the corpus assets, so the unit test JVM needs them.
+        unitTests.isIncludeAndroidResources = true
+        // The 342-tool library makes the corpus tests read the whole index, and the default test
+        // JVM died with OutOfMemoryError on the first run that did so. 2 GB is for the test JVM
+        // only; the app on the phone is untouched.
+        unitTests.all {
+            it.maxHeapSize = "2g"
+            // Name the test in the log as it starts: the corpus tests died with OutOfMemoryError
+            // and the default report says only "Test worker", which is no use in CI.
+            it.testLogging {
+                events("started", "failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
+        }
+    }
 
     lint {
         disable += setOf("SdCardPath", "ExpiredTargetSdkVersion", "ChromeOsAbiSupport", "GradleDependency")
@@ -98,6 +142,11 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+    implementation("org.bouncycastle:bcutil-jdk18on:1.78.1")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.2")
     implementation(platform("androidx.compose:compose-bom:2024.06.00"))
@@ -111,4 +160,13 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+
+    // Renders the library screen on the JVM so the picture can be looked at without an emulator.
+    // Robolectric draws with the real graphics stack; the emulator route needs KVM, and the CI
+    // runners here do not have a usable /dev/kvm.
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

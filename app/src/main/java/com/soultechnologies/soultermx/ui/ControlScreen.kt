@@ -28,6 +28,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,8 +48,11 @@ import com.soultechnologies.soultermx.Env
 import com.soultechnologies.soultermx.MindService
 import com.soultechnologies.soultermx.control.Control
 import com.soultechnologies.soultermx.control.Profile
+import com.soultechnologies.soultermx.control.talkerNoticeNeeded
 import com.soultechnologies.soultermx.memory.MindDb
 import com.soultechnologies.soultermx.mind.Engine
+import com.soultechnologies.soultermx.mind.Escalate
+import com.soultechnologies.soultermx.mind.Lang
 import com.soultechnologies.soultermx.mind.Models
 import com.soultechnologies.soultermx.radio.RadioMemory
 import com.soultechnologies.soultermx.sleep.Sleep
@@ -98,6 +102,15 @@ fun ControlScreen() {
                 if (msg.isNotBlank()) Text(msg, color = Amber, fontSize = 10.sp)
             }
 
+            // ---- a line, not a switch: the interface is Arabic, the mind is English and fixed ----
+            Section("اللغة") {
+                Text(
+                    "الواجهة عربي. العقل شغال إنجليزي وثابت كده: البرومبت والأمثلة والقواعد كلها إنجليزي، " +
+                        "ومفيش حاجة هنا بتغيّر لغة العقل.",
+                    color = Dim, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+
             if (tab == 0) MindTab(p, ::reload) else AppTab(p, ::reload, scope, ctx, { msg = it })
 
             Text(
@@ -111,7 +124,7 @@ fun ControlScreen() {
 
 @Composable
 private fun MindTab(p: Profile, reload: () -> Unit) {
-    Section("شخصية العقل (system prompt)") {
+    Section("شخصية العقل (البرومبت)") {
         OutlinedTextField(
             value = p.systemPrompt,
             onValueChange = { v -> Control.editActive { it.copy(systemPrompt = v) }; reload() },
@@ -133,7 +146,7 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
         for (t in Tools.all) {
             Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(t.titleAr, color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                    Text(t.titleAr, color = Body, fontSize = 12.sp)
                     Text(t.name + if (t.writes) " · بيكتب" else "", color = Dim, fontSize = 9.sp)
                 }
                 Switch(
@@ -150,21 +163,68 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
     }
 
     Section("الحدود") {
+        // Asked once, then never again, and only when the budget is not the scored one: the app
+        // says what it wants and why instead of changing his setting quietly.
+        if (talkerNoticeNeeded(Control.talkerNoticeDone(), p.talkerMaxTokens)) {
+            Column(
+                Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(12.dp)).padding(10.dp)
+            ) {
+                Text(
+                    "الموديل اتقاس على ${Control.TRAINED_TALKER_TOKENS} توكن للرد، والبروفايل ده على ${p.talkerMaxTokens}. أظبطه على ${Control.TRAINED_TALKER_TOKENS}؟",
+                    color = Body, fontSize = 12.sp, lineHeight = 17.sp,
+                )
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        Control.setTalkerTokens(Control.TRAINED_TALKER_TOKENS)
+                        Control.finishTalkerNotice()
+                        reload()
+                    }) { Text("ظبطها ${Control.TRAINED_TALKER_TOKENS}", fontSize = 12.sp) }
+                    TextButton(onClick = { Control.finishTalkerNotice(); reload() }) {
+                        Text("سيبها زي ما هي", color = Dim, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
         LimitSlider("أقصى توكنز للراوتر", p.routerMaxTokens.toFloat(), 32f..200f) { v ->
             Control.editActive { it.copy(routerMaxTokens = v.toInt()) }; reload()
         }
         LimitSlider("أقصى توكنز للرد", p.talkerMaxTokens.toFloat(), 64f..600f) { v ->
-            Control.editActive { it.copy(talkerMaxTokens = v.toInt()) }; reload()
+            Control.setTalkerTokens(v.toInt()); reload()
         }
         LimitSlider("الحرارة (temp)", p.temp, 0f..1f) { v -> Control.editActive { it.copy(temp = v) }; reload() }
-        LimitSlider("top-k", p.topK.toFloat(), 1f..100f) { v -> Control.editActive { it.copy(topK = v.toInt()) }; reload() }
+        LimitSlider("أعلى k", p.topK.toFloat(), 1f..100f) { v -> Control.editActive { it.copy(topK = v.toInt()) }; reload() }
         LimitSlider("مدة المسح (ثانية)", p.scanSeconds.toFloat(), 5f..60f) { v ->
             Control.editActive { it.copy(scanSeconds = v.toInt()) }; reload()
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("العقل يشرح نتيجة الأداة بكلامه", color = Color(0xFFE8EDF9), fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Text("العقل يشرح نتيجة الأداة بكلامه", color = Body, fontSize = 12.sp, modifier = Modifier.weight(1f))
             Switch(checked = p.narrateResults, onCheckedChange = { on ->
                 Control.editActive { it.copy(narrateResults = on) }; reload()
+            })
+        }
+        // The tap before a command. Level 0 is his own rule and the shipped default; the other two
+        // are here because he asked for them, and nothing moves without him tapping one.
+        Text("قبل ما ينفّذ", color = Color(0xFFE8EDF9), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        for ((level, label) in listOf(
+            Control.ASK_ALWAYS to "يسألني قبل كل أمر — حتى القراءة (الافتراضي)",
+            Control.ASK_WRITES to "يسألني بس قبل اللي بيغيّر أو بيبعت",
+            Control.ASK_NEVER to "ينفّذ على طول ويسجّل في السجل",
+        )) {
+            TextButton(onClick = { Control.editActive { it.copy(askLevel = level) }; reload() }) {
+                Text(
+                    (if (p.askLevel == level) "✔ " else "• ") + label,
+                    color = if (p.askLevel == level) Mint else Dim,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("الوضع الصامت", color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                Text("مش هيتكلم ومش هيشرح نتيجة الأداة بكلامه: الرد نص بس", color = Dim, fontSize = 9.sp)
+            }
+            Switch(checked = p.silentMode, onCheckedChange = { on ->
+                Control.editActive { it.copy(silentMode = on) }; reload()
             })
         }
     }
@@ -176,10 +236,13 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
             val bundled = m.assetName.isNotBlank()
             val installed = bundled || Models.installed(m) != null
             val active = Models.selected == m.id
+            // Selected is not the same as loaded: the model in the RAM right now is the one
+            // Engine holds, and switching is only real once that handle has moved.
+            val loaded = Engine.ready && Engine.loadedFile == Models.fileOf(m).path
             Column(
                 Modifier.fillMaxWidth().background(if (active) PanelHi else Panel, RoundedCornerShape(12.dp)).padding(10.dp)
             ) {
-                Text(m.displayName, color = if (active) Mint else Color(0xFFE8EDF9), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(m.displayName, color = if (active) Mint else Body, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Text("${m.bytes / 1048576} ميجا · ${m.note}", color = Dim, fontSize = 10.sp, lineHeight = 15.sp)
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!installed) {
@@ -196,7 +259,16 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
                                 reload()
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = if (active) PanelHi else Mint)
-                        ) { Text(if (active) "محمّل" else "حمّل", color = if (active) Mint else Ink, fontSize = 11.sp) }
+                        ) {
+                            Text(
+                                when {
+                                    loaded -> "محمّل دلوقتي"
+                                    active -> "بيتحمّل…"
+                                    else -> "حمّل ده"
+                                },
+                                color = if (active) Mint else Ink, fontSize = 11.sp
+                            )
+                        }
                         if (!bundled) {
                             TextButton(onClick = { Models.delete(m) }) { Text("امسح", color = Danger, fontSize = 11.sp) }
                         }
@@ -210,6 +282,89 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
             Text(Models.downloadNote, color = Amber, fontSize = 10.sp)
         }
         if (Engine.ready) Text(Engine.state, color = Mint, fontSize = 10.sp)
+    }
+
+    // The bigger model: off by default, his key, his model id, and nothing runs without both.
+    Section("الموديل الكبير (نفيديا) — لما العقل يتلخبط") {
+        var key by remember { mutableStateOf("") }
+        var modelId by remember { mutableStateOf(Escalate.model) }
+        var testNote by remember { mutableStateOf("") }
+        val scope = rememberCoroutineScope()
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("اسأل موديل أكبر لما العقل المحلي يقف", color = Body, fontSize = 12.sp)
+                Text("بيبعت سؤالك بس — مفيش أي حاجة تانية من التليفون", color = Dim, fontSize = 9.sp)
+            }
+            Switch(checked = Escalate.enabled, onCheckedChange = { Escalate.enable(it) })
+        }
+
+        if (Escalate.keyPresent()) {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "المفتاح محفوظ على التليفون، ومش بيتعرض تاني",
+                    color = Mint, fontSize = 11.sp, modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { Escalate.forgetKey(); testNote = "" }) {
+                    Text("امسح المفتاح", color = Danger, fontSize = 11.sp)
+                }
+            }
+        } else {
+            OutlinedTextField(
+                value = key,
+                onValueChange = { key = it },
+                label = { Text("مفتاح نفيديا (nvidia_api_key)", fontSize = 11.sp) },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                maxLines = 1,
+            )
+            Button(
+                onClick = { Escalate.saveKey(key); key = ""; testNote = "" },
+                enabled = key.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = Mint),
+                modifier = Modifier.padding(top = 4.dp),
+            ) { Text("احفظ المفتاح", color = Ink, fontSize = 11.sp) }
+            Text(
+                "اعمله من build.nvidia.com/settings — الطبقة المجانية مش محتاجة كارت",
+                color = Dim, fontSize = 9.sp, lineHeight = 13.sp
+            )
+        }
+
+        OutlinedTextField(
+            value = modelId,
+            onValueChange = { modelId = it },
+            label = { Text("اسم الموديل", fontSize = 11.sp) },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            maxLines = 1,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+            Button(
+                onClick = { Escalate.useModel(modelId); modelId = Escalate.model },
+                colors = ButtonDefaults.buttonColors(containerColor = Mint),
+            ) { Text("احفظ الاسم", color = Ink, fontSize = 11.sp) }
+            TextButton(onClick = {
+                testNote = "بيسأل نفيديا…"
+                scope.launch(Dispatchers.IO) {
+                    val r = Escalate.listModels()
+                    testNote = r.fold(
+                        onSuccess = { ids ->
+                            val has = ids.any { it == Escalate.model }
+                            "المفتاح شغال · ${ids.size} موديل متاح · موديلك " + if (has) "موجود" else "مش في القايمة"
+                        },
+                        onFailure = { "المفتاح مش شغال: ${it.message}" }
+                    )
+                }
+            }) { Text("اختبر المفتاح", color = Mint, fontSize = 11.sp) }
+        }
+        if (testNote.isNotBlank()) {
+            Text(testNote, color = Amber, fontSize = 10.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 3.dp))
+        }
+        if (Escalate.lastNote.isNotBlank()) Text(Escalate.lastNote, color = Dim, fontSize = 9.sp)
+
+        Text(
+            "بيشتغل بس لما العقل ما يلاقيش أداة وما يقدرش يرد، وبياخد موافقتك قبل ما يبعت. " +
+                "من غير مفتاح أو من غير نت، التطبيق زي ما هو بالظبط.",
+            color = Dim, fontSize = 9.sp, lineHeight = 13.sp, modifier = Modifier.padding(top = 4.dp)
+        )
     }
 }
 
@@ -267,7 +422,7 @@ private fun AppTab(
     Section("الخلفية") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("العقل يفضل محمّل", color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                Text("العقل يفضل محمّل", color = Body, fontSize = 12.sp)
                 Text("سرفيس في الخلفية بيسيب الموديل في الرام", color = Dim, fontSize = 9.sp)
             }
             Switch(checked = p.keepWarm, onCheckedChange = { on ->
@@ -278,7 +433,7 @@ private fun AppTab(
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("تلخيص الليل", color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                Text("تلخيص الليل", color = Body, fontSize = 12.sp)
                 Text("بيشتغل والتليفون بيتشحن", color = Dim, fontSize = 9.sp)
             }
             Switch(checked = p.sleepEnabled, onCheckedChange = { on ->
@@ -300,7 +455,7 @@ private fun AppTab(
 
     Section("التخزين") {
         val modelsMb = Env.models.listFiles()?.sumOf { it.length() }?.div(1048576L) ?: 0L
-        Text("الموديلات: $modelsMb ميجا", color = Color(0xFFE8EDF9), fontSize = 11.sp)
+        Text("الموديلات: $modelsMb ميجا", color = Body, fontSize = 11.sp)
         Text("شبكات في الذاكرة: ${RadioMemory.countNets()} · أجهزة: ${RadioMemory.countDevices()}", color = Dim, fontSize = 11.sp)
         Text("أفعال في السجل: ${MindDb.actions(500).size}", color = Dim, fontSize = 11.sp)
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -316,6 +471,10 @@ private fun AppTab(
     }
 
     Section("ديبيان (شل كامل)") {
+        // The application refreshes this at start; this covers the case where Debian was installed
+        // while this process was already running, which is the common one: he taps install, it
+        // finishes, and the screen has to say so.
+        LaunchedEffect(Unit) { Debian.refresh() }
         val dstate = Debian.state
         val txt = when (dstate) {
             is DState.Ready -> "متثبت وجاهز"
@@ -374,14 +533,14 @@ private fun ProfileButton(label: String, active: Boolean, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(containerColor = if (active) Mint else PanelHi)
-    ) { Text(label, color = if (active) Ink else Color(0xFFE8EDF9), fontSize = 11.sp) }
+    ) { Text(label, color = if (active) Ink else Body, fontSize = 11.sp) }
 }
 
 @Composable
 private fun LimitSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            Text(label, color = Color(0xFFE8EDF9), fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text(label, color = Body, fontSize = 11.sp, modifier = Modifier.weight(1f))
             Text(if (value % 1f == 0f) value.toInt().toString() else "%.2f".format(value), color = Mint, fontSize = 11.sp)
         }
         Slider(value = value, onValueChange = onChange, valueRange = range)

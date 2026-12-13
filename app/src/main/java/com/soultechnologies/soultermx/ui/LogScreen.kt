@@ -41,8 +41,18 @@ fun LogScreen() {
     var rows by remember { mutableStateOf(MindDb.actions(150)) }
     var showDiag by remember { mutableStateOf(false) }
     var diag by remember { mutableStateOf("") }
+    var refreshing by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(12.dp)
+            .pullToRefresh(refreshing = refreshing) {
+                refreshing = true
+                rows = MindDb.actions(150)
+                refreshing = false
+            }
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("سجل الأفعال", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Spacer(Modifier.weight(1f))
@@ -61,7 +71,11 @@ fun LogScreen() {
         }
         Spacer(Modifier.height(6.dp))
         if (rows.isEmpty()) {
-            Text("لسه مفيش أداة اتنفذت. أي أمر هيتسجل هنا بالوقت والنتيجة.", color = Dim, fontSize = 12.sp)
+            EmptyState(
+                title = "السجل فاضي",
+                body = "أي أداة هتتنفذ هتتسجل هنا بالوقت والنتيجة. اسألني «امسح» أو «الأجهزة» من " +
+                    "المحادثة، وارجع للصفحة دي تشوف اللي حصل.",
+            )
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             items(rows) { a ->
@@ -71,7 +85,7 @@ fun LogScreen() {
                         Spacer(Modifier.weight(1f))
                         Text(a.tool, color = if (a.ok) Mint else Danger, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     }
-                    Text(a.args.take(160), color = Color(0xFFDCE4F7), fontSize = 11.sp)
+                    Text(a.args.take(160), color = Body2, fontSize = 11.sp)
                     if (a.result.isNotBlank()) Text(a.result.take(220), color = Dim, fontSize = 10.sp)
                 }
             }

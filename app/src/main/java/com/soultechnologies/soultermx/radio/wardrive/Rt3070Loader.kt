@@ -42,7 +42,7 @@ object Rt3070Loader {
 
     fun upload(ctx: Context, device: UsbDevice, onStatus: (String) -> Unit): Boolean {
         val mgr = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
-        val conn = mgr.openDevice(device) ?: run { onStatus("RT3070: couldn't open adapter"); return false }
+        val conn = mgr.openDevice(device) ?: run { onStatus("RT3070: مقدرتش أفتح الكارت"); return false }
         return try {
             CrashGuard.checkpoint("loader: before claim")
             if (device.interfaceCount > 0) runCatching { conn.claimInterface(device.getInterface(0), true) }
@@ -100,7 +100,7 @@ object Rt3070Loader {
 
             if (!ready) {
                 BeastDiag.log("RT3070: PBF_SYS_CTRL READY never set — firmware did not start ✗")
-                onStatus("RT3070: firmware failed to start"); return false
+                onStatus("RT3070: الفيرموير مشتغلش"); return false
             }
             val revAfterBoot = regRd(conn, MAC_CSR0)
             BeastDiag.log("RT3070: firmware RUNNING (Phase 1 complete), MAC_CSR0=0x%08x".format(revAfterBoot))
@@ -109,12 +109,12 @@ object Rt3070Loader {
                 onStatus("RT3070: الفيرموير اتحمّل بس الكارت مش بيرد (MAC_CSR0=0) — شيله ووصّله تاني وجرّب")
                 return false
             }
-            onStatus("RT3070: firmware running · monitor init next")
+            onStatus("RT3070: الفيرموير شغال · وبعده تشغيل المراقبة")
             true
         } catch (e: Throwable) {
             CrashGuard.record("loader", e)
             BeastDiag.log("RT3070: load error — ${e.message}")
-            onStatus("RT3070: load error · ${e.message}")
+            onStatus("RT3070: خطأ في التحميل · ${e.message}")
             false
         } finally {
             runCatching { conn.close() }

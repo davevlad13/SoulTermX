@@ -72,6 +72,23 @@ object MindDb {
 
     fun clearMessages() { runCatching { db()?.delete("messages", null, null) } }
 
+    /**
+     * Keep the conversation table to its newest [keep] rows.
+     *
+     * The talker reads a handful of turns and the rest is weight on a phone with little space, so
+     * the table is trimmed where it is read rather than growing for ever. The newest rows are the
+     * ones kept, because those are the ones the next question follows from.
+     */
+    fun pruneMessages(keep: Int = 200) {
+        if (keep <= 0) return
+        runCatching {
+            db()?.execSQL(
+                "DELETE FROM messages WHERE id NOT IN (SELECT id FROM messages ORDER BY id DESC LIMIT ?)",
+                arrayOf<Any?>(keep)
+            )
+        }
+    }
+
     // ---- actions: the log he can read ----
     fun addAction(tool: String, args: String, ok: Boolean, result: String): Long {
         val d = db() ?: return 0
@@ -143,10 +160,17 @@ object MindDb {
     fun learn(name: String, tool: String, args: String, source: String) {
         val d = db() ?: return
         runCatching {
+            val now = System.currentTimeMillis()
+            // Android 10 ships SQLite 3.22 and UPSERT needs 3.24, so the old
+            // INSERT ... ON CONFLICT threw here and runCatching swallowed it: no skill was ever
+            // recorded on his phone. INSERT OR IGNORE then UPDATE does the same job on 3.22.
             d.execSQL(
-                "INSERT INTO skills(name, tool, args, ok, fail, last_used, created, source) VALUES(?,?,?,1,0,?,?,?) " +
-                    "ON CONFLICT(tool, args) DO UPDATE SET ok = ok + 1, last_used = ?, name = ?",
-                arrayOf<Any?>(name, tool, args, System.currentTimeMillis(), System.currentTimeMillis(), source, System.currentTimeMillis(), name)
+                "INSERT OR IGNORE INTO skills(name, tool, args, ok, fail, last_used, created, source) VALUES(?,?,?,0,0,?,?,?)",
+                arrayOf<Any?>(name, tool, args, now, now, source)
+            )
+            d.execSQL(
+                "UPDATE skills SET ok = ok + 1, last_used = ?, name = ? WHERE tool = ? AND args = ?",
+                arrayOf<Any?>(now, name, tool, args)
             )
         }
     }

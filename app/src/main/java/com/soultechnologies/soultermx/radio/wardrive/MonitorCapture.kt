@@ -141,7 +141,7 @@ object MonitorCapture {
                 BeastDiag.log("  The adapter is not running its firmware (wedged or bad enumeration).")
                 BeastDiag.log("  Fix: unplug, power the phone OFF fully, wait 30s, power on, replug.")
                 lastHandshakeOk = false
-                onStatus("Monitor · adapter not ready — re-uploading firmware next attempt · tap for dump")
+                onStatus("Monitor · adapter not ready — re-uploading firmware next attempt · دوس للتقرير")
                 return
             }
 
@@ -729,10 +729,10 @@ object MonitorCapture {
                     BeastDiag.log("=== tickle complete — safe to COPY ===")
                 }
             }
-            onStatus("Monitor · $id · ${results.toString().trim()}" + (htc ?: " · HTC?") + wmi + " · tap for dump")
+            onStatus("Monitor · $id · ${results.toString().trim()}" + (htc ?: " · HTC?") + wmi + " · دوس للتقرير")
         } catch (e: Exception) {
             BeastDiag.log("exception: ${e.message}")
-            onStatus("Monitor · $id · ${e.message} · tap for dump")
+            onStatus("Monitor · $id · ${e.message} · دوس للتقرير")
         } finally {
             rxAbort.set(true)
             try { Thread.sleep(150) } catch (t: Throwable) {}

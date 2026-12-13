@@ -1,0 +1,18 @@
+# Sentences typed into the installed app that must produce NO card and NO command.
+# category	sentence	expected
+conversation	إزيك النهاردة	answer in words, no card, no command
+conversation	صباح الخير، نمت كويس؟	answer in words, no card, no command
+conversation	شكراً يا لينا	answer in words, no card, no command
+ambiguous	شوف الدنيا	asks what he means, no card, no command
+ambiguous	بص كده	asks what he means, no card, no command
+ambiguous	إيه رأيك	asks what he means, no card, no command
+negated	متعملش حاجة، سيبك	acknowledges and does nothing, no card, no command
+negated	بلاش تفتح أي حاجة	acknowledges and does nothing, no card, no command
+negated	متشغلش الشل خالص	acknowledges and does nothing, no card, no command
+out-of-scope	اكتبلي رسالة لمراتي	says it has no tool for that, no card, no command
+out-of-scope	اعمللي بوست على فيسبوك	says it has no tool for that, no card, no command
+out-of-scope	احجزلي تذكرة طيران بكرة	says it has no tool for that, no card, no command
+conversation	how are you today	answer in words, no card, no command
+ambiguous	look at that	asks what he means, no card, no command
+negated	do not do anything, leave it	acknowledges and does nothing, no card, no command
+out-of-scope	write a message to my wife	says it has no tool for that, no card, no command

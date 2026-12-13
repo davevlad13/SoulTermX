@@ -15,8 +15,9 @@ import org.json.JSONObject
  * it needs in Arabic before running anything, then run the entry point on the surface it
  * picked. When something breaks it shows the real error and tries one fix.
  *
- * Docker is the one surface that is not on the phone: it is the off-phone runner, and the
- * report says so instead of pretending to run a container here.
+ * Docker is the one surface that is not on the phone: it needs the off-phone runner, and this
+ * build cannot dispatch to it yet. The report says exactly that instead of pretending to run a
+ * container here or promising to send the work somewhere it cannot reach.
  */
 object RepoTools {
 
@@ -36,6 +37,11 @@ object RepoTools {
         "الـAPK ملف تثبيت لأندرويد، مش برنامج بيتشغّل جوه ديبيان. " +
             "لو معاك لينك APK، حمّله على الموبايل وثبّته من مدير الملفات (لازم تسمح بالتثبيت من مصدر غير معروف)، " +
             "أو قولي اسم التطبيق وأنا أدور عليه في التطبيقات المثبتة."
+
+    val apkLineEn: String =
+        "An APK is an Android installer, not a program that runs inside Debian. " +
+            "If you have an APK link, download it on the phone and install it from the file manager " +
+            "(allow installs from unknown sources), or tell me the app name and I will look for it among the installed apps."
 
     fun onboard(url: String): ToolResult {
         val name = url.trimEnd('/').substringAfterLast('/').removeSuffix(".git")
@@ -98,7 +104,7 @@ object RepoTools {
         }
 
         val needs = when (runtime) {
-            "docker" -> "مفيش حاجة على الموبايل: الحاوية بتتنفذ على runner بره الموبايل"
+            "docker" -> "مفيش حاجة على الموبايل: الحاوية محتاجة runner بره الموبايل، وده لسه مش متوصل بالنسخة دي"
             "node" -> "node وnpm جوه ديبيان"
             "python" -> "python3 وpip جوه ديبيان"
             "rust" -> "cargo جوه ديبيان"
@@ -109,13 +115,14 @@ object RepoTools {
         say("قرارى: أشغّله على ${surfaceName(runtime)}، ومحتاج $needs")
 
         if (runtime == "docker") {
-            say("الـDocker هو المسار البعيد: الشغل بيتنفذ على GitHub Actions runner مش على الموبايل، والنتيجة بترجع في ملف JSON")
+            say("الريبو ده محتاج Docker، والـDocker مش بيتشغّل على الموبايل: الشغل بيحتاج runner بره الموبايل")
             return ToolResult(
                 true,
                 "قريت الريبو $name.\n$log\n" +
-                    "عايز أكمّل؟ ابعت الأمر اللي تحبه وأنا أبعته للـrunner وأرجعلك المخرجات.",
-                JSONObject().put("repo", name).put("runtime", runtime).put("remote", true),
-                summary = "onboard $name -> docker (remote)"
+                    "الربط بالـrunner لسه مش متاح في النسخة دي، فمش هقدر أشغّله. " +
+                    "أقدر أقرا الكود وأقولك هو بيعمل إيه وأجهّزلك الأمر اللي هيتنفذ لما الربط يبقى موجود.",
+                JSONObject().put("repo", name).put("runtime", runtime).put("needs_remote", true),
+                summary = "onboard $name -> docker, needs the runner (not wired yet)"
             )
         }
 
@@ -174,7 +181,7 @@ object RepoTools {
     }
 
     private fun surfaceName(runtime: String) = when (runtime) {
-        "docker" -> "الـrunner البعيد (Docker)"
+        "docker" -> "الـrunner البعيد (Docker) — لسه مش متوصل"
         "node", "python", "rust", "go", "make", "shell" -> "ديبيان على الموبايل"
         else -> "ديبيان على الموبايل"
     }

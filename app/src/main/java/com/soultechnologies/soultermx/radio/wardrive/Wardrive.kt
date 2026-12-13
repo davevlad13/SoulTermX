@@ -30,6 +30,7 @@ object Wardrive {
         val isAp: Boolean,
         val flock: Boolean,
         val lastSeen: Long,
+        val bssid: String? = null,
         val kind: String = "WIFI",
         val lat: Double = 0.0,
         val lon: Double = 0.0,
@@ -67,6 +68,7 @@ object Wardrive {
         channel: Int?,
         isAp: Boolean,
         flock: Boolean,
+        bssid: String? = null,
         kind: String = "WIFI",
     ) {
         val key = mac.uppercase(Locale.US)
@@ -80,6 +82,7 @@ object Wardrive {
             isAp = isAp,
             flock = flock || prev?.flock == true,
             lastSeen = System.currentTimeMillis(),
+            bssid = bssid ?: prev?.bssid,
             kind = kind,
             lat = if (fix) Geo.lat else prev?.lat ?: 0.0,
             lon = if (fix) Geo.lon else prev?.lon ?: 0.0,
@@ -103,6 +106,7 @@ object Wardrive {
                 channel = o.channel,
                 isAp = !o.wifiClient,
                 flock = o.flockProbe,
+                bssid = o.bssid,
             )
         }
         version++
@@ -115,6 +119,14 @@ object Wardrive {
         val now = System.currentTimeMillis()
         if (now - lastSave < 5000L) return
         lastSave = now
+        // The map is keyed by MAC, so a second sighting of the same address updates its row and can
+        // never add one. What it can still do is grow for as long as he leaves the card running, so
+        // anything not heard for five minutes is dropped: the store stays proportional to what is
+        // around him instead of to how long the app has been open.
+        if (nets.size > 256) {
+            val cutoff = now - 300_000L
+            nets.entries.removeAll { it.value.lastSeen < cutoff }
+        }
         runCatching { History.record(Env.app, nets.values.toList()) }
     }
 
@@ -162,27 +174,35 @@ object Wardrive {
     }
 
     // ---- session control ----
-    fun start(ctx: Context) {
-        if (running) return
-        try { startGuarded(ctx) } catch (e: Throwable) {
+    fun startSelected(ctx: Context, path: String): Boolean {
+        if (worker?.isAlive == true || poller?.isAlive == true) {
+            status = "الكارت لسه بيوقف. جرّب تاني."
+            return false
+        }
+        status = ""
+        return try {
+            startGuarded(ctx, path)
+        } catch (e: Exception) {
             CrashGuard.record("Wardrive.start", e)
             running = false
-            status = "خطأ في بدء الالتقاط: " + (e.message ?: e.javaClass.simpleName)
+            status = "خطأ في بدء الالتقاط"
+            false
         }
     }
 
-    private fun startGuarded(ctx: Context) {
-        CrashGuard.checkpoint("start: before findAdapter")
-        val d = UsbBeast.findAdapter(ctx)
+    private fun startGuarded(ctx: Context, path: String): Boolean {
+        val d = UsbBeast.resolve(ctx, path)
         if (d == null) {
             status = "مفيش كارت مدعوم موصول. وصّل الكارت وجرّب تاني."
-            return
+            return false
         }
         if (!UsbBeast.hasPermission(ctx, d)) {
             status = "مستني إذن أندرويد للكارت…"
             runCatching { UsbBeast.requestPermission(ctx, d) }
-            return
+            return false
         }
+        reset()
+        synchronized(MonitorCapture.sightings) { MonitorCapture.sightings.clear() }
         stopWanted = false
         CrashGuard.checkpoint("start: adapter found " + String.format(Locale.US, "%04x:%04x", d.vendorId, d.productId))
         adapterName = UsbBeast.chipsetName(d)
@@ -207,8 +227,10 @@ object Wardrive {
                             // instead of reusing the pre-firmware one, or every register write
                             // times out while the dongle still looks present.
                             Thread.sleep(1500)
-                            val booted = UsbBeast.findAdapter(ctx) ?: d
-                            if (!UsbBeast.hasPermission(ctx, booted)) {
+                            val booted = if (stopWanted) null else UsbBeast.rebooted(ctx, d)
+                            if (booted == null) {
+                                status = "الكارت اتعاد تعريفه. اختاره تاني."
+                            } else if (!UsbBeast.hasPermission(ctx, booted)) {
                                 status = "الكارت اتعاد تعريفه بعد الفيرموير — وافق على إذن USB تاني."
                                 runCatching { UsbBeast.requestPermission(ctx, booted) }
                             } else {
@@ -230,8 +252,10 @@ object Wardrive {
                     UsbBeast.Chipset.AR9271 -> {
                         Ar9271Loader.upload(ctx, d) { s -> status = s }
                         Thread.sleep(3500)
-                        val booted = UsbBeast.findAdapter(ctx) ?: d
-                        if (UsbBeast.hasPermission(ctx, booted)) {
+                        val booted = if (stopWanted) null else UsbBeast.rebooted(ctx, d)
+                        if (booted == null) {
+                            status = "الكارت اتعاد تعريفه. اختاره تاني."
+                        } else if (UsbBeast.hasPermission(ctx, booted)) {
                             MonitorCapture.probe(ctx, booted) { s -> status = s }
                         } else {
                             status = "الكارت اتعاد تعريفه — وافق على إذن USB تاني."
@@ -252,12 +276,34 @@ object Wardrive {
 
         if (chip == UsbBeast.Chipset.AR9271) {
             poller = Thread {
-                while (!stopWanted) {
+                while (!stopWanted && running) {
                     runCatching { foldGeneric() }
                     runCatching { Thread.sleep(1000) }
                 }
             }.also { it.start() }
         }
+        return true
+    }
+
+    /**
+     * A read that passed its deadline. The worker may still be sitting in a USB call that never
+     * returned, so it is not joined: its references are dropped and the session is marked over, or
+     * one stuck transfer would refuse every later scan until the app restarted.
+     */
+    fun abandon() {
+        stopWanted = true
+        running = false
+        runCatching { Rt3070Monitor.abort() }
+        runCatching { Mt7612uMonitor.abort() }
+        runCatching { Rtl8821auMonitor.abort() }
+        runCatching { Rtl8814auMonitor.abort() }
+        runCatching { MonitorCapture.abort() }
+        worker = null
+        poller = null
+        runCatching { History.endSession(Env.app, nets.size, pmkidCount()) }
+        runCatching { Geo.stop() }
+        releaseWake()
+        status = "المسح على الكارت اتعلّق ومردّش. وقفته — جرّب تاني."
     }
 
     fun stop() {

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "llama.h"
+#include <chrono>
 
 namespace {
 
@@ -37,6 +38,11 @@ struct MindHandle {
     // What the last call actually paid for, so the app can show it instead of guessing.
     int last_reused = 0;
     int last_decoded = 0;
+
+    // The split the app shows on the answer card: prompt prefill against answer generation.
+    double last_prefill_ms = 0;
+    double last_gen_ms = 0;
+    int last_gen_tokens = 0;
 };
 
 std::string jstring_to_std(JNIEnv * env, jstring s) {
@@ -143,7 +149,8 @@ llama_sampler * make_chain(const llama_vocab * vocab, const std::string & gramma
     return chain;
 }
 
-std::string sample_loop(llama_context * ctx, const llama_vocab * vocab, llama_sampler * chain, int max_tokens) {
+std::string sample_loop(llama_context * ctx, const llama_vocab * vocab, llama_sampler * chain, int max_tokens,
+                        int * produced_out = nullptr) {
     std::string out;
     out.reserve(512);
     int produced = 0;
@@ -155,6 +162,7 @@ std::string sample_loop(llama_context * ctx, const llama_vocab * vocab, llama_sa
         llama_batch b = llama_batch_get_one((llama_token *) &tok, 1);
         if (llama_decode(ctx, b) != 0) break;
     }
+    if (produced_out != nullptr) *produced_out = produced;
     return out;
 }
 
@@ -285,11 +293,19 @@ Java_com_soultechnologies_soultermx_mind_LlamaCpp_nativeGenerate(
     h->last_reused = 0;
     h->last_decoded = (int) tokens.size();
 
+    const auto t_prefill0 = std::chrono::steady_clock::now();
     if (!decode_tokens(ctx, tokens, h->n_batch, 0, true)) return env->NewStringUTF("");
+    const auto t_prefill1 = std::chrono::steady_clock::now();
 
+    int produced = 0;
     llama_sampler * chain = make_chain(h->vocab, grammar, temp, top_k, top_p, seed);
-    const std::string out = sample_loop(ctx, h->vocab, chain, max_tokens);
+    const std::string out = sample_loop(ctx, h->vocab, chain, max_tokens, &produced);
     llama_sampler_free(chain);
+    const auto t_gen1 = std::chrono::steady_clock::now();
+
+    h->last_prefill_ms = std::chrono::duration<double, std::milli>(t_prefill1 - t_prefill0).count();
+    h->last_gen_ms = std::chrono::duration<double, std::milli>(t_gen1 - t_prefill1).count();
+    h->last_gen_tokens = produced;
     return env->NewStringUTF(out.c_str());
 }
 
@@ -317,6 +333,7 @@ Java_com_soultechnologies_soultermx_mind_LlamaCpp_nativeGenerateCached(
         return env->NewStringUTF("");
     }
 
+    const auto t_prefill0 = std::chrono::steady_clock::now();
     if (h->has_prefix && h->prefix_hash == hash && h->prefix_tokens == (int) pre_toks.size()) {
         // Drop everything after the prefix and keep the prefix itself in the cache.
         llama_memory_seq_rm(llama_get_memory(h->ctx_router), 0, (llama_pos) h->prefix_tokens, -1);
@@ -341,9 +358,16 @@ Java_com_soultechnologies_soultermx_mind_LlamaCpp_nativeGenerateCached(
         return env->NewStringUTF("");
     }
 
+    const auto t_prefill1 = std::chrono::steady_clock::now();
+    int produced = 0;
     llama_sampler * chain = make_chain(h->vocab, grammar, temp, top_k, top_p, seed);
-    const std::string out = sample_loop(h->ctx_router, h->vocab, chain, max_tokens);
+    const std::string out = sample_loop(h->ctx_router, h->vocab, chain, max_tokens, &produced);
     llama_sampler_free(chain);
+    const auto t_gen1 = std::chrono::steady_clock::now();
+
+    h->last_prefill_ms = std::chrono::duration<double, std::milli>(t_prefill1 - t_prefill0).count();
+    h->last_gen_ms = std::chrono::duration<double, std::milli>(t_gen1 - t_prefill1).count();
+    h->last_gen_tokens = produced;
     return env->NewStringUTF(out.c_str());
 }
 
@@ -371,10 +395,12 @@ JNIEXPORT jstring JNICALL
 Java_com_soultechnologies_soultermx_mind_LlamaCpp_nativeStats(JNIEnv * env, jobject, jlong handle) {
     auto * h = (MindHandle *) (intptr_t) handle;
     if (h == nullptr) return env->NewStringUTF("");
-    char buf[160];
-    snprintf(buf, sizeof(buf), "reused=%d decoded=%d prefix=%d talk=%s",
+    char buf[256];
+    snprintf(buf, sizeof(buf),
+             "reused=%d decoded=%d prefix=%d talk=%s prefill_ms=%.0f gen_ms=%.0f gen_tokens=%d",
              h->last_reused, h->last_decoded, h->prefix_tokens,
-             h->ctx_talk != nullptr ? "own" : "shared");
+             h->ctx_talk != nullptr ? "own" : "shared",
+             h->last_prefill_ms, h->last_gen_ms, h->last_gen_tokens);
     return env->NewStringUTF(buf);
 }
 

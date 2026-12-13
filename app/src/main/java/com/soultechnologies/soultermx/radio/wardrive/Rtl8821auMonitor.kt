@@ -47,7 +47,7 @@ object Rtl8821auMonitor {
         if (running) return
         running = true; stop = false; sightings.clear(); rfShadow.clear()
         val mgr = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
-        val conn = mgr.openDevice(device) ?: run { onStatus("RTL8821AU: couldn't reopen adapter"); running = false; return }
+        val conn = mgr.openDevice(device) ?: run { onStatus("RTL8821AU: مقدرتش أفتح الكارت تاني"); running = false; return }
         var epRx: UsbEndpoint? = null
         try {
             val intf = device.getInterface(0)
@@ -56,11 +56,11 @@ object Rtl8821auMonitor {
                 val ep = intf.getEndpoint(i)
                 if (ep.type == UsbConstants.USB_ENDPOINT_XFER_BULK && ep.direction == UsbConstants.USB_DIR_IN) { epRx = ep; break }
             }
-            val rx = epRx ?: run { BeastDiag.log("RTL8821AU: no bulk-IN endpoint"); onStatus("RTL8821AU: no RX endpoint"); return }
+            val rx = epRx ?: run { BeastDiag.log("RTL8821AU: no bulk-IN endpoint"); onStatus("RTL8821AU: مفيش RX endpoint"); return }
             BeastDiag.log("=== RTL8821AU bring-up (88xxau) ===")
             BeastDiag.log("RTL8821AU: RX EP=0x%02x".format(rx.address))
 
-            onStatus("RTL8821AU · powering on…")
+            onStatus("RTL8821AU · بشغّل…")
             resetMac(conn)
             if (!powerOn(conn)) BeastDiag.log("RTL8821AU: power-on poll timed out (continuing)")
             w16(conn, Rtl8821auTables.REG_CR, 0x0000)
@@ -69,9 +69,9 @@ object Rtl8821auMonitor {
             w16(conn, Rtl8821auTables.REG_CR, r16(conn, Rtl8821auTables.REG_CR) or Rtl8821auTables.CR_MACEN8)
             val cr = r16(conn, Rtl8821auTables.REG_CR)
             BeastDiag.log("RTL8821AU: MAC on, REG_CR=0x%04x".format(cr))
-            if (cr == 0xEAEA) { onStatus("RTL8821AU: MAC didn't power on (replug)"); return }
+            if (cr == 0xEAEA) { onStatus("RTL8821AU: الماك مشتغلش (افصل ووصّل تاني)"); return }
 
-            onStatus("RTL8821AU · loading MAC/BB/RF…")
+            onStatus("RTL8821AU · بحمّل MAC/BB/RF…")
             applyRegTable(conn, Rtl8821auTables.MAC_REG, rf = false)
 
             run { val v = r8(conn, 0x02); w8(conn, 0x02, v or 0x04); w8(conn, 0x02, v or 0x07); w8(conn, 0x1F, 0x07) }
@@ -88,12 +88,12 @@ object Rtl8821auMonitor {
             channelTune(conn, HOP[0])
             BeastDiag.log("RTL8821AU: RCR=0x%08x BB(0x800)=0x%08x — monitor live ch ${HOP[0]}".format(
                 r32(conn, Rtl8821auTables.REG_RCR), r32(conn, 0x800)))
-            onStatus("RTL8821AU · live · 2.4 GHz monitor")
+            onStatus("RTL8821AU · شغال · مراقبة 2.4 جيجا")
 
             rxLoop(conn, rx, onFrame, onStatus)
         } catch (e: Exception) {
             BeastDiag.log("RTL8821AU: bring-up error — ${e.message}")
-            onStatus("RTL8821AU: error · ${e.message}")
+            onStatus("RTL8821AU: خطأ · ${e.message}")
         } finally {
             runCatching { conn.close() }
             running = false
@@ -339,9 +339,9 @@ object Rtl8821auMonitor {
                 key = s.mac,
                 type = SignalType.WIFI,
                 name = s.ssid,
-                rssi = s.rssi.coerceIn(-120, -20),
-                channel = if (s.channel > 0) s.channel else null,
-                frequency = if (s.channel > 0) freqOf(s.channel) else null,
+                rssi = if (s.rssi <= -128) RxSignal.UNKNOWN else s.rssi,
+                channel = Channels.legal(s.channel),
+                frequency = Channels.legal(s.channel)?.let { freqOf(it) },
                 viaMonitor = true,
                 wifiClient = !s.isAp,
                 flockProbe = s.flock

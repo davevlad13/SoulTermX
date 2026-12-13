@@ -1,0 +1,1478 @@
+NETSTAT(8)            Linux System Administrator's Manual           NETSTAT(8)
+
+
+
+NAME
+       netstat  - Print network connections, routing tables, interface statis‐
+       tics, masquerade connections, and multicast memberships
+
+
+SYNOPSIS
+       netstat [address_family_options] [--tcp|-t]  [--udp|-u]  [--udplite|-U]
+       [--sctp|-S]   [--raw|-w]  [--l2cap|-2]  [--rfcomm|-f]  [--listening|-l]
+       [--all|-a] [--numeric|-n]  [--numeric-hosts]  [--numeric-ports]  [--nu‐
+       meric-users]  [--symbolic|-N]  [--extend|-e[--extend|-e]] [--timers|-o]
+       [--program|-p] [--verbose|-v] [--continuous|-c] [--wide|-W]
+
+       netstat   {--route|-r}   [address_family_options]    [--extend|-e[--ex‐
+       tend|-e]]   [--verbose|-v]   [--numeric|-n]   [--numeric-hosts]  [--nu‐
+       meric-ports] [--numeric-users] [--continuous|-c]
+
+       netstat {--interfaces|-i} [--all|-a] [--extend|-e[--extend|-e]] [--ver‐
+       bose|-v]  [--program|-p]  [--numeric|-n]  [--numeric-hosts] [--numeric-
+       ports] [--numeric-users] [--continuous|-c]
+
+       netstat   {--groups|-g}   [--numeric|-n]    [--numeric-hosts]    [--nu‐
+       meric-ports] [--numeric-users] [--continuous|-c]
+
+       netstat    {--masquerade|-M}    [--extend|-e]   [--numeric|-n]   [--nu‐
+       meric-hosts] [--numeric-ports] [--numeric-users] [--continuous|-c]
+
+       netstat   {--statistics|-s}   [--tcp|-t]   [--udp|-u]    [--udplite|-U]
+       [--sctp|-S] [--raw|-w]
+
+       netstat {--version|-V}
+
+       netstat {--help|-h}
+
+       address_family_options:
+
+       [-4|--inet]                    [-6|--inet6]                   [--proto‐
+       col={inet,inet6,unix,ipx,ax25,netrom,ddp,bluetooth, ... } ] [--unix|-x]
+       [--inet|--ip|--tcpip]  [--ax25]  [--x25] [--rose] [--ash] [--bluetooth]
+       [--ipx] [--netrom] [--ddp|--appletalk] [--econet|--ec]
+
+
+NOTES
+       This program is mostly obsolete.  Replacement for netstat is  ss.   Re‐
+       placement for netstat -r is ip route.  Replacement for netstat -i is ip
+       -s link.  Replacement for netstat -g is ip maddr.
+
+
+DESCRIPTION
+       Netstat prints information about the Linux networking  subsystem.   The
+       type  of  information  printed  is controlled by the first argument, as
+       follows:
+
+   (none)
+       By default, netstat displays a list of  open  sockets.   If  you  don't
+       specify any address families, then the active sockets of all configured
+       address families will be printed.
+
+   --route, -r
+       Display the kernel routing tables. See the description in route(8)  for
+       details.  netstat -r and route -e produce the same output.
+
+   --groups, -g
+       Display multicast group membership information for IPv4 and IPv6.
+
+   --interfaces, -i
+       Display a table of all network interfaces.
+
+   --masquerade, -M
+       Display a list of masqueraded connections.
+
+   --statistics, -s
+       Display summary statistics for each protocol.
+
+OPTIONS
+   --verbose, -v
+       Tell  the user what is going on by being verbose. Especially print some
+       useful information about unconfigured address families.
+
+   --wide, -W
+       Do not truncate IP addresses by using output as wide as needed. This is
+       optional for now to not break existing scripts.
+
+   --numeric, -n
+       Show  numerical addresses instead of trying to determine symbolic host,
+       port or user names.
+
+   --numeric-hosts
+       shows numerical host addresses but does not affect  the  resolution  of
+       port or user names.
+
+   --numeric-ports
+       shows numerical port numbers but does not affect the resolution of host
+       or user names.
+
+   --numeric-users
+       shows numerical user IDs but does not affect the resolution of host  or
+       port names.
+
+
+   --protocol=family, -A
+       Specifies  the  address families (perhaps better described as low level
+       protocols) for which connections are to be shown.  family  is  a  comma
+       (',') separated list of address family keywords like inet, inet6, unix,
+       ipx, ax25, netrom, econet, ddp, and bluetooth.  This has the  same  ef‐
+       fect  as  using  the  --inet|-4,  --inet6|-6, --unix|-x, --ipx, --ax25,
+       --netrom, --ddp, and --bluetooth options.
+
+       The address family inet (Iv4) includes raw, udp, udplite and tcp proto‐
+       col sockets.
+
+       The  address  family bluetooth (Iv4) includes l2cap and rfcomm protocol
+       sockets.
+
+   -c, --continuous
+       This will cause netstat to print the selected information every  second
+       continuously.
+
+   -e, --extend
+       Display  additional information.  Use this option twice for maximum de‐
+       tail.
+
+   -o, --timers
+       Include information related to networking timers.
+
+   -p, --program
+       Show the PID and name of the program to which each socket  belongs.   A
+       hyphen is shown if the socket belongs to the kernel (e.g. a kernel ser‐
+       vice, or the process has exited but the socket hasn't finished  closing
+       yet).
+
+   -l, --listening
+       Show only listening sockets.  (These are omitted by default.)
+
+   -a, --all
+       Show  both  listening and non-listening sockets.  With the --interfaces
+       option, show interfaces that are not up
+
+   -F
+       Print routing information from the FIB.  (This is the default.)
+
+   -C
+       Print routing information from the route cache.
+
+OUTPUT
+   Active Internet connections (TCP, UDP, UDPLite, raw)
+   Proto
+       The protocol (tcp, udp, udpl, raw) used by the socket.
+
+   Recv-Q
+       Established: The count of bytes not copied by  the  user  program  con‐
+       nected to this socket.  Listening: Since Kernel 2.6.18 this column con‐
+       tains the current syn backlog.
+
+   Send-Q
+       Established: The count of bytes not acknowledged by  the  remote  host.
+       Listening: Since Kernel 2.6.18 this column contains the maximum size of
+       the syn backlog.
+
+   Local Address
+       Address and port number of the local end of  the  socket.   Unless  the
+       --numeric  (-n)  option is specified, the socket address is resolved to
+       its canonical host name (FQDN), and the port number is translated  into
+       the corresponding service name.
+
+   Foreign Address
+       Address  and port number of the remote end of the socket.  Analogous to
+       "Local Address".
+
+   State
+       The state of the socket. Since there are no states in raw mode and usu‐
+       ally  no states used in UDP and UDPLite, this column may be left blank.
+       Normally this can be one of several values:
+
+       ESTABLISHED
+              The socket has an established connection.
+
+       SYN_SENT
+              The socket is actively attempting to establish a connection.
+
+       SYN_RECV
+              A connection request has been received from the network.
+
+       FIN_WAIT1
+              The socket is closed, and the connection is shutting down.
+
+       FIN_WAIT2
+              Connection is closed, and the socket is waiting for  a  shutdown
+              from the remote end.
+
+       TIME_WAIT
+              The socket is waiting after close to handle packets still in the
+              network.
+
+       CLOSE  The socket is not being used.
+
+       CLOSE_WAIT
+              The remote end has shut down, waiting for the socket to close.
+
+       LAST_ACK
+              The remote end has shut down, and the socket is closed.  Waiting
+              for acknowledgement.
+
+       LISTEN The  socket is listening for incoming connections.  Such sockets
+              are not included in the output unless you specify the  --listen‐
+              ing (-l) or --all (-a) option.
+
+       CLOSING
+              Both  sockets are shut down but we still don't have all our data
+              sent.
+
+       UNKNOWN
+              The state of the socket is unknown.
+
+   User
+       The username or the user id (UID) of the owner of the socket.
+
+   PID/Program name
+       Slash-separated pair of the process id (PID) and process  name  of  the
+       process  that  owns the socket.  --program causes this column to be in‐
+       cluded.  You will also need superuser privileges to see  this  informa‐
+       tion  on sockets you don't own.  This identification information is not
+       yet available for IPX sockets.
+
+   Timer
+       TCP timer associated with this socket. The format is timer(a/b/c).  The
+       timer is one of the following values:
+
+       off    There is no timer set for this socket.
+
+       on     The retransmission timer is active for the socket.
+
+       keepalive
+              The keepalive timer is active for the socket.
+
+       timewait
+              The  connection  is closing and the timewait timer is active for
+              the socket.
+
+       The values in the brackets:
+
+       a      Timer value.
+
+       b      Number of retransmissions sent.
+
+       c      Number of keepalives sent.
+
+   Active UNIX domain Sockets
+   Proto
+       The protocol (usually unix) used by the socket.
+
+   RefCnt
+       The reference count (i.e. attached processes via this socket).
+
+   Flags
+       The flags displayed is SO_ACCEPTON (displayed as ACC), SO_WAITDATA  (W)
+       or  SO_NOSPACE  (N).   SO_ACCECPTON  is  used on unconnected sockets if
+       their corresponding processes are waiting for a  connect  request.  The
+       other flags are not of normal interest.
+
+   Type
+       There are several types of socket access:
+
+       SOCK_DGRAM
+              The socket is used in Datagram (connectionless) mode.
+
+       SOCK_STREAM
+              This is a stream (connection) socket.
+
+       SOCK_RAW
+              The socket is used as a raw socket.
+
+       SOCK_RDM
+              This one serves reliably-delivered messages.
+
+       SOCK_SEQPACKET
+              This is a sequential packet socket.
+
+       SOCK_PACKET
+              Raw interface access socket.
+
+       UNKNOWN
+              Who ever knows what the future will bring us - just fill in here
+              :-)
+
+   State
+       This field will contain one of the following Keywords:
+
+       FREE   The socket is not allocated
+
+       LISTENING
+              The socket is listening for a connection request.  Such  sockets
+              are  only  included in the output if you specify the --listening
+              (-l) or --all (-a) option.
+
+       CONNECTING
+              The socket is about to establish a connection.
+
+       CONNECTED
+              The socket is connected.
+
+       DISCONNECTING
+              The socket is disconnecting.
+
+       (empty)
+              The socket is not connected to another one.
+
+       UNKNOWN
+              This state should never happen.
+
+   PID/Program name
+       Process ID (PID) and process name of the process that  has  the  socket
+       open.  More info available in Active Internet connections section writ‐
+       ten above.
+
+   Path
+       This is the path name as which the corresponding processes attached  to
+       the socket.
+
+   Active IPX sockets
+       (this needs to be done by somebody who knows it)
+
+   Active NET/ROM sockets
+       (this needs to be done by somebody who knows it)
+
+   Active AX.25 sockets
+       (this needs to be done by somebody who knows it)
+
+FILES
+       /etc/services -- The services translation file
+
+       /proc  --  Mount  point  for the proc filesystem, which gives access to
+       kernel status information via the following files.
+
+       /proc/net/dev -- device information
+
+       /proc/net/raw -- raw socket information
+
+       /proc/net/tcp -- TCP socket information
+
+       /proc/net/udp -- UDP socket information
+
+       /proc/net/udplite -- UDPLite socket information
+
+       /proc/net/igmp -- IGMP multicast information
+
+       /proc/net/unix -- Unix domain socket information
+
+       /proc/net/ipx -- IPX socket information
+
+       /proc/net/ax25 -- AX25 socket information
+
+       /proc/net/appletalk -- DDP (appletalk) socket information
+
+       /proc/net/nr -- NET/ROM socket information
+
+       /proc/net/route -- IP routing information
+
+       /proc/net/ax25_route -- AX25 routing information
+
+       /proc/net/ipx_route -- IPX routing information
+
+       /proc/net/nr_nodes -- NET/ROM nodelist
+
+       /proc/net/nr_neigh -- NET/ROM neighbours
+
+       /proc/net/ip_masquerade -- masqueraded connections
+
+       /sys/kernel/debug/bluetooth/l2cap -- Bluetooth L2CAP information
+
+       /sys/kernel/debug/bluetooth/rfcomm -- Bluetooth serial connections
+
+       /proc/net/snmp -- statistics
+
+SEE ALSO
+       route(8), ifconfig(8), iptables(8), proc(5), ss(8), ip(8)
+
+BUGS
+       Occasionally strange information may appear if a socket changes  as  it
+       is viewed. This is unlikely to occur.
+
+AUTHORS
+       The   netstat   user   interface   was   written   by  Fred  Baumgarten
+       <dc6iq@insu1.etec.uni-karlsruhe.de>, the man  page  basically  by  Matt
+       Welsh    <mdw@tc.cornell.edu>.    It    was   updated   by   Alan   Cox
+       <Alan.Cox@linux.org>,  updated  again  by  Tuan   Hoang   <tqhoang@big‐
+       foot.com>. The man page and the command included in the net-tools pack‐
+       age is totally rewritten by Bernd Eckenfels  <ecki@linux.de>.   UDPLite
+       options were added by Brian Micek <bmicek@gmail.com>
+
+
+
+net-tools                         2014-10-07                        NETSTAT(8)
+
+MII-TOOL(8)           Linux System Administrator's Manual          MII-TOOL(8)
+
+
+
+NAME
+       mii-tool - view, manipulate media-independent interface status
+
+
+SYNOPSIS
+       mii-tool  [-v, --verbose] [-V, --version] [-R, --reset] [-r, --restart]
+       [-w, --watch] [-l, --log] [-A, --advertise=media,...]  [-F, --force=me‐
+       dia] [-p, --phy=addr] interface ...
+
+
+DESCRIPTION
+       This  utility  checks or sets the status of a network interface's Media
+       Independent Interface (MII) unit.  Most fast ethernet adapters  use  an
+       MII to autonegotiate link speed and duplex setting.
+
+       Most  intelligent  network  devices  use an autonegotiation protocol to
+       communicate what media technologies they support, and then  select  the
+       fastest mutually supported media technology.  The -A or --advertise op‐
+       tions can be used to tell the MII to only advertise a subset of its ca‐
+       pabilities.   Some  passive devices, such as single-speed hubs, are un‐
+       able to autonegotiate.  To handle such devices, the MII  protocol  also
+       allows  for establishing a link by simply detecting either a 10baseT or
+       100baseT link beat.  The -F or --force options can be used to force the
+       MII  to operate in one mode, instead of autonegotiating.  The -A and -F
+       options are mutually exclusive.
+
+       The default short output reports the negotiated  link  speed  and  link
+       status for each interface.
+
+OPTIONS
+       -v, --verbose
+              Display  more  detailed  MII status information.  If used twice,
+              also display raw MII register contents.
+              Alert: If used three times, will force reading  all  MII  regis‐
+              ters, including non standard ones. It's not guaranteed any valid
+              answer from PHY while PHY communication  can  even  hang.   With
+              driver e1000e will fail while reading register 0x07.
+
+       -V, --version
+              Display program version information.
+
+       -R, --reset
+              Reset the MII to its default configuration.
+
+       -r, --restart
+              Restart autonegotiation.
+
+       -w, --watch
+              Watch  interface(s)  and report changes in link status.  The MII
+              interfaces are polled at one second intervals.
+
+       -l, --log
+              Used with -w, records link status changes in the system log  in‐
+              stead of printing on standard output.
+
+       -F media, --force=media
+              Disable  autonegotiation, and force the MII to either 100baseTx-
+              FD, 100baseTx-HD, 10baseT-FD, or 10baseT-HD operation.
+
+       -A media,..., --advertise=media,...
+              Enable and restart autonegotiation, and advertise only the spec‐
+              ified media technologies.  Multiple technologies should be sepa‐
+              rated by  commas.   Valid  media  are  100baseT4,  100baseTx-FD,
+              100baseTx-HD, 10baseT-FD, and 10baseT-HD.
+
+       -p addr, --phy=addr
+              Override the MII address provided by kernel with value addr.
+
+
+DIAGNOSTICS
+       SIOCGMIIPHY on 'eth?' failed: Invalid argument
+              If  the interface is not running (up), kernel will refuse to re‐
+              port its link state.
+
+       SIOCGMIIPHY on 'eth?' failed: Operation not permitted
+              Most kernels restrict access to root.
+
+       SIOCGMIIPHY on 'eth?' failed: No such device
+              This error is shown, if the kernel does not know about the named
+              device.
+
+       SIOCGMIIPHY on 'eth?' failed: Operation not supported
+              The  interface  in  question  does not support MII queries. Most
+              likely, it does not have MII transceivers, at all.
+
+
+AUTHORS
+       David Hinds - dhinds@pcmcia.sourceforge.org
+       Donald Becker - becker@scyld.com
+       Bernd Eckenfels - net-tools@lina.inka.de
+
+
+SEE ALSO
+       http://net-tools.sourceforge.net - Homepage of the net-tools project
+
+
+
+net-tools                         2013-02-15                       MII-TOOL(8)
+
+ARP(8)                Linux System Administrator's Manual               ARP(8)
+
+
+
+NAME
+       arp - manipulate the system ARP cache
+
+SYNOPSIS
+       arp [-vn] [-H type] [-i if] [-ae] [hostname]
+
+       arp [-v] [-i if] -d hostname [pub]
+
+       arp [-v] [-H type] [-i if] -s hostname hw_addr [temp]
+
+       arp [-v] [-H type] [-i if] -s hostname hw_addr [netmask nm] pub
+
+       arp [-v] [-H type] [-i if] -Ds hostname ifname [netmask nm] pub
+
+       arp [-vnD] [-H type] [-i if] -f [filename]
+
+
+DESCRIPTION
+       Arp  manipulates or displays the kernel's IPv4 network neighbour cache.
+       It can add entries to the table, delete one or display the current con‐
+       tent.
+
+       ARP  stands  for Address Resolution Protocol, which is used to find the
+       media access control address of a network neighbour for  a  given  IPv4
+       Address.
+
+MODES
+       arp with no mode specifier will print the current content of the table.
+       It is possible to limit the number of entries printed, by specifying an
+       hardware address type, interface name or host address.
+
+       arp  -d  address will delete a ARP table entry. Root or netadmin privi‐
+       lege is required to do this. The entry is found by  IP  address.  If  a
+       hostname  is  given, it will be resolved before looking up the entry in
+       the ARP table.
+
+       arp -s address hw_addr is used to set up a new table entry. The  format
+       of  the  hw_addr  parameter is dependent on the hardware class, but for
+       most classes one can assume that the usual presentation  can  be  used.
+       For  the  Ethernet  class, this is 6 bytes in hexadecimal, separated by
+       colons. When adding proxy arp entries (that is those with  the  publish
+       flag  set)  a netmask may be specified to proxy arp for entire subnets.
+       This is not good practice, but is supported by older kernels because it
+       can  be useful. If the temp flag is not supplied entries will be perma‐
+       nent stored into the ARP cache. To simplify setting up entries for  one
+       of  your own network interfaces, you can use the arp -Ds address ifname
+       form. In that case the hardware address is  taken  from  the  interface
+       with the specified name.
+
+
+OPTIONS
+       -v, --verbose
+              Tell the user what is going on by being verbose.
+
+       -n, --numeric
+              shows  numerical  addresses  instead of trying to determine sym‐
+              bolic host, port or user names.
+
+       -H type, --hw-type type, -t type
+              When setting or reading the ARP cache, this  optional  parameter
+              tells  arp  which class of entries it should check for.  The de‐
+              fault value of this parameter is ether (i.e. hardware code  0x01
+              for  IEEE  802.3  10Mbps  Ethernet).  Other values might include
+              network technologies such as ARCnet (arcnet) , PROnet (pronet) ,
+              AX.25 (ax25) and NET/ROM (netrom).
+
+       -a     Use alternate BSD style output format (with no fixed columns).
+
+       -e     Use default Linux style output format (with fixed columns).
+
+       -D, --use-device
+              Instead  of  a hw_addr, the given argument is the name of an in‐
+              terface.  arp will use the MAC address of that interface for the
+              table  entry.  This is usually the best option to set up a proxy
+              ARP entry to yourself.
+
+       -i If, --device If
+              Select an interface. When dumping the  ARP  cache  only  entries
+              matching the specified interface will be printed. When setting a
+              permanent or temp ARP entry this interface  will  be  associated
+              with  the  entry;  if  this  option is not used, the kernel will
+              guess based on the routing table. For pub entries the  specified
+              interface  is  the  interface  on which ARP requests will be an‐
+              swered.
+              NOTE: This has to be different from the interface to  which  the
+              IP  datagrams will be routed.  NOTE: As of kernel 2.2.0 it is no
+              longer possible to set an ARP entry for an entire subnet.  Linux
+              instead  does  automagic proxy arp when a route exists and it is
+              forwarding. See arp(7) for  details.  Also  the  dontpub  option
+              which  is available for delete and set operations cannot be used
+              with 2.4 and newer kernels.
+
+       -f filename, --file filename
+              Similar to the -s option, only this time  the  address  info  is
+              taken from file filename.  This can be used if ARP entries for a
+              lot of hosts have to be set up.  The name of the  data  file  is
+              very often /etc/ethers, but this is not official. If no filename
+              is specified /etc/ethers is used as default.
+
+              The format of the file is simple; it only  contains  ASCII  text
+              lines  with  a  hostname,  and  a  hardware address separated by
+              whitespace. Additionally the pub, temp and netmask flags can  be
+              used.
+
+       In  all  places  where a hostname is expected, one can also enter an IP
+       address in dotted-decimal notation.
+
+       As a special case for compatibility the order of the hostname  and  the
+       hardware address can be exchanged.
+
+       Each  complete  entry  in the ARP cache will be marked with the C flag.
+       Permanent entries are marked with M and published entries  have  the  P
+       flag.
+
+EXAMPLES
+       /usr/sbin/arp -i eth0 -Ds 10.0.0.2 eth1 pub
+
+       This will answer ARP requests for 10.0.0.2 on eth0 with the MAC address
+       for eth1.
+
+       /usr/sbin/arp -i eth1 -d 10.0.0.1
+
+       Delete the ARP table entry for 10.0.0.1 on interface  eth1.  This  will
+       match published proxy ARP entries and permanent entries.
+
+FILES
+       /proc/net/arp
+       /etc/networks
+       /etc/hosts
+       /etc/ethers
+
+SEE ALSO
+       ethers(5), rarp(8), route(8), ifconfig(8), netstat(8)
+
+AUTHORS
+       Fred   N.  van  Kempen  <waltje@uwalt.nl.mugnet.org>,  Bernd  Eckenfels
+       <net-tools@lina.inka.de>.
+
+
+
+net-tools                         2008-10-03                            ARP(8)
+
+RARP(8)               Linux System Administrator's Manual              RARP(8)
+
+
+
+NAME
+       rarp - manipulate the system RARP table
+
+SYNOPSIS
+       rarp [-V] [--version] [-h] [--help]
+       rarp -a
+       rarp [-v] -d hostname ...
+       rarp [-v] [-t type] -s hostname hw_addr
+
+NOTE
+       This program is obsolete.  From version 2.3, the Linux kernel no longer
+       contains  RARP  support.   For   a   replacement   RARP   daemon,   see
+       ftp://ftp.dementia.org/pub/net-tools
+
+DESCRIPTION
+       Rarp  manipulates the kernel's RARP table in various ways.  The primary
+       options are clearing an address mapping entry and manually  setting  up
+       one.   For  debugging purposes, the rarp program also allows a complete
+       dump of the RARP table.
+
+OPTIONS
+       -V     Display the version of RARP in use.
+
+       -v     Tell the user what is going on by being verbose.
+
+       -t type
+              When setting or reading the RARP table, this optional  parameter
+              tells  rarp which class of entries it should check for.  The de‐
+              fault value of this parameter is ether (i.e. hardware code  0x01
+              for  IEEE  802.3  10Mbps  Ethernet .  Other values might include
+              network technologies such as AX.25 (ax25) and NET/ROM (netrom).
+
+       -a
+
+       --list Lists the entries in the RARP table.
+
+       -d hostname
+
+       --delete hostname
+              Remove all RARP entries for the specified host.
+
+       -s hostname hw_addr
+
+       --set hostname hw_addr
+              Create a RARP address mapping entry for host hostname with hard‐
+              ware address set to hw_addr.  The format of the hardware address
+              is dependent on the hardware class, but for most classes one can
+              assume  that the usual presentation can be used.  For the Ether‐
+              net class, this is 6 bytes in hexadecimal, separated by colons.
+
+WARNING
+       Some systems (notably older Suns) assume that the host  replying  to  a
+       RARP query can also provide other remote boot services. Therefore never
+       gratuitously add rarp entries unless you wish to meet the wrath of  the
+       network administrator.
+
+FILES
+       /proc/net/rarp,
+
+SEE ALSO
+       arp(8), route(8), ifconfig(8), netstat(8)
+
+AUTHORS
+       Ross D. Martin, <martin@trcsun3.eas.asu.edu>
+       Fred N. van Kempen, <waltje@uwalt.nl.mugnet.org>
+       Phil Blundell, <Philip.Blundell@pobox.com>
+
+
+
+net-tools                         2008-10-03                           RARP(8)
+
+ROUTE(8)              Linux System Administrator's Manual             ROUTE(8)
+
+
+
+NAME
+       route - show / manipulate the IP routing table
+
+SYNOPSIS
+       route [-CFvnNee] [-A family |-4|-6]
+
+       route  [-v] [-A family |-4|-6] add [-net|-host] target [netmask Nm] [gw
+              Gw] [metric N] [mss M] [window W] [irtt I] [reject] [mod]  [dyn]
+              [reinstate] [[dev] If]
+
+       route  [-v] [-A family |-4|-6] del [-net|-host] target [gw Gw] [netmask
+              Nm] [metric M] [[dev] If]
+
+       route  [-V] [--version] [-h] [--help]
+
+DESCRIPTION
+       Route manipulates the kernel's IP routing tables.  Its primary  use  is
+       to  set up static routes to specific hosts or networks via an interface
+       after it has been configured with the ifconfig(8) program.
+
+       When the add or del options are used, route modifies  the  routing  ta‐
+       bles.   Without  these  options, route displays the current contents of
+       the routing tables.
+
+
+OPTIONS
+       -A family
+              use the specified address family (eg `inet'). Use  route  --help
+              for  a  full list. You can use -6 as an alias for --inet6 and -4
+              as an alias for -A inet
+
+
+       -F     operate on the kernel's FIB (Forwarding Information Base)  rout‐
+              ing table.  This is the default.
+
+       -C     operate on the kernel's routing cache.
+
+       -v     select verbose operation.
+
+       -n     show numerical addresses instead of trying to determine symbolic
+              host names. This is useful if you are trying  to  determine  why
+              the route to your nameserver has vanished.
+
+       -e     use  netstat(8)-format  for  displaying  the routing table.  -ee
+              will generate a very long line  with  all  parameters  from  the
+              routing table.
+
+       del    delete a route.
+
+       add    add a new route.
+
+       target the destination network or host. You can provide an addresses or
+              symbolic network or host name. Optionally you can use /prefixlen
+              notation instead of using the netmask option.
+
+       -net   the target is a network.
+
+       -host  the target is a host.
+
+       netmask NM
+              when adding a network route, the netmask to be used.
+
+       gw GW  route packets via a gateway.
+              NOTE:  The  specified gateway must be reachable first. This usu‐
+              ally means that you have to set up a static route to the gateway
+              beforehand.  If you specify the address of one of your local in‐
+              terfaces, it will be used to decide about the interface to which
+              the  packets should be routed to. This is a BSDism compatibility
+              hack.
+
+       metric M
+              set the metric field in the routing table (used by routing  dae‐
+              mons) to M. If this option is not specified the metric for inet6
+              (IPv6) address family defaults to '1', for inet  (IPv4)  it  de‐
+              faults  to  '0'.  You  should  always specify an explicit metric
+              value to not rely on those defaults  -  they  also  differ  from
+              iproute2.
+
+       mss M  sets  MTU  (Maximum  Transmission Unit) of the route to M bytes.
+              Note that the current implementation of the route  command  does
+              not allow the option to set the Maximum Segment Size (MSS).
+
+       window W
+              set  the  TCP  window  size for connections over this route to W
+              bytes. This is typically only used on AX.25  networks  and  with
+              drivers unable to handle back to back frames.
+
+       irtt I set  the initial round trip time (irtt) for TCP connections over
+              this route to I milliseconds (1-12000). This is  typically  only
+              used on AX.25 networks. If omitted the RFC 1122 default of 300ms
+              is used.
+
+       reject install a blocking route, which will force  a  route  lookup  to
+              fail.   This is for example used to mask out networks before us‐
+              ing the default route. This is NOT for firewalling.
+
+       mod, dyn, reinstate
+              install a dynamic or modified route. These flags are  for  diag‐
+              nostic purposes, and are generally only set by routing daemons.
+
+       dev If force  the  route to be associated with the specified device, as
+              the kernel will otherwise try to determine the device on its own
+              (by  checking already existing routes and device specifications,
+              and where the route is added to). In most  normal  networks  you
+              won't need this.
+
+              If  dev  If is the last option on the command line, the word dev
+              may be omitted, as it's the default. Otherwise the order of  the
+              route modifiers (metric netmask gw dev) doesn't matter.
+
+
+EXAMPLES
+       route add -net 127.0.0.0 netmask 255.0.0.0 metric 1024 dev lo
+              adds  the normal loopback entry, using netmask 255.0.0.0 and as‐
+              sociated with the "lo" device (assuming this device  was  previ‐
+              ously set up correctly with ifconfig(8)).
+
+
+       route add -net 192.56.76.0 netmask 255.255.255.0 metric 1024 dev eth0
+              adds  a  route to the local network 192.56.76.x via "eth0".  The
+              word "dev" can be omitted here.
+
+
+       route del default
+              deletes the current default route, which is labeled "default" or
+              0.0.0.0 in the destination field of the current routing table.
+
+
+       route del -net 192.56.76.0 netmask 255.255.255.0
+              deletes the route. Since the Linux routing kernel uses classless
+              addressing, you pretty much always have to specify  the  netmask
+              that is same as as seen in 'route -n' listing.
+
+
+       route add default gw mango
+              adds  a  default  route  (which  will  be used if no other route
+              matches).  All  packets  using  this  route  will  be  gatewayed
+              through  the  address  of a node named "mango". The device which
+              will actually be used for that route depends on how we can reach
+              "mango" - "mango" must be on directly reachable route.
+
+
+       route add mango sl0
+              Adds  the route to the host named "mango" via the SLIP interface
+              (assuming that "mango" is the SLIP host).
+
+
+       route add -net 192.57.66.0 netmask 255.255.255.0 gw mango
+              This command adds the net "192.57.66.x" to be gatewayed  through
+              the former route to the SLIP interface.
+
+
+       route add -net 224.0.0.0 netmask 240.0.0.0 dev eth0
+              This  is  an obscure one documented so people know how to do it.
+              This sets all of the class D (multicast) IP  routes  to  go  via
+              "eth0".  This  is  the  correct normal configuration line with a
+              multicasting kernel.
+
+
+       route add -net 10.0.0.0 netmask 255.0.0.0 metric 1024 reject
+              This  installs  a  rejecting  route  for  the  private   network
+              "10.x.x.x."
+
+
+       route -6 add 2001:0002::/48 metric 1 dev eth0
+              This  adds a IPv6 route with the specified metric to be directly
+              reachable via eth0.
+
+
+OUTPUT
+       The output of the kernel routing table is organized  in  the  following
+       columns
+
+       Destination
+              The destination network or destination host.
+
+       Gateway
+              The gateway address or '*' if none set.
+
+       Genmask
+              The  netmask  for  the  destination net; '255.255.255.255' for a
+              host destination and '0.0.0.0' for the default route.
+
+       Flags  Possible flags include
+              U (route is up)
+              H (target is a host)
+              G (use gateway)
+              R (reinstate route for dynamic routing)
+              D (dynamically installed by daemon or redirect)
+              M (modified from routing daemon or redirect)
+              A (installed by addrconf)
+              C (cache entry)
+              !  (reject route)
+
+       Metric The 'distance' to the target (usually counted in hops).
+
+       Ref    Number of references to this route. (Not used in the Linux  ker‐
+              nel.)
+
+       Use    Count  of lookups for the route.  Depending on the use of -F and
+              -C this will be either route cache misses (-F) or hits (-C).
+
+       Iface  Interface to which packets for this route will be sent.
+
+       MSS    Default maximum segment  size  for  TCP  connections  over  this
+              route.
+
+       Window Default window size for TCP connections over this route.
+
+       irtt   Initial  RTT  (Round  Trip  Time). The kernel uses this to guess
+              about the best TCP protocol parameters without waiting on  (pos‐
+              sibly slow) answers.
+
+       HH (cached only)
+              The  number  of  ARP entries and cached routes that refer to the
+              hardware header cache for the cached route. This will be -1 if a
+              hardware  address  is not needed for the interface of the cached
+              route (e.g. lo).
+
+       Arp (cached only)
+              Whether or not the hardware address for the cached route  is  up
+              to date.
+
+FILES
+       /proc/net/ipv6_route
+       /proc/net/route
+       /proc/net/rt_cache
+
+SEE ALSO
+       ethers(5), arp(8), rarp(8), route(8), ifconfig(8), netstat(8)
+
+HISTORY
+       Route  for  Linux  was  originally  written  by  Fred  N.   van Kempen,
+       <waltje@uwalt.nl.mugnet.org> and then modified by Johannes  Stille  and
+       Linus  Torvalds for pl15. Alan Cox added the mss and window options for
+       Linux 1.1.22. irtt support and merged with netstat  from  Bernd  Ecken‐
+       fels.
+
+AUTHOR
+       Currently  maintained  by Phil Blundell <Philip.Blundell@pobox.com> and
+       Bernd Eckenfels <net-tools@lina.inka.de>.
+
+
+
+net-tools                         2014-02-17                          ROUTE(8)
+
+IFCONFIG(8)           Linux System Administrator's Manual          IFCONFIG(8)
+
+
+
+NAME
+       ifconfig - configure a network interface
+
+SYNOPSIS
+       ifconfig [-v] [-a] [-s] [interface]
+       ifconfig [-v] interface [aftype] options | address ...
+
+DESCRIPTION
+       Ifconfig  is  used to configure the kernel-resident network interfaces.
+       It is used at boot time to set up interfaces as necessary.  After that,
+       it  is  usually  only  needed  when  debugging or when system tuning is
+       needed.
+
+       If no arguments are given, ifconfig displays the  status  of  the  cur‐
+       rently  active interfaces.  If a single interface argument is given, it
+       displays the status of the given interface only; if a single  -a  argu‐
+       ment  is  given,  it  displays the status of all interfaces, even those
+       that are down.  Otherwise, it configures an interface.
+
+
+Address Families
+       If the first argument after the interface name  is  recognized  as  the
+       name of a supported address family, that address family is used for de‐
+       coding and displaying all protocol addresses.  Currently supported  ad‐
+       dress families include inet (TCP/IP, default), inet6 (IPv6), ax25 (AMPR
+       Packet Radio), ddp (Appletalk Phase 2), ipx  (Novell  IPX)  and  netrom
+       (AMPR Packet radio).  All numbers supplied as parts in IPv4 dotted dec‐
+       imal notation may be decimal, octal, or hexadecimal,  as  specified  in
+       the  ISO  C  standard (that is, a leading 0x or 0X implies hexadecimal;
+       otherwise, a leading '0' implies octal; otherwise, the number is inter‐
+       preted  as  decimal).  Use of hexadecimal and octal numbers is not RFC-
+       compliant and therefore its use is discouraged.
+
+OPTIONS
+       -a     display all interfaces which are currently  available,  even  if
+              down
+
+       -s     display a short list (like netstat -i)
+
+       -v     be more verbose for some error conditions
+
+       interface
+              The  name  of the interface.  This is usually a driver name fol‐
+              lowed by a unit number, for example eth0 for the first  Ethernet
+              interface.  If  your  kernel  supports alias interfaces, you can
+              specify them with syntax like eth0:0  for  the  first  alias  of
+              eth0.  You  can  use them to assign more addresses. To delete an
+              alias interface use ifconfig eth0:0 down.  Note: for every scope
+              (i.e. same net with address/netmask combination) all aliases are
+              deleted, if you delete the first (primary).
+
+       up     This flag causes the interface to be activated.  It  is  implic‐
+              itly  specified  if an address is assigned to the interface; you
+              can suppress this behavior when using an alias interface by  ap‐
+              pending  an  -  to  the  alias (e.g.  eth0:0-).  It is also sup‐
+              pressed when using the IPv4 0.0.0.0 address as the  kernel  will
+              use this to implicitly delete alias interfaces.
+
+       down   This flag causes the driver for this interface to be shut down.
+
+       [-]arp Enable or disable the use of the ARP protocol on this interface.
+
+       [-]promisc
+              Enable or disable the promiscuous mode of the interface.  If se‐
+              lected, all packets on the network will be received by  the  in‐
+              terface.
+
+       [-]allmulti
+              Enable  or  disable all-multicast mode.  If selected, all multi‐
+              cast packets on the network will be received by the interface.
+
+       mtu N  This parameter sets the Maximum Transfer Unit (MTU) of an inter‐
+              face.
+
+       dstaddr addr
+              Set  the  remote  IP  address for a point-to-point link (such as
+              PPP).  This keyword is now obsolete; use the pointopoint keyword
+              instead.
+
+       netmask addr
+              Set the IP network mask for this interface.  This value defaults
+              to the usual class A, B or C network mask (as derived  from  the
+              interface IP address), but it can be set to any value.
+
+       add addr/prefixlen
+              Add an IPv6 address to an interface.
+
+       del addr/prefixlen
+              Remove an IPv6 address from an interface.
+
+       tunnel ::aa.bb.cc.dd
+              Create  a new SIT (IPv6-in-IPv4) device, tunnelling to the given
+              destination.
+
+       irq addr
+              Set the interrupt line used by this device.  Not all devices can
+              dynamically change their IRQ setting.
+
+       io_addr addr
+              Set the start address in I/O space for this device.
+
+       mem_start addr
+              Set  the  start  address  for shared memory used by this device.
+              Only a few devices need this.
+
+       media type
+              Set the physical port or medium type to be used by  the  device.
+              Not all devices can change this setting, and those that can vary
+              in what values  they  support.   Typical  values  for  type  are
+              10base2 (thin Ethernet), 10baseT (twisted-pair 10Mbps Ethernet),
+              AUI (external transceiver) and so on.  The special  medium  type
+              of  auto can be used to tell the driver to auto-sense the media.
+              Again, not all drivers can do this.
+
+       [-]broadcast [addr]
+              If the address argument is given, set the protocol broadcast ad‐
+              dress  for  this  interface.   Otherwise,  set  (or  clear)  the
+              IFF_BROADCAST flag for the interface.
+
+       [-]pointopoint [addr]
+              This keyword enables the point-to-point mode  of  an  interface,
+              meaning  that  it is a direct link between two machines with no‐
+              body else listening on it.
+              If the address argument is also given, set the protocol  address
+              of  the  other  side of the link, just like the obsolete dstaddr
+              keyword does.  Otherwise, set or clear the IFF_POINTOPOINT  flag
+              for the interface.
+
+       hw class address
+              Set the hardware address of this interface, if the device driver
+              supports this operation.  The keyword must be  followed  by  the
+              name of the hardware class and the printable ASCII equivalent of
+              the hardware address.  Hardware classes currently supported  in‐
+              clude  ether  (Ethernet),  ax25  (AMPR AX.25), ARCnet and netrom
+              (AMPR NET/ROM).
+
+       multicast
+              Set the multicast flag on the interface. This  should  not  nor‐
+              mally  be  needed  as  the  drivers set the flag correctly them‐
+              selves.
+
+       address
+              The IP address to be assigned to this interface.
+
+       txqueuelen length
+              Set the length of the transmit queue of the device. It is useful
+              to  set  this to small values for slower devices with a high la‐
+              tency (modem links, ISDN) to prevent fast  bulk  transfers  from
+              disturbing interactive traffic like telnet too much.
+
+       name newname
+              Change the name of this interface to newname. The interface must
+              be shut down first.
+
+NOTES
+       Since kernel release 2.2 there are no explicit interface statistics for
+       alias  interfaces  anymore. The statistics printed for the original ad‐
+       dress are shared with all alias addresses on the same  device.  If  you
+       want  per-address  statistics  you should add explicit accounting rules
+       for the address using the iptables(8) command.
+
+       Since net-tools 1.60-4 ifconfig is printing  byte  counters  and  human
+       readable counters with IEC 60027-2 units. So 1 KiB are 2^10 byte. Note,
+       the numbers are truncated to one decimal (which can by  quite  a  large
+       error if you consider 0.1 PiB is 112.589.990.684.262 bytes :)
+
+       Interrupt problems with Ethernet device drivers fail with EAGAIN (SIOC‐
+       SIIFLAGS: Resource temporarily unavailable) it is most likely a  inter‐
+       rupt  conflict.  See  http://www.scyld.com/expert/irq-conflict.html for
+       more information.
+
+FILES
+       /proc/net/dev
+       /proc/net/if_inet6
+
+BUGS
+       Ifconfig uses the ioctl access method to get the full address  informa‐
+       tion,  which  limits hardware addresses to 8 bytes.  Because Infiniband
+       hardware address has 20 bytes, only the first  8  bytes  are  displayed
+       correctly.  Please use ip link command from iproute2 package to display
+       link layer informations including the hardware address.
+
+       While appletalk DDP and IPX addresses will be displayed they cannot  be
+       altered by this command.
+
+SEE ALSO
+       route(8),  netstat(8),  arp(8),  rarp(8),  iptables(8), ifup(8), inter‐
+       faces(5)
+       http://physics.nist.gov/cuu/Units/binary.html  -  Prefixes  for  binary
+       multiples
+
+AUTHORS
+       Fred N. van Kempen, <waltje@uwalt.nl.mugnet.org>
+       Alan Cox, <Alan.Cox@linux.org>
+       Phil Blundell, <Philip.Blundell@pobox.com>
+       Andi Kleen
+       Bernd Eckenfels, <net-tools@lina.inka.de>
+
+
+
+net-tools                         2008-10-03                       IFCONFIG(8)
+
+IPTUNNEL(8)                 System Manager's Manual                IPTUNNEL(8)
+
+
+
+NAME
+       iptunnel - Create and manage IP tunnels
+
+
+SYNOPSIS
+       iptunnel { add | change | del | show } [ NAME ]
+         [ mode { ipip | gre | sit } ] [ remote ADDR ] [ local ADDR ]
+         [ [i|o]seq ] [ [i|o]key KEY ] [ [i|o]csum ]
+         [ ttl TTL ] [ tos TOS ] [ nopmtudisc ] [ dev PHYS_DEV ]
+
+       iptunnel -V | --version
+
+       Where: NAME := STRING
+              ADDR := { IP_ADDRESS | any }
+              TOS  := { NUMBER | inherit }
+              TTL  := { 1..255 | inherit }
+              KEY  := { DOTTED_QUAD | NUMBER }
+
+
+DESCRIPTION
+       iptunnel  can be used to add, change, delete and show IP tunnels on the
+       machine.
+
+
+OPTIONS
+       help   Show the help text.
+
+
+       show   List existing IP tunnels.
+
+
+       { add | change | del } [ NAME ]
+              Specify an action (add, change or delete an IP tunnel) to be ex‐
+              ecuted  by  iptunnel  on  the tunnel named NAME, which must be a
+              string.  You must specify one action.
+
+
+       mode PROTOCOL
+              Specify the PROTOCOL to be used for the IP tunnel.   It  can  be
+              ipip  for TCP/IP, gre for Cisco GRE tunnel (RFCs 1701 and 1702),
+              or sit for IPv6-in-IPv4 tunneling.
+
+
+       remote ADDR
+              Set the remote (i.e., destination) address of the tunnel.   ADDR
+              must be an IP address or the word any.
+
+
+       local ADDR
+              Set  the  local (i.e., source) address of the tunnel.  ADDR must
+              be an IP address or the word any.
+
+
+       iseq   Require that all incoming packets are serialized.  Only applica‐
+              ble for GRE tunnels.
+
+
+       oseq   Enable  serialization  (sequencing)  for  all  outgoing packets.
+              Only applicable for GRE tunnels.
+
+
+       ikey KEY
+              Specify the input key for the Cisco GRE tunnel.  KEY must be ei‐
+              ther in dotted quad (dotted decimal) or a number.  Only applica‐
+              ble for GRE tunnels.
+
+
+       okey KEY
+              Same as ikey, but set the output key instead.   Only  applicable
+              for GRE tunnels.
+
+
+       icsum  Require  that  all  incoming  packets have the correct checksum.
+              Only applicable for GRE tunnels.
+
+
+       ocsum  Calculate checksums for all outgoing packets.   Only  applicable
+              for GRE tunnels.
+
+
+       ttl TTL
+              Specify the Time-To-Live value for the IP tunnel.  TTL must be a
+              value between 1 and 255, or the word inherit, which  causes  the
+              field to be copied from the original IP header.
+
+
+       tos TOS
+              Specify  the  Type-Of-Service value for the IP tunnel.  TOS must
+              be a value between 1 and 255, or the word inherit, which  causes
+              the field to be copied from the original IP header.
+
+
+       nopmtudisc
+              Disable  Path  MTU  Discovery on this tunnel.  Note that a fixed
+              ttl is incompatible with this option.
+
+
+       dev PHYS_DEV
+              Bind the tunnel to the device PHYS_DEV.
+
+
+HOMEPAGE
+       <https://sourceforge.net/projects/net-tools/>
+
+
+AUTHORS
+       This manpage was written by Sergio Durigan Junior <sergiodj  (at)  ser‐
+       giodj (dot) net>.  A few parts were inspired by ip-tunnel(1)'s manpage.
+
+
+       Permission  is  granted to copy, distribute and/or modify this document
+       under the terms of the GNU General Public License,  Version  2  or  any
+       later version published by the Free Software Foundation.
+
+
+
+February 2018                    version 1.60                      IPTUNNEL(8)
+
+NAMEIF(8)             Linux System Administrator's Manual            NAMEIF(8)
+
+
+
+NAME
+       nameif - name network interfaces based on MAC addresses
+
+SYNOPSIS
+       nameif [-c configfile] [-s]
+       nameif [-c configfile] [-s] {interface macaddress}
+
+DESCRIPTION
+       nameif renames network interfaces based on mac addresses. When no argu‐
+       ments are given /etc/mactab is read. Each line  of it contains  an  in‐
+       terface  name and a Ethernet MAC address. Comments are allowed starting
+       with #.  Otherwise the interfaces specified on  the  command  line  are
+       processed.   nameif  looks for the interface with the given MAC address
+       and renames it to the name given.
+
+       When the -s argument is given all error messages go to the syslog.
+
+       When the -c argument is given with a file name that file  is  read  in‐
+       stead of /etc/mactab.
+
+
+NOTES
+       nameif should be run before the interface is up, otherwise it'll fail.
+
+
+FILES
+       /etc/mactab
+
+BUGS
+       Only works for Ethernet currently.
+
+
+
+net-tools                         2008-10-03                         NAMEIF(8)
+
+PLIPCONFIG(8)         Linux System Administrator's Manual        PLIPCONFIG(8)
+
+
+
+NAME
+       plipconfig - fine tune PLIP device parameters
+
+SYNOPSIS
+       plipconfig interface [nibble NN] [trigger NN]
+       plipconfig [-V] [--version] [-h] [--help]
+
+DESCRIPTION
+       Plipconfig  is used to (hopefully) improve PLIP performance by changing
+       the default timing parameters used by the PLIP  protocol.  Results  are
+       dependent  on  the  parallel port hardware, cable, and the CPU speed of
+       each machine on each end of the PLIP link.
+
+       If the single interface argument is given, plipconfig displays the sta‐
+       tus of the given interface only.  Otherwise, it will try to set the op‐
+       tions.
+
+OPTIONS
+       nibble NN
+              Sets the nibble wait value in microseconds. Default is 3000.
+
+       trigger NN
+              Sets the trigger wait value in microseconds. Default is 500.
+
+       PLIP speed can in some cases be improved by lowering the  default  val‐
+       ues.  Values which are too low may cause excess use of CPU, poor inter‐
+       rupt response time resulting in serial ports dropping characters, or in
+       dropping  of  PLIP  packets. Changing the plip MTU can also affect PLIP
+       speed.
+
+NOTE
+       If you get no response it is far more likely the irq is wrong and needs
+       setting  with ifconfig. The few cases where the default parameters will
+       be too fast are those using very  long  cables.  Something  you  should
+       never  do as the parallel port is not specified or designed for driving
+       long cable runs.
+
+SEE ALSO
+       ifconfig(8)
+
+BUGS
+       Non.
+
+AUTHOR
+       John        Paul        Morrison,        <jmorriso@bogomips.ee.ubc.ca>,
+       <ve7jpm@ve7jpm.ampr.org>
+
+
+
+
+net-tools                         2008-10-03                     PLIPCONFIG(8)
+
+SLATTACH(8)           Linux System Administrator's Manual          SLATTACH(8)
+
+
+
+NAME
+       slattach - attach a network interface to a serial line
+
+SYNOPSIS
+       slattach [-dehlLmnqv] [-c command] [-p proto] [-s speed] [tty]
+
+DESCRIPTION
+       Slattach is a tiny little program that can be used to put a normal ter‐
+       minal ("serial") line into one of several "network" modes, thus  allow‐
+       ing you to use it for point-to-point links to other computers.
+
+OPTIONS
+       tty    Path  to a serial device like /dev/ttyS*, /dev/cua* or /dev/ptmx
+              to spawn a new pseudo tty.
+
+       [-c command]
+              Execute command when the line is hung up. This can  be  used  to
+              run scripts or re-establish connections when a link goes down.
+
+       [-d]   Enable  debugging  output.   Useful when determining why a given
+              setup doesn't work.
+
+       [-h]   Exit when the carrier is lost. This works on both  /dev/tty  and
+              /dev/cua devices by directly monitoring the carrier status every
+              15 seconds.
+
+       [-v]   Enable verbose output.  Useful in shell scripts.
+
+       [-q]   Operate in quiet mode - no messages at all.
+
+       [-l]   Create an UUCP-style lockfile for the device in /var/lock.
+
+       [-n]   Equivalent to the "mesg n" command.
+
+       [-m]   Do not initialize the line into 8 bits raw mode.
+
+       [-e]   Exit right after initializing device, instead of waiting for the
+              line to hang up.
+
+       [-L]   Enable 3 wire operation. The terminal is moved into CLOCAL mode,
+              carrier watching is disabled.
+
+       [-p proto]
+              Set a specific kind of protocol to use on the line.  The default
+              is  set  to  cslip, i.e. compressed SLIP.  Other possible values
+              are slip (normal  SLIP),  adaptive  (adaptive  CSLIP/SLIP),  ppp
+              (Point-to-Point Protocol) and kiss (a protocol used for communi‐
+              cating with AX.25 packet radio terminal node controllers).   The
+              special  argument  tty  can  be used to put the device back into
+              normal serial operation.  Using 'ppp' mode is not normally  use‐
+              ful  as  ppp requires an additional ppp daemon pppd to be active
+              on the line. For kiss connections the kissattach program  should
+              be used.
+
+       [-s speed]
+              Set a specific line speed, other than the default.
+
+       If  no arguments are given, the current terminal line (usually: the lo‐
+       gin device) is used.  Otherwise, an attempt is made to claim the  indi‐
+       cated terminal port, lock it, and open it.
+
+FILES
+       /dev/cua* /var/lock/LCK.* /dev/ttyS* /dev/ptmx
+
+BUGS
+       None known.
+
+SEE ALSO
+       kissattach(8), dip(8), pppd(8), sliplogin(8)
+
+AUTHORS
+       Fred N. van Kempen, <waltje@uwalt.nl.mugnet.org>
+       Alan Cox, <Alan.Cox@linux.org>
+       Miquel van Smoorenburg, <miquels@drinkel.ow.org>
+       George Shearer, <gshearer@one.net>
+       Yossi Gottlieb, <yogo@math.tau.ac.il>
+
+
+
+net-tools                         2011-12-31                       SLATTACH(8)

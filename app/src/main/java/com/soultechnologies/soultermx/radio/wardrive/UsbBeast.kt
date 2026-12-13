@@ -40,7 +40,7 @@ object UsbBeast {
         d.vendorId == 0x0bda && d.productId == 0x8813 -> Chipset.RTL8814AU
         d.vendorId == 0x0e8d && (d.productId == 0x7612 || d.productId == 0x7610) -> Chipset.MT7612U
 
-        d.vendorId == 0x148f && (d.productId == 0x3070 || d.productId == 0x5370 || d.productId == 0x5372) -> Chipset.RT3070
+        d.vendorId == 0x148f && (d.productId == 0x3070 || d.productId == 0x5370 || d.productId == 0x5372 || d.productId == 0x5390) -> Chipset.RT3070
 
         d.vendorId == 0x10c4 && d.productId == 0xea60 -> Chipset.KOKO
 
@@ -53,7 +53,9 @@ object UsbBeast {
     private val SUPPORTED: Map<Int, Set<Int>> = mapOf(
         0x0cf3 to setOf(0x9271, 0x1006),
         0x0bda to setOf(0x8187, 0x0811, 0x8812, 0x881a, 0x8813),
-        0x148f to setOf(0x5370, 0x3070, 0x5372),
+        // 0x5390 is the same silicon as the 5370 stick and turns up on cards that relabel
+        // themselves after a firmware reset; leaving it out made a working card look absent.
+        0x148f to setOf(0x5370, 0x3070, 0x5372, 0x5390),
         0x0e8d to setOf(0x7612, 0x7610),
         0x10c4 to setOf(0xea60),
         0x303a to setOf(0x1001),
@@ -126,10 +128,71 @@ object UsbBeast {
         else -> -1
     }
 
-    fun findAdapter(ctx: Context): UsbDevice? = runCatching {
+    fun adapters(ctx: Context): List<UsbDevice> = runCatching {
         manager(ctx).deviceList.values.filter { isSupported(it) }
-            .maxWithOrNull(compareBy({ adapterPriority(it) }, { it.deviceId }))
-    }.getOrNull()
+            .sortedWith(compareByDescending<UsbDevice> { adapterPriority(it) }.thenByDescending { it.deviceId })
+    }.getOrDefault(emptyList())
+
+    fun findAdapter(ctx: Context, path: String? = null): UsbDevice? =
+        if (path == null) adapters(ctx).firstOrNull() else adapters(ctx).firstOrNull { it.deviceName == path }
+
+    /**
+     * The card a scan should use. The path he picked wins; if that path is gone and the phone has
+     * exactly one supported card, that card is the one. Two cards and a stale path is ambiguous,
+     * and then nothing is chosen rather than the wrong one.
+     */
+    fun resolve(ctx: Context, path: String?): UsbDevice? {
+        val list = adapters(ctx)
+        if (path != null) list.firstOrNull { it.deviceName == path }?.let { return it }
+        return list.singleOrNull()
+    }
+
+    /**
+     * The card as it comes back after its firmware upload. A Ralink resets into new firmware and
+     * re-enumerates, sometimes under a new product id (5370 -> 5390) and a new path, so the handle
+     * from before the upload is dead. Same path first, then the same ids, then the only card on the
+     * port: that is still the same card, and stopping there left a working card looking broken.
+     */
+    fun rebooted(ctx: Context, before: UsbDevice): UsbDevice? {
+        val list = adapters(ctx)
+        list.firstOrNull { it.deviceName == before.deviceName }?.let { return it }
+        list.firstOrNull { it.vendorId == before.vendorId && it.productId == before.productId }?.let { return it }
+        return list.singleOrNull()
+    }
+
+    /** What the port holds, as four states that look identical from the screen otherwise. */
+    enum class Port { NOTHING, UNSUPPORTED, NEEDS_PERMISSION, READY }
+
+    data class PortState(val port: Port, val vid: Int = 0, val pid: Int = 0)
+
+    /** Pure, so the four states can be tested without a phone. */
+    fun classify(ids: List<Pair<Int, Int>>, permitted: Boolean): PortState {
+        if (ids.isEmpty()) return PortState(Port.NOTHING)
+        val card = ids.firstOrNull { SUPPORTED[it.first]?.contains(it.second) == true }
+            ?: return PortState(Port.UNSUPPORTED, ids[0].first, ids[0].second)
+        return PortState(if (permitted) Port.READY else Port.NEEDS_PERMISSION, card.first, card.second)
+    }
+
+    fun port(ctx: Context): PortState {
+        val list = runCatching { manager(ctx).deviceList.values.toList() }.getOrElse { emptyList() }
+        val card = list.firstOrNull { isSupported(it) }
+        return classify(list.map { it.vendorId to it.productId }, card != null && hasPermission(ctx, card))
+    }
+
+    /**
+     * One line about what the phone itself enumerates: nothing on the port, a device that is not in
+     * the table above (with its ids), or a card that is waiting for the Android permission. Those
+     * used to read the same from the screen, which is why the card looked absent.
+     */
+    fun census(state: PortState): String = when (state.port) {
+        Port.NOTHING -> "الموبايل مش شايف أي USB — اتأكد من الوصلة والـOTG"
+        Port.UNSUPPORTED ->
+            "جهاز USB مش مدعوم %04x:%04x — مش من الكروت اللي التطبيق بيعرفها".format(state.vid, state.pid)
+        Port.NEEDS_PERMISSION -> "الكارت متوصل ومستني إذن أندرويد — دوس عليه"
+        Port.READY -> "الكارت متوصل وجاهز"
+    }
+
+    fun census(ctx: Context): String = census(port(ctx))
 
     fun hasPermission(ctx: Context, d: UsbDevice): Boolean =
         runCatching { manager(ctx).hasPermission(d) }.getOrDefault(false)
@@ -165,6 +228,7 @@ object UsbBeast {
         d.vendorId == 0x148f && d.productId == 0x5370 -> "Ralink RT5370"
         d.vendorId == 0x148f && d.productId == 0x3070 -> "Ralink RT3070"
         d.vendorId == 0x148f && d.productId == 0x5372 -> "Ralink RT5372"
+        d.vendorId == 0x148f && d.productId == 0x5390 -> "Ralink RT5390"
         d.vendorId == 0x0e8d && d.productId == 0x7612 -> "MediaTek MT7612U · mt76x2u"
         d.vendorId == 0x0e8d && d.productId == 0x7610 -> "MediaTek MT7610U · mt76x0u"
 

@@ -1,0 +1,70 @@
+name: screen
+
+# Renders the tools library on an emulator and stores the picture on the private `screens` release.
+# It builds a debug APK without the bundled model on purpose: the library screen reads the corpus
+# assets only, and a 500 MB asset makes the emulator slow and flaky for no gain. The shipping APK is
+# still the release build from build.yml.
+
+on:
+  # workflow_dispatch only registers for workflows on the default branch, so this branch triggers
+  # the render on push instead.
+  push:
+    branches: [library-run]
+    paths:
+      - '.github/workflows/screen.yml'
+      - 'app/src/main/**'
+      - 'app/src/test/java/com/soultechnologies/soultermx/LibraryScreenshotTest.kt'
+      - 'app/src/test/java/com/soultechnologies/soultermx/SessionScreenshotTest.kt'
+      - 'app/build.gradle.kts'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch to render"
+        required: false
+        default: "library-run"
+
+permissions:
+  contents: write
+
+jobs:
+  library:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Pin llama.cpp
+        # The same pin build.yml uses. The app's native module will not configure without it, and
+        # this is where the first screen run died.
+        run: |
+          git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git app/src/main/cpp/llama.cpp
+          cd app/src/main/cpp/llama.cpp
+          git checkout 8b8662c3707ca0b23bfb8ff69096d34e089e8b3d
+
+      - name: Render the library on the JVM
+        # The emulator route needs a usable /dev/kvm and the runners here do not have one, so the
+        # screen is drawn by Robolectric instead: same Compose code, real pixels, no device.
+        run: gradle --no-daemon testDebugUnitTest --tests "*LibraryScreenshotTest*" --tests "*SessionScreenshotTest*" --tests "*SessionTest*"
+
+      - name: Keep the pictures on the private release
+        # Even when the render test fails, keep whatever it managed to draw: a half-finished run
+        # still tells you what the screen looks like.
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l app/build/screens/
+          gh release view screens >/dev/null 2>&1 || \
+            gh release create screens --title "rendered screens" --prerelease --notes "rendered screens"
+          gh release upload screens app/build/screens/*.png --clobber || true
+          gh release view screens --json assets --jq '.assets[] | "\(.name) \(.size)"'

@@ -8,15 +8,18 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -88,7 +91,9 @@ fun BrandLockup(
             )
             Text(
                 text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = BrandInk.textHi)) { append("SoulTerm ") }
+                    // The wordmark is near-white, which is right on the ink background and
+                    // invisible on the light one, so it follows the theme like everything else.
+                    withStyle(SpanStyle(color = if (Palette.dark) BrandInk.textHi else Palette.body)) { append("SoulTerm ") }
                     withStyle(SpanStyle(color = BrandInk.ember, fontWeight = FontWeight.Bold)) { append("X") }
                 },
                 fontFamily = BrandFace,
@@ -116,7 +121,8 @@ fun BrandSplash(onDone: () -> Unit) {
         delay(360)
         onDone()
     }
-    Box(Modifier.fillMaxSize().background(BrandInk.base)) {
+    // The splash follows the theme too: a near-white wordmark on a light splash is invisible.
+    Box(Modifier.fillMaxSize().background(Palette.ink)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(Modifier.offset(y = (-26).dp).graphicsLayer { this.alpha = alpha }) {
@@ -124,7 +130,7 @@ fun BrandSplash(onDone: () -> Unit) {
                 }
             }
             Text(
-                text = "ON-DEVICE · v1.0",
+                text = "على الجهاز · v1.0",
                 color = BrandInk.faint,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 9.5.sp,
@@ -148,5 +154,19 @@ fun BrandHeader(modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.Start,
     ) {
         BrandLockup(markHeight = 20.dp, gap = 9.dp, nameSize = 16.sp, tracking = (-0.35).sp)
+        Spacer(Modifier.weight(1f))
+        // Day and night, on every screen, in the one strip that is always on screen. It is a
+        // word and not an icon because a sun and a moon at 10 sp are the same grey smudge.
+        Box(
+            Modifier
+                .background(PanelHi, RoundedCornerShape(50))
+                .clickable { Palette.toggle() }
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+        ) {
+            Text(
+                if (Palette.dark) "☀ نهاري" else "🌙 ليلي",
+                color = Dim, fontSize = 10.sp,
+            )
+        }
     }
 }

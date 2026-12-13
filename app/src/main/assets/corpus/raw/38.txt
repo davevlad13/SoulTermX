@@ -1,0 +1,4667 @@
+CAPINFOS(1)                                                        CAPINFOS(1)
+
+
+
+NAME
+       capinfos - Prints information about capture files
+
+SYNOPSIS
+       capinfos [ -a ] [ -A ] [ -b ] [ -B ] [ -c ] [ -C ] [ -d ] [ -D ] [ -e ]
+       [ -E ] [ -F ] [ -h ] [ -H ] [ -i ] [ -I ] [ -k ] [ -K ] [ -l ] [ -L ]
+       [ -m ] [ -M ] [ -n ] [ -N ] [ -o ] [ -q ] [ -Q ] [ -r ] [ -R ] [ -s ]
+       [ -S ] [ -t ] [ -T ] [ -u ] [ -v ] [ -x ] [ -y ] [ -z ] <infile> ...
+
+DESCRIPTION
+       Capinfos is a program that reads one or more capture files and returns
+       some or all available statistics (infos) of each <infile> in one of two
+       types of output formats: long or table.
+
+       The long output is suitable for a human to read. The table output is
+       useful for generating a report that can be easily imported into a
+       spreadsheet or database.
+
+       The user specifies what type of output (long or table) and which
+       statistics to display by specifying flags (options) that corresponding
+       to the report type and desired infos. If no options are specified,
+       Capinfos will report all statistics available in "long" format.
+
+       Options are processed from left to right order with later options
+       superseding or adding to earlier options.
+
+       Capinfos is able to detect and read the same capture files that are
+       supported by Wireshark. The input files don’t need a specific filename
+       extension; the file format and an optional gzip, zstd or lz4
+       compression will be automatically detected. Near the beginning of the
+       DESCRIPTION section of wireshark(1) or
+       https://www.wireshark.org/docs/man-pages/wireshark.html is a detailed
+       description of the way Wireshark handles this, which is the same way
+       Capinfos handles this.
+
+OPTIONS
+       -a
+
+           Displays the start time of the capture. Capinfos considers the
+           earliest timestamp seen to be the start time, so the first packet
+           in the capture is not necessarily the earliest - if packets exist
+           "out-of-order", time-wise, in the capture, Capinfos detects this.
+
+       -A
+
+           Generate all infos. By default Capinfos will display all infos
+           values for each input file, but enabling any of the individual
+           display infos options will disable the generate all option.
+
+       -b
+
+           Separate infos with ASCII SPACE (0x20) characters. This option is
+           only useful when generating a table style report (-T). The various
+           info values will be separated (delimited) from one another with a
+           single ASCII SPACE character.
+
+               Note
+               Since some of the header labels as well as some of the value
+               fields contain SPACE characters. This option is of limited
+               value unless one of the quoting options (-q or -Q) is also
+               specified.
+
+       -B
+
+           Separate the infos with ASCII TAB characters. This option is only
+           useful when generating a table style report (-T). The various info
+           values will be separated (delimited) from one another with a single
+           ASCII TAB character. The TAB character is the default delimiter
+           when -T style report is enabled.
+
+       -c
+
+           Displays the number of packets in the capture file.
+
+       -C
+
+           Cancel processing any additional files if and when Capinfos fails
+           to open an input file or gets an error reading an input file. By
+           default Capinfos will continue processing files even if it gets an
+           error opening or reading a file.
+
+           Note: An error message will be written to stderr whenever Capinfos
+           fails to open a file or gets an error reading from a file
+           regardless whether the -C option is specified or not. Upon exit,
+           Capinfos will return an error status if any errors occurred during
+           processing.
+
+       -d
+
+           Displays the total length of all packets in the file, in bytes.
+           This counts the size of the packets as they appeared in their
+           original form, not as they appear in this file. For example, if a
+           packet was originally 1514 bytes and only 256 of those bytes were
+           saved to the capture file (if packets were captured with a snaplen
+           or other slicing option), Capinfos will consider the packet to have
+           been 1514 bytes.
+
+       -D
+
+           Displays a count of the number of decryption secrets in the file.
+           This information is not available in table format.
+
+       -e
+
+           Displays the end time of the capture. Capinfos considers the latest
+           timestamp seen to be the end time, so the last packet in the
+           capture is not necessarily the latest - if packets exist
+           "out-of-order", time-wise, in the capture, Capinfos detects this.
+
+       -E
+
+           Displays the per-file encapsulation of the capture file.
+
+       -F
+
+           Displays additional capture file information.
+
+       -h|--help
+
+           Prints the help listing and exits.
+
+       -H
+
+           Displays the SHA256, RIPEMD160, and SHA1 hashes for the file. SHA1
+           output may be removed in the future.
+
+       -i
+
+           Displays the average data rate, in bits/sec
+
+       -I
+
+           Displays detailed capture file interface information. This
+           information is not available in table format.
+
+       -k
+
+           Displays the capture comment. For pcapng files, this is the comment
+           from the section header block.
+
+       -K
+
+           Use this option to suppress printing capture comments. By default
+           capture comments are enabled. Capture comments are relatively
+           freeform and might contain embedded new-line characters and/or
+           other delimiting characters making it harder for a human or machine
+           to easily parse the Capinfos output. Excluding capture comments can
+           aid in post-processing of output.
+
+       -l
+
+           Display the snaplen (if any) for a file. snaplen (if available) is
+           determined from the capture file header and by looking for
+           truncated records in the capture file.
+
+       -L
+
+           Generate long report. Capinfos can generate two different styles of
+           reports. The "long" report is the default style of output and is
+           suitable for a human to use.
+
+       -m
+
+           Separate the infos with comma (,) characters. This option is only
+           useful when generating a table style report (-T). The various info
+           values will be separated (delimited) from one another with a single
+           comma "," character.
+
+       -M
+
+           Print raw (machine readable) values in long reports. By default
+           Capinfos prints numeric values with human-readable SI suffixes, and
+           shows human-readable file type and encapsulation. Table reports
+           (-T) always print raw values.
+
+       -n
+
+           Displays a count of the number of resolved IPv4 addresses and a
+           count of the number of resolved IPv6 addresses in the file. This
+           information is not available in table format.
+
+       -N
+
+           Do not quote the infos. This option is only useful when generating
+           a table style report (-T). Excluding any quoting characters around
+           the various values and using a TAB delimiter produces a very
+           "clean" table report that is easily parsed with CLI tools. By
+           default infos are NOT quoted.
+
+       -o
+
+           Displays "True" if packets exist in strict chronological order or
+           "False" if one or more packets in the capture exists "out-of-order"
+           time-wise.
+
+       -q
+
+           Quote infos with single quotes ('). This option is only useful when
+           generating a table style report (-T). When this option is enabled,
+           each value will be encapsulated within a pair of single quote (')
+           characters. This option (when used  with the -m option) is useful
+           for generating one type of CSV style file report.
+
+       -Q
+
+           Quote infos with double quotes ("). This option is only useful when
+           generating a table style report (-T). When this option is enabled,
+           each value will be encapsulated within a pair of double quote (")
+           characters. This option (when used with the -m option) is useful
+           for generating the most common type of CSV style file report.
+
+       -r
+
+           Do not generate header record. This option is only useful when
+           generating a table style report (-T). If this option is specified
+           then no header record will be generated within the table report.
+
+       -R
+
+           Generate header record. This option is only useful when generating
+           a table style report (-T). A header is generated by default. A
+           header record (if generated) is the first line of data reported and
+           includes labels for all the columns included within the table
+           report.
+
+       -s
+
+           Displays the size of the file, in bytes. This reports the size of
+           the capture file itself.
+
+       -S
+
+           Display the start and end times as seconds since January 1, 1970.
+           Handy for synchronizing dumps using editcap -t.
+
+       -t
+
+           Displays the capture type of the capture file.
+
+       -T
+
+           Generate a table report. A table report is a text file that is
+           suitable for importing into a spreadsheet or database. Capinfos can
+           build a tab delimited text file (the default) or several variations
+           on Comma-separated values (CSV) files.
+
+       -u
+
+           Displays the capture duration, in seconds. This is the difference
+           in time between the earliest packet seen and latest packet seen.
+
+       -v|--version
+
+           Displays the tool’s version and exits.
+
+       -x
+
+           Displays the average packet rate, in packets/sec
+
+       -y
+
+           Displays the average data rate, in bytes/sec
+
+       -z
+
+           Displays the average packet size, in bytes
+
+DIAGNOSTIC OPTIONS
+       --log-level <level>
+           Set the active log level. Supported levels in lowest to highest
+           order are "noisy", "debug", "info", "message", "warning",
+           "critical", and "error". Messages at each level and higher will be
+           printed, for example "warning" prints "warning", "critical", and
+           "error" messages and "noisy" prints all messages. Levels are case
+           insensitive.
+
+       --log-fatal <level>
+           Abort the program if any messages are logged at the specified level
+           or higher. For example, "warning" aborts on any "warning",
+           "critical", or "error" messages.
+
+       --log-domains <list>
+           Only print messages for the specified log domains, e.g.
+           "GUI,Epan,sshdump". List of domains must be comma-separated.
+
+       --log-debug <list>
+           Force the specified domains to log at the "debug" level. List of
+           domains must be comma-separated.
+
+       --log-noisy <list>
+           Force the specified domains to log at the "noisy" level. List of
+           domains must be comma-separated.
+
+       --log-file <path>
+           Write log messages and stderr output to the specified file.
+
+EXAMPLES
+       To see a description of the options use:
+
+           capinfos -h
+
+       To generate a long form report for the capture file mycapture.pcap use:
+
+           capinfos mycapture.pcap
+
+       To generate a TAB delimited table form report for the capture file
+       mycapture.pcap use:
+
+           capinfos -T mycapture.pcap
+
+       To generate a CSV style table form report for the capture file
+       mycapture.pcap use:
+
+           capinfos -T -m -Q mycapture.pcap
+
+       or
+
+           capinfos -TmQ mycapture.pcap
+
+       To generate a TAB delimited table style report with just the filenames,
+       capture type, capture encapsulation type and packet count for all the
+       pcap files in the current directory use:
+
+           capinfos -T -t -E -c *.pcap
+
+       or
+
+           capinfos -TtEc *.pcap
+
+       Note: The ability to use of filename globbing characters are a feature
+       of *nix style command shells.
+
+       To generate a CSV delimited table style report of all infos for all
+       pcap files in the current directory and write it to a text file called
+       mycaptures.csv use:
+
+           capinfos -TmQ *.pcap >mycaptures.csv
+
+       The resulting mycaptures.csv file can be easily imported into
+       spreadsheet applications.
+
+SEE ALSO
+       pcap(3), wireshark(1), mergecap(1), editcap(1), tshark(1), dumpcap(1),
+       captype(1), pcap-filter(7) or tcpdump(8)
+
+NOTES
+       This is the manual page for Capinfos 4.0.17. Capinfos is part of the
+       Wireshark distribution. The latest version of Wireshark can be found at
+       https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Ian Schorr <ian[AT]ianschorr.com>
+
+       Contributors
+       Gerald Combs <gerald[AT]wireshark.org>
+       Jim Young <jyoung[AT]gsu.edu>
+
+
+
+                                  2024-09-30                       CAPINFOS(1)
+
+DUMPCAP(1)                                                          DUMPCAP(1)
+
+
+
+NAME
+       dumpcap - Dump network traffic
+
+SYNOPSIS
+       dumpcap [ -a|--autostop <capture autostop condition> ] ...
+       [ -b|--ring-buffer <capture ring buffer option> ] ...
+       [ -B|--buffer-size <capture buffer size> ]
+       [ -c <capture packet count> ] [ -C <byte limit> ] [ -d ]
+       [ -D|--list-interfaces ] [ -f <capture filter> ] [ -g ] [ -h|--help ]
+       [ -i|--interface <capture interface>|rpcap://<host>:<port>/<capture interface>|TCP@<host>:<port>|- ]
+       [ -I|--monitor-mode ]
+       [ -k <freq>,[<type>],[<center_freq1>],[<center_freq2>] ]
+       [ -L|--list-data-link-types ] [ -M ] [ -n ] [ -N <packet limit> ]
+       [ -p|--no-promiscuous-mode ] [ --ifdescr <description> ]
+       [ --ifname <name> ] [ -P ] [ -q ]
+       [ -s|--snapshot-length <capture snaplen> ] [ -S ] [ -t ]
+       [ --temp-dir <directory> ] [ -v|--version ] [ -w <outfile> ]
+       [ -y|--linktype <capture link type> ] [ --capture-comment <comment> ]
+       [ --list-time-stamp-types ] [ --time-stamp-type <type> ]
+
+DESCRIPTION
+       Dumpcap is a network traffic dump tool. It lets you capture packet data
+       from a live network and write the packets to a file. Dumpcap's default
+       capture file format is pcapng format. When the -P option is specified,
+       the output file is written in the pcap format.
+
+       Without any options set it will use the libpcap, Npcap, or WinPcap
+       library to capture traffic from the first available network interface
+       and writes the received raw packet data, along with the packets' time
+       stamps into a capture file.
+
+       If the -w option is not specified, Dumpcap writes to a newly created
+       capture file with a randomly chosen name. If the -w option is
+       specified, Dumpcap writes to the file specified by that option.
+
+       Packet capturing is performed with the pcap library. The capture filter
+       syntax follows the rules of the pcap library.
+
+OPTIONS
+       -a|--autostop  <capture autostop condition>
+
+           Specify a criterion that specifies when Dumpcap is to stop writing
+           to a capture file. The criterion is of the form test:value, where
+           test is one of:
+
+           duration:value Stop writing to a capture file after value seconds
+           have elapsed. Floating point values (e.g. 0.5) are allowed.
+
+           files:value Stop writing to capture files after value number of
+           files were written.
+
+           filesize:value Stop writing to a capture file after it reaches a
+           size of value kB. If this option is used together with the -b
+           option, dumpcap will stop writing to the current capture file and
+           switch to the next one if filesize is reached. Note that the
+           filesize is limited to a maximum value of 2 GiB.
+
+           packets:value Stop writing to a capture file after value packets
+           have been written. Acts the same as -c <capture packet count>.
+
+       -b|--ring-buffer  <capture ring buffer option>
+
+           Cause Dumpcap to run in "multiple files" mode. In "multiple files"
+           mode, Dumpcap will write to several capture files. When the first
+           capture file fills up, Dumpcap will switch writing to the next file
+           and so on.
+
+           The created filenames are based on the filename given with the -w
+           option, the number of the file and on the creation date and time,
+           e.g. outfile_00001_20240714120117.pcapng,
+           outfile_00002_20240714120523.pcapng, ...
+
+           With the files option it’s also possible to form a "ring buffer".
+           This will fill up new files until the number of files specified, at
+           which point Dumpcap will discard the data in the first file and
+           start writing to that file and so on. If the files option is not
+           set, new files filled up until one of the capture stop conditions
+           match (or until the disk is full).
+
+           The criterion is of the form key:value, where key is one of:
+
+           duration:value switch to the next file after value seconds have
+           elapsed, even if the current file is not completely filled up.
+           Floating point values (e.g. 0.5) are allowed.
+
+           files:value begin again with the first file after value number of
+           files were written (form a ring buffer). This value must be less
+           than 100000. Caution should be used when using large numbers of
+           files: some filesystems do not handle many files in a single
+           directory well. The files criterion requires either duration,
+           interval or filesize to be specified to control when to go to the
+           next file. It should be noted that each -b parameter takes exactly
+           one criterion; to specify two criterion, each must be preceded by
+           the -b option.
+
+           filesize:value switch to the next file after it reaches a size of
+           value kB. Note that the filesize is limited to a maximum value of 2
+           GiB.
+
+           interval:value switch to the next file when the time is an exact
+           multiple of value seconds. For example, use 3600 to switch to a new
+           file every hour on the hour.
+
+           packets:value switch to the next file after it contains value
+           packets.
+
+           printname:filename print the name of the most recently written file
+           to filename after the file is closed. filename can be stdout or -
+           for standard output, or stderr for standard error.
+
+           Example: -b filesize:1000 -b files:5 results in a ring buffer of
+           five files of size one megabyte each.
+
+       -B|--buffer-size  <capture buffer size>
+
+           Set capture buffer size (in MiB, default is 2 MiB). This is used by
+           the capture driver to buffer packet data until that data can be
+           written to disk. If you encounter packet drops while capturing, try
+           to increase this size. Note that, while Dumpcap attempts to set the
+           buffer size to 2 MiB by default, and can be told to set it to a
+           larger value, the system or interface on which you’re capturing
+           might silently limit the capture buffer size to a lower value or
+           raise it to a higher value.
+
+           This is available on UNIX systems with libpcap 1.0.0 or later and
+           on Windows. It is not available on UNIX systems with earlier
+           versions of libpcap.
+
+           This option can occur multiple times. If used before the first
+           occurrence of the -i option, it sets the default capture buffer
+           size. If used after an -i option, it sets the capture buffer size
+           for the interface specified by the last -i option occurring before
+           this option. If the capture buffer size is not set specifically,
+           the default capture buffer size is used instead.
+
+       -c  <capture packet count>
+
+           Set the maximum number of packets to read when capturing live data.
+           Acts the same as -a packets:<capture packet count>.
+
+       -C  <byte limit>
+
+           Limit the amount of memory in bytes used for storing captured
+           packets in memory while processing it. If used in combination with
+           the -N option, both limits will apply. Setting this limit will
+           enable the usage of the separate thread per interface.
+
+       -d
+
+           Dump the code generated for the capture filter in a human-readable
+           form, and exit.
+
+       -D|--list-interfaces
+
+           Print a list of the interfaces on which Dumpcap can capture, and
+           exit. For each network interface, a number and an interface name,
+           possibly followed by a text description of the interface, is
+           printed. The interface name or the number can be supplied to the -i
+           option to specify an interface on which to capture.
+
+           This can be useful on systems that don’t have a command to list
+           them (UNIX systems lacking ifconfig -a or Linux systems lacking ip
+           link show). The number can be useful on Windows systems, where the
+           interface name might be a long name or a GUID.
+
+           Note that "can capture" means that Dumpcap was able to open that
+           device to do a live capture. Depending on your system you may need
+           to run dumpcap from an account with special privileges (for
+           example, as root) to be able to capture network traffic. If
+           "dumpcap -D" is not run from such an account, it will not list any
+           interfaces.
+
+       -f  <capture filter>
+
+           Set the capture filter expression.
+
+           The entire filter expression must be specified as a single argument
+           (which means that if it contains spaces, it must be quoted).
+
+           This option can occur multiple times. If used before the first
+           occurrence of the -i option, it sets the default capture filter
+           expression. If used after an -i option, it sets the capture filter
+           expression for the interface specified by the last -i option
+           occurring before this option. If the capture filter expression is
+           not set specifically, the default capture filter expression is used
+           if provided.
+
+           Pre-defined capture filter names, as shown in the GUI menu item
+           Capture→Capture Filters, can be used by prefixing the argument with
+           "predef:". Example: -f "predef:MyPredefinedHostOnlyFilter"
+
+       -g
+
+           This option causes the output file(s) to be created with group-read
+           permission (meaning that the output file(s) can be read by other
+           members of the calling user’s group).
+
+       -h|--help
+
+           Print the version and options and exits.
+
+       -i|--interface  <capture interface>|rpcap://<host>:<port>/<capture
+       interface>|TCP@<host>:<port>|-
+
+           Set the name of the network interface or pipe to use for live
+           packet capture.
+
+           Network interface names should match one of the names listed in
+           "dumpcap -D" (described above); a number, as reported by "dumpcap
+           -D", can also be used. If you’re using UNIX, "netstat -i",
+           "ifconfig -a" or "ip link" might also work to list interface names,
+           although not all versions of UNIX support the -a option to
+           ifconfig.
+
+           If no interface is specified, Dumpcap searches the list of
+           interfaces, choosing the first non-loopback interface if there are
+           any non-loopback interfaces, and choosing the first loopback
+           interface if there are no non-loopback interfaces. If there are no
+           interfaces at all, Dumpcap reports an error and doesn’t start the
+           capture.
+
+           Pipe names should be either the name of a FIFO (named pipe) or "-"
+           to read data from the standard input. On Windows systems, pipe
+           names must be of the form "\\.\pipe\pipename". Data read from pipes
+           must be in standard pcapng or pcap format. Pcapng data must have
+           the same endianness as the capturing host.
+
+           "TCP@<host>:<port>" causes Dumpcap to attempt to connect to the
+           specified port on the specified host and read pcapng or pcap data.
+
+           This option can occur multiple times. When capturing from multiple
+           interfaces, the capture file will be saved in pcapng format, even
+           if -P is specified.
+
+       --ifdescr> <description>
+
+           Use description as the description in the capture file for the
+           interface or pipe specified before it with -i.
+
+       --ifname> <name>
+
+           Use name as the name in the capture file for the interface or pipe
+           specified before it with -i.
+
+       -I|--monitor-mode
+
+           Put the interface in "monitor mode"; this is supported only on IEEE
+           802.11 Wi-Fi interfaces, and supported only on some operating
+           systems.
+
+           Note that in monitor mode the adapter might disassociate from the
+           network with which it’s associated, so that you will not be able to
+           use any wireless networks with that adapter. This could prevent
+           accessing files on a network server, or resolving host names or
+           network addresses, if you are capturing in monitor mode and are not
+           connected to another network with another adapter.
+
+           This option can occur multiple times. If used before the first
+           occurrence of the -i option, it enables the monitor mode for all
+           interfaces. If used after an -i option, it enables the monitor mode
+           for the interface specified by the last -i option occurring before
+           this option.
+
+       -k  <freq>,[<type>],[<center_freq1>],[<center_freq2>>
+
+           Set the channel on the interface; this is supported only on IEEE
+           802.11 Wi-Fi interfaces, and supported only on some operating
+           systems.
+
+           freq is the frequency of the channel. type is the type of the
+           channel, for 802.11n and 802.11ac. The values for type are
+
+       NOHT
+
+           Used for non-802.11n/non-802.1ac channels
+
+       HT20
+
+           20 MHz channel
+
+       HT40-
+
+           40 MHz primary channel and a lower secondary channel
+
+       HT40+
+
+           40 MHz primary channel and a higher secondary channel
+
+       HT80
+
+           80 MHz channel, with centerfreq1 as its center frequency
+
+       VHT80+80
+
+           two 80 MHz channels combined, with centerfreq1 and centerfreq2 as
+           the center frequencies of the two channels
+
+       VHT160
+
+           160 MHz channel, with centerfreq1 as its center frequency
+
+       -L|--list-data-link-types
+
+           List the data link types supported by the interface and exit. The
+           reported link types can be used for the -y option.
+
+       -M
+
+           When used with -D, -L, -S or --list-time-stamp-types print
+           machine-readable output. The machine-readable output is intended to
+           be read by Wireshark and TShark; its format is subject to change
+           from release to release.
+
+       -n
+
+           Save files as pcapng. This is the default.
+
+       -N  <packet limit>
+
+           Limit the number of packets used for storing captured packets in
+           memory while processing it. If used in combination with the -C
+           option, both limits will apply. Setting this limit will enable the
+           usage of the separate thread per interface.
+
+       -p|--no-promiscuous-mode
+
+           Don’t put the interface into promiscuous mode. Note that the
+           interface might be in promiscuous mode for some other reason;
+           hence, -p cannot be used to ensure that the only traffic that is
+           captured is traffic sent to or from the machine on which Dumpcap is
+           running, broadcast traffic, and multicast traffic to addresses
+           received by that machine.
+
+           This option can occur multiple times. If used before the first
+           occurrence of the -i option, no interface will be put into the
+           promiscuous mode. If used after an -i option, the interface
+           specified by the last -i option occurring before this option will
+           not be put into the promiscuous mode.
+
+       -P
+
+           Save files as pcap instead of the default pcapng. In situations
+           that require pcapng, such as capturing from multiple interfaces,
+           this option will be overridden.
+
+       -q
+
+           When capturing packets, don’t display the continuous count of
+           packets captured that is normally shown when saving a capture to a
+           file; instead, just display, at the end of the capture, a count of
+           packets captured. On systems that support the SIGINFO signal, such
+           as various BSDs, you can cause the current count to be displayed by
+           typing your "status" character (typically control-T, although it
+           might be set to "disabled" by default on at least some BSDs, so
+           you’d have to explicitly set it to use it).
+
+       -s|--snapshot-length  <capture snaplen>
+
+           Set the default snapshot length to use when capturing live data. No
+           more than snaplen bytes of each network packet will be read into
+           memory, or saved to disk. A value of 0 specifies a snapshot length
+           of 262144, so that the full packet is captured; this is the
+           default.
+
+           This option can occur multiple times. If used before the first
+           occurrence of the -i option, it sets the default snapshot length.
+           If used after an -i option, it sets the snapshot length for the
+           interface specified by the last -i option occurring before this
+           option. If the snapshot length is not set specifically, the default
+           snapshot length is used if provided.
+
+       -S
+
+           Print statistics for each interface once every second.
+
+       -t
+
+           Use a separate thread per interface.
+
+       --temp-dir <directory>
+
+           Specifies the directory into which temporary files (including
+           capture files) are to be written. The default behaviour is to use
+           your system’s temporary directory (typically /tmp on Linux, and
+           C:\\Temp on Windows).
+
+       -v|--version
+
+           Print the version and exit.
+
+       -w  <outfile>
+
+           Write raw packet data to outfile. Use "-" for stdout.
+
+       -y|--linktype  <capture link type>
+
+           Set the data link type to use while capturing packets. The values
+           reported by -L are the values that can be used.
+
+           This option can occur multiple times. If used before the first
+           occurrence of the -i option, it sets the default capture link type.
+           If used after an -i option, it sets the capture link type for the
+           interface specified by the last -i option occurring before this
+           option. If the capture link type is not set specifically, the
+           default capture link type is used if provided.
+
+       --capture-comment  <comment>
+
+           Add a capture comment to the output file, if supported by the
+           output file format.
+
+           This option is only available if we output the captured packets to
+           a single file.
+
+           This option may be specified multiple times. Note that Wireshark
+           currently only displays the first comment of a capture file.
+
+       --list-time-stamp-types
+
+           List time stamp types supported for the interface. If no time stamp
+           type can be set, no time stamp types are listed.
+
+       --time-stamp-type  <type>
+
+           Change the interface’s timestamp method.
+
+DIAGNOSTIC OPTIONS
+       --log-level <level>
+           Set the active log level. Supported levels in lowest to highest
+           order are "noisy", "debug", "info", "message", "warning",
+           "critical", and "error". Messages at each level and higher will be
+           printed, for example "warning" prints "warning", "critical", and
+           "error" messages and "noisy" prints all messages. Levels are case
+           insensitive.
+
+       --log-fatal <level>
+           Abort the program if any messages are logged at the specified level
+           or higher. For example, "warning" aborts on any "warning",
+           "critical", or "error" messages.
+
+       --log-domains <list>
+           Only print messages for the specified log domains, e.g.
+           "GUI,Epan,sshdump". List of domains must be comma-separated.
+
+       --log-debug <list>
+           Force the specified domains to log at the "debug" level. List of
+           domains must be comma-separated.
+
+       --log-noisy <list>
+           Force the specified domains to log at the "noisy" level. List of
+           domains must be comma-separated.
+
+       --log-file <path>
+           Write log messages and stderr output to the specified file.
+
+CAPTURE FILTER SYNTAX
+       See the manual page of pcap-filter(7) or, if that doesn’t exist,
+       tcpdump(8), or, if that doesn’t exist,
+       https://gitlab.com/wireshark/wireshark/-/wikis/CaptureFilters.
+
+SEE ALSO
+       wireshark(1), tshark(1), editcap(1), mergecap(1), capinfos(1), pcap(3),
+       pcap-filter(7) or tcpdump(8)
+
+NOTES
+       This is the manual page for Dumpcap 4.0.17. Dumpcap is part of the
+       Wireshark distribution. The latest version of Wireshark can be found at
+       https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Dumpcap is derived from the Wireshark capturing engine code; see the
+       list of authors in the Wireshark man page for a list of authors of that
+       code.
+
+
+
+                                  2024-09-30                        DUMPCAP(1)
+
+EDITCAP(1)                                                          EDITCAP(1)
+
+
+
+NAME
+       editcap - Edit and/or translate the format of capture files
+
+SYNOPSIS
+       editcap [ -a <frame:comment> ] [ -A <start time> ] [ -B <stop time> ]
+       [ -c <packets per file> ] [ -C [offset:]<choplen> ]
+       [ -E <error probability> ] [ -F <file format> ]
+       [ -i <seconds per file> ] [ -o <change offset> ] [ -L ] [ -r ]
+       [ -s <snaplen> ] [ -S <strict time adjustment> ]
+       [ -t <time adjustment> ] [ -T <encapsulation type> ] [ -V ]
+       [ --inject-secrets <secrets type>,<file> ] [ --discard-all-secrets ]
+       [ --capture-comment <comment> ] [ --discard-capture-comment ] infile
+       outfile [ packet#[-packet#] ... ]
+
+       editcap -d -D <dup window> -w <dup time window> [ -V ]
+       [ -I <bytes to ignore> ] [ --skip-radiotap-header ] infile outfile
+
+       editcap -h|--help
+
+       editcap -v|--version
+
+DESCRIPTION
+       Editcap is a program that reads some or all of the captured packets
+       from the infile, optionally converts them in various ways and writes
+       the resulting packets to the capture outfile (or outfiles).
+
+       By default, it reads all packets from the infile and writes them to the
+       outfile in pcapng file format. Use '-' for infile or outfile to read
+       from standard input or write to standard output, respectively.
+
+       The -A and -B option allow you to limit the time range from which
+       packets are read from the infile.
+
+       An optional list of packet numbers can be specified on the command
+       tail; individual packet numbers separated by whitespace and/or ranges
+       of packet numbers can be specified as start-end, referring to all
+       packets from start to end. By default the selected packets with those
+       numbers will not be written to the capture file. If the -r flag is
+       specified, the whole packet selection is reversed; in that case only
+       the selected packets will be written to the capture file.
+
+       Editcap can also be used to remove duplicate packets. Several different
+       options (-d, -D and -w) are used to control the packet window or
+       relative time window to be used for duplicate comparison.
+
+       Editcap can be used to assign comment strings to frame numbers.
+
+       Editcap is able to detect, read and write the same capture files that
+       are supported by Wireshark. The input file doesn’t need a specific
+       filename extension; the file format and an optional gzip, zstd or lz4
+       compression will be automatically detected. Near the beginning of the
+       DESCRIPTION section of wireshark(1) or
+       https://www.wireshark.org/docs/man-pages/wireshark.html is a detailed
+       description of the way Wireshark handles this, which is the same way
+       Editcap handles this.
+
+       Editcap can write the file in several output formats. The -F flag can
+       be used to specify the format in which to write the capture file;
+       editcap -F provides a list of the available output formats.
+
+OPTIONS
+       -a  <framenum:comment>
+
+           For the specified frame number, assign the given comment string.
+           Can be repeated for multiple frames. Quotes should be used with
+           comment strings that include spaces.
+
+       -A  <start time>
+
+           Reads only the packets whose timestamp is on or after <start time>.
+           The time may be given either in ISO 8601 format or in Unix epoch
+           timestamp format.
+
+           ISO 8601 format is either
+
+               YYYY-MM-DD HH:MM:SS[.nnnnnnnnn][Z|Â±hh:mm]
+
+           or
+
+               YYYY-MM-DDTHH:MM:SS[.nnnnnnnnn][Z|Â±hh:mm]
+
+           The fractional seconds are optional, as is the time zone offset
+           from UTC (in which case local time is assumed).
+
+           Unix epoch format is in seconds since the Unix epoch and
+           nanoseconds, with either a period or a comma separating the seconds
+           and nanoseconds. The nanoseconds are optional. The Unix epoch is
+           1970-01-01 00:00:00 UTC, so this format is not local time.
+
+       -B  <stop time>
+
+           Reads only the packets whose timestamp is before <stop time>. The
+           time may be given either in ISO 8601 format or in Unix epoch
+           timestamp format.
+
+           ISO 8601 format is either
+
+               YYYY-MM-DD HH:MM:SS[.nnnnnnnnn][Z|Â±hh:mm]
+
+           or
+
+               YYYY-MM-DDTHH:MM:SS[.nnnnnnnnn][Z|Â±hh:mm]
+
+           The fractional seconds are optional, as is the time zone offset
+           from UTC (in which case local time is assumed).
+
+           Unix epoch format is in seconds since the Unix epoch and
+           nanoseconds, with either a period or a comma separating the seconds
+           and nanoseconds. The nanoseconds are optional. The Unix epoch is
+           1970-01-01 00:00:00 UTC, so this format is not local time.
+
+       -c  <packets per file>
+
+           Splits the packet output to different files based on uniform packet
+           counts with a maximum of <packets per file> each.
+
+           Each output file will be created with an infix
+           _nnnnn[_YYYYmmddHHMMSS] inserted before the file extension (which
+           may be null) of outfile. The infix consists of the ordinal number
+           of the output file, starting with 00000, followed by the timestamp
+           of its first packet. The timestamp is omitted if the input file
+           does not contain timestamp information.
+
+           After the specified number of packets is written to the output
+           file, the next output file is opened. The default is to use a
+           single output file. This option conflicts with -i.
+
+       -C  [offset:]<choplen>
+
+           Sets the chop length to use when writing the packet data. Each
+           packet is chopped by <choplen> bytes of data. Positive values chop
+           at the packet beginning while negative values chop at the packet
+           end.
+
+           If an optional offset precedes the <choplen>, then the bytes
+           chopped will be offset from that value. Positive offsets are from
+           the packet beginning, while negative offsets are from the packet
+           end.
+
+           This is useful for chopping headers for decapsulation of an entire
+           capture, removing tunneling headers, or in the rare case that the
+           conversion between two file formats leaves some random bytes at the
+           end of each packet. Another use is for removing vlan tags.
+
+               Note
+               This option can be used more than once, effectively allowing
+               you to chop bytes from up to two different areas of a packet in
+               a single pass provided that you specify at least one chop
+               length as a positive value and at least one as a negative
+               value. All positive chop lengths are added together as are all
+               negative chop lengths.
+
+       -d
+
+           Attempts to remove duplicate packets. The length and MD5 hash of
+           the current packet are compared to the previous four (4) packets.
+           If a match is found, the current packet is skipped. This option is
+           equivalent to using the option -D 5.
+
+       -D  <dup window>
+
+           Attempts to remove duplicate packets. The length and MD5 hash of
+           the current packet are compared to the previous <dup window> - 1
+           packets. If a match is found, the current packet is skipped.
+
+           The use of the option -D 0 combined with the -V option is useful in
+           that each packet’s Packet number, Len and MD5 Hash will be printed
+           to standard error. This verbose output (specifically the MD5 hash
+           strings) can be useful in scripts to identify duplicate packets
+           across trace files.
+
+           The <dup window> is specified as an integer value between 0 and
+           1000000 (inclusive).
+
+               Note
+               Specifying large <dup window> values with large tracefiles can
+               result in very long processing times for editcap.
+
+       -E  <error probability>
+
+           Sets the probability that bytes in the output file are randomly
+           changed. Editcap uses that probability (between 0.0 and 1.0
+           inclusive) to apply errors to each data byte in the file. For
+           instance, a probability of 0.02 means that each byte has a 2%
+           chance of having an error.
+
+           This option is meant to be used for fuzz-testing protocol
+           dissectors.
+
+       -F  <file format>
+
+           Sets the file format of the output capture file. Editcap can write
+           the file in several formats, editcap -F provides a list of the
+           available output formats. The default is the pcapng format.
+
+       -h|--help
+
+           Prints the version and options and exits.
+
+       -i  <seconds per file>
+
+           Splits the packet output to different files based on uniform time
+           intervals using a maximum interval of <seconds per file> each.
+           Floating point values (e.g. 0.5) are allowed.
+
+           Each output file will be created with an infix
+           _nnnnn[_YYYYmmddHHMMSS] inserted before the file extension (which
+           may be null) of outfile. The infix consists of the ordinal number
+           of the output file, starting with 00000, followed by the timestamp
+           of its first packet. The timestamp is omitted if the input file
+           does not contain timestamp information.
+
+           After packets for the specified time interval are written to the
+           output file, the next output file is opened. The default is to use
+           a single output file. This option conflicts with -c.
+
+       -I  <bytes to ignore>
+
+           Ignore the specified number of bytes at the beginning of the frame
+           during MD5 hash calculation, unless the frame is too short, then
+           the full frame is used. Useful to remove duplicated packets taken
+           on several routers (different mac addresses for example) e.g. -I 26
+           in case of Ether/IP will ignore ether(14) and IP header(20 - 4(src
+           ip) - 4(dst ip)). The default value is 0.
+
+       -L
+
+           Adjust the original frame length accordingly when chopping and/or
+           snapping (in addition to the captured length, which is always
+           adjusted regardless of whether -L is specified or not). See also -C
+           <choplen> and -s <snaplen>.
+
+       -o  <change offset>
+
+           When used in conjunction with -E, skip some bytes from the
+           beginning of the packet from being changed. In this way some
+           headers don’t get changed, and the fuzzer is more focused on a
+           smaller part of the packet. Keeping a part of the packet fixed the
+           same dissector is triggered, that make the fuzzing more precise.
+
+       -r
+
+           Reverse the packet selection. Causes the packets whose packet
+           numbers are specified on the command line to be written to the
+           output capture file, instead of discarding them.
+
+       -s  <snaplen>
+
+           Sets the snapshot length to use when writing the data. If the -s
+           flag is used to specify a snapshot length, packets in the input
+           file with more captured data than the specified snapshot length
+           will have only the amount of data specified by the snapshot length
+           written to the output file.
+
+           This may be useful if the program that is to read the output file
+           cannot handle packets larger than a certain size (for example, the
+           versions of snoop in Solaris 2.5.1 and Solaris 2.6 appear to reject
+           Ethernet packets larger than the standard Ethernet MTU, making them
+           incapable of handling gigabit Ethernet captures if jumbo packets
+           were used).
+
+       --seed  <seed>
+
+           When used in conjunction with -E, set the seed for the
+           pseudo-random number generator. This is useful for recreating a
+           particular sequence of errors.
+
+       --skip-radiotap-header
+
+           Skip the radiotap header of each frame when checking for packet
+           duplicates. This is useful when processing a capture created by
+           combining outputs of multiple capture devices on the same channel
+           in the vicinity of each other.
+
+       -S  <strict time adjustment>
+
+           Time adjust selected packets to ensure strict chronological order.
+
+           The <strict time adjustment> value represents relative seconds
+           specified as seconds[.fractional seconds].
+
+           As the capture file is processed each packet’s absolute time is
+           possibly adjusted to be equal to or greater than the previous
+           packet’s absolute timestamp depending on the <strict time
+           adjustment> value.
+
+           If <strict time adjustment> value is 0 or greater (e.g. 0.000001)
+           then only packets with a timestamp less than the previous packet
+           will adjusted. The adjusted timestamp value will be set to be equal
+           to the timestamp value of the previous packet plus the value of the
+           <strict time adjustment> value. A <strict time adjustment> value of
+           0 will adjust the minimum number of timestamp values necessary to
+           ensure that the resulting capture file is in strict chronological
+           order.
+
+           If <strict time adjustment> value is specified as a negative value,
+           then the timestamp values of all packets will be adjusted to be
+           equal to the timestamp value of the previous packet plus the
+           absolute value of the <strict time adjustment> value. A <strict
+           time adjustment> value of -0 will result in all packets having the
+           timestamp value of the first packet.
+
+           This feature is useful when the trace file has an occasional packet
+           with a negative delta time relative to the previous packet.
+
+       -t  <time adjustment>
+
+           Sets the time adjustment to use on selected packets. If the -t flag
+           is used to specify a time adjustment, the specified adjustment will
+           be applied to all selected packets in the capture file. The
+           adjustment is specified as seconds[.fractional seconds]. For
+           example, -t 3600 advances the timestamp on selected packets by one
+           hour while -t -0.5 reduces the timestamp on selected packets by
+           one-half second.
+
+           This feature is useful when synchronizing dumps collected on
+           different machines where the time difference between the two
+           machines is known or can be estimated.
+
+       -T  <encapsulation type>
+
+           Sets the packet encapsulation type of the output capture file. If
+           the -T flag is used to specify an encapsulation type, the
+           encapsulation type of the output capture file will be forced to the
+           specified type. editcap -T provides a list of the available types.
+           The default type is the one appropriate to the encapsulation type
+           of the input capture file.
+
+           Note: this merely forces the encapsulation type of the output file
+           to be the specified type; the packet headers of the packets will
+           not be translated from the encapsulation type of the input capture
+           file to the specified encapsulation type (for example, it will not
+           translate an Ethernet capture to an FDDI capture if an Ethernet
+           capture is read and '-T fddi' is specified). If you need to
+           remove/add headers from/to a packet, you will need
+           od(1)/text2pcap(1).
+
+       -v|--version
+
+           Print the version and exit.
+
+       -V
+
+           Causes editcap to print verbose messages while it’s working.
+
+           Use of -V with the de-duplication switches of -d, -D or -w will
+           cause all MD5 hashes to be printed whether the packet is skipped or
+           not.
+
+       -w  <dup time window>
+
+           Attempts to remove duplicate packets. The current packet’s arrival
+           time is compared with up to 1000000 previous packets. If the
+           packet’s relative arrival time is less than or equal to the <dup
+           time window> of a previous packet and the packet length and MD5
+           hash of the current packet are the same then the packet to skipped.
+           The duplicate comparison test stops when the current packet’s
+           relative arrival time is greater than <dup time window>.
+
+           The <dup time window> is specified as seconds[.fractional seconds].
+
+           The [.fractional seconds] component can be specified to nine (9)
+           decimal places (billionths of a second) but most typical trace
+           files have resolution to six (6) decimal places (millionths of a
+           second).
+
+               Note
+               Specifying large <dup time window> values with large tracefiles
+               can result in very long processing times for editcap.
+
+               Note
+               The -w option assumes that the packets are in chronological
+               order. If the packets are NOT in chronological order then the
+               -w duplication removal option may not identify some duplicates.
+
+       --inject-secrets <secrets type>,<file>
+
+           Inserts the contents of <file> into a Decryption Secrets Block
+           (DSB) within the pcapng output file. This enables decryption
+           without requiring additional configuration in protocol preferences.
+
+           The file format is described by <secrets type> which can be one of:
+
+           tls  TLS Key Log as described at
+           https://developer.mozilla.org/NSS_Key_Log_Format wg   WireGuard Key
+           Log, see
+           https://gitlab.com/wireshark/wireshark/-/wikis/WireGuard#key-log-format
+
+           This option may be specified multiple times. The available options
+           for <secrets type> can be listed with --inject-secrets help.
+
+       --discard-all-secrets
+
+           Discard all decryption secrets from the input file when writing the
+           output file. Does not discard secrets added by --inject-secrets in
+           the same command line.
+
+       --capture-comment <comment>
+
+           Adds the given comment to the output file, if supported by the
+           output file format. New comments will be added after any comments
+           present in the input file unless --discard-capture-comment is also
+           specified.
+
+           This option may be specified multiple times. Note that Wireshark
+           currently only displays the first comment of a capture file.
+
+       --discard-capture-comment
+
+           Discard all capture file comments from the input file when writing
+           the output file. Does not discard comments added by
+           --capture-comment in the same command line.
+
+DIAGNOSTIC OPTIONS
+       --log-level <level>
+           Set the active log level. Supported levels in lowest to highest
+           order are "noisy", "debug", "info", "message", "warning",
+           "critical", and "error". Messages at each level and higher will be
+           printed, for example "warning" prints "warning", "critical", and
+           "error" messages and "noisy" prints all messages. Levels are case
+           insensitive.
+
+       --log-fatal <level>
+           Abort the program if any messages are logged at the specified level
+           or higher. For example, "warning" aborts on any "warning",
+           "critical", or "error" messages.
+
+       --log-domains <list>
+           Only print messages for the specified log domains, e.g.
+           "GUI,Epan,sshdump". List of domains must be comma-separated.
+
+       --log-debug <list>
+           Force the specified domains to log at the "debug" level. List of
+           domains must be comma-separated.
+
+       --log-noisy <list>
+           Force the specified domains to log at the "noisy" level. List of
+           domains must be comma-separated.
+
+       --log-file <path>
+           Write log messages and stderr output to the specified file.
+
+EXAMPLES
+       To see more detailed description of the options use:
+
+           editcap -h
+
+       To shrink the capture file by truncating the packets at 64 bytes and
+       writing it as Sun snoop file use:
+
+           editcap -s 64 -F snoop capture.pcapng shortcapture.snoop
+
+       To delete packet 1000 from the capture file use:
+
+           editcap capture.pcapng sans1000.pcapng 1000
+
+       To limit a capture file to packets from number 200 to 750 (inclusive)
+       use:
+
+           editcap -r capture.pcapng small.pcapng 200-750
+
+       To get all packets from number 1-500 (inclusive) use:
+
+           editcap -r capture.pcapng first500.pcapng 1-500
+
+       or
+
+           editcap capture.pcapng first500.pcapng 501-9999999
+
+       To exclude packets 1, 5, 10 to 20 and 30 to 40 from the new file use:
+
+           editcap capture.pcapng exclude.pcapng 1 5 10-20 30-40
+
+       To select just packets 1, 5, 10 to 20 and 30 to 40 for the new file
+       use:
+
+           editcap -r capture.pcapng select.pcapng 1 5 10-20 30-40
+
+       To remove duplicate packets seen within the prior four frames use:
+
+           editcap -d capture.pcapng dedup.pcapng
+
+       To remove duplicate packets seen within the prior four frames while
+       skipping radiotap headers use:
+
+           editcap -d --skip-radiotap-header capture.pcapng dedup.pcapng
+
+       To remove duplicate packets seen within the prior 100 frames use:
+
+           editcap -D 101 capture.pcapng dedup.pcapng
+
+       To remove duplicate packets seen equal to or less than 1/10th of a
+       second:
+
+           editcap -w 0.1 capture.pcapng dedup.pcapng
+
+       To display the MD5 hash for all of the packets (and NOT generate any
+       real output file):
+
+           editcap -V -D 0 capture.pcapng /dev/null
+
+       or on Windows systems
+
+           editcap -V -D 0 capture.pcapng NUL
+
+       To advance the timestamps of each packet forward by 3.0827 seconds:
+
+           editcap -t 3.0827 capture.pcapng adjusted.pcapng
+
+       To ensure all timestamps are in strict chronological order:
+
+           editcap -S 0 capture.pcapng adjusted.pcapng
+
+       To introduce 5% random errors in a capture file use:
+
+           editcap -E 0.05 capture.pcapng capture_error.pcapng
+
+       To remove vlan tags from all packets within an Ethernet-encapsulated
+       capture file, use:
+
+           editcap -L -C 12:4 capture_vlan.pcapng capture_no_vlan.pcapng
+
+       To chop both the 10 byte and 20 byte regions from the following 75 byte
+       packet in a single pass, use any of the 8 possible methods provided
+       below:
+
+           <--------------------------- 75 ---------------------------->
+
+           +---+-------+-----------+---------------+-------------------+
+           | 5 |   10  |     15    |       20      |         25        |
+           +---+-------+-----------+---------------+-------------------+
+
+           1) editcap -C 5:10 -C -25:-20 capture.pcapng chopped.pcapng
+           2) editcap -C 5:10 -C 50:-20 capture.pcapng chopped.pcapng
+           3) editcap -C -70:10 -C -25:-20 capture.pcapng chopped.pcapng
+           4) editcap -C -70:10 -C 50:-20 capture.pcapng chopped.pcapng
+           5) editcap -C 30:20 -C -60:-10 capture.pcapng chopped.pcapng
+           6) editcap -C 30:20 -C 15:-10 capture.pcapng chopped.pcapng
+           7) editcap -C -45:20 -C -60:-10 capture.pcapng chopped.pcapng
+           8) editcap -C -45:20 -C 15:-10 capture.pcapng chopped.pcapng
+
+       To add comment strings to the first 2 input frames, use:
+
+           editcap -a "1:1st frame" -a 2:Second capture.pcapng capture-comments.pcapng
+
+SEE ALSO
+       pcap(3), wireshark(1), tshark(1), mergecap(1), dumpcap(1), capinfos(1),
+       text2pcap(1), reordercap(1), od(1), pcap-filter(7) or tcpdump(8)
+
+NOTES
+       This is the manual page for Editcap 4.0.17. Editcap is part of the
+       Wireshark distribution. The latest version of Wireshark can be found at
+       https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Richard Sharpe <sharpe[AT]ns.aus.com>
+
+       Contributors
+       Guy Harris <guy[AT]alum.mit.edu>
+       Ulf Lamping <ulf.lamping[AT]web.de>
+
+
+
+                                  2024-09-30                        EDITCAP(1)
+
+TEXT2PCAP(1)                                                      TEXT2PCAP(1)
+
+
+
+NAME
+       text2pcap - Generate a capture file from an ASCII hexdump of packets
+
+SYNOPSIS
+       text2pcap [ -a ] [ -b 2|8|16|64 ] [ -D ] [ -e <l3pid> ]
+       [ -E <encapsulation type> ] [ -F <file format> ] [ -h ] [ -i <proto> ]
+       [ -l <typenum> ] [ -N <intf-name> ] [ -m <max-packet> ]
+       [ -o hex|oct|dec|none ] [ -q ] [ -r <regex> ]
+       [ -s <srcport>,<destport>,<tag> ] [ -S <srcport>,<destport>,<ppi> ]
+       [ -t <timefmt> ] [ -T <srcport>,<destport> ]
+       [ -u <srcport>,<destport> ] [ -v ] [ -4 <srcip>,<destip> ]
+       [ -6 <srcip>,<destip> ] <infile>|- <outfile>|-
+
+DESCRIPTION
+       Text2pcap is a program that reads in an ASCII hex dump and writes the
+       data described into a capture file. text2pcap can read hexdumps with
+       multiple packets in them, and build a capture file of multiple packets.
+       Text2pcap is also capable of generating dummy Ethernet, IP, and UDP,
+       TCP or SCTP headers, in order to build fully processable packet dumps
+       from hexdumps of application-level data only.
+
+       Text2pcap can write the file in several output formats. The -F flag can
+       be used to specify the format in which to write the capture file,
+       text2pcap -F provides a list of the available output formats. By
+       default, it writes the packets to outfile in the pcapng file format.
+
+       Text2pcap understands a hexdump of the form generated by od -Ax -tx1
+       -v. In other words, each byte is individually displayed, with spaces
+       separating the bytes from each other. Hex digits can be upper or
+       lowercase.
+
+       In normal operation, each line must begin with an offset describing the
+       position in the packet, followed a colon, space, or tab separating it
+       from the bytes. There is no limit on the width or number of bytes per
+       line, but lines with only hex bytes without a leading offset are
+       ignored (in other words, line breaks should not be inserted in long
+       lines that wrap.) Offsets are more than two digits; they are in hex by
+       default, but can also be in octal or decimal - see -o. Each packet must
+       begin with offset zero, and an offset zero indicates the beginning of a
+       new packet. Offset values must be correct; an unexpected value causes
+       the current packet to be aborted and the next packet start awaited.
+       There is also a single packet mode with no offsets; see -o.
+
+       Packets may be preceded by a direction indicator ('I' or 'O') and/or a
+       timestamp if indicated by the command line (see -D and -t). If both are
+       present, the direction indicator precedes the timestamp. The format of
+       the timestamps is specified as a mandatory parameter to -t. If no
+       timestamp is parsed, in the case of the first packet the current system
+       time is used, while subsequent packets are written with timestamps one
+       microsecond later than that of the previous packet.
+
+       Other text in the input data is ignored. Any text before the offset is
+       ignored, including email forwarding characters '>'. Any text on a line
+       after the bytes is ignored, e.g. an ASCII character dump (but see -a to
+       ensure that hex digits in the character dump are ignored). Any line
+       where the first non-whitespace character is a '#' will be ignored as a
+       comment. Any lines of text between the bytestring lines are considered
+       preamble; the beginning of the preamble is scanned for the direction
+       indicator and timestamp as mentioned above and otherwise ignored.
+
+       Any line beginning with #TEXT2PCAP is a directive and options can be
+       inserted after this command to be processed by text2pcap. Currently
+       there are no directives implemented; in the future, these may be used
+       to give more fine grained control on the dump and the way it should be
+       processed e.g. timestamps, encapsulation type etc.
+
+       In general, short of these restrictions, text2pcap is pretty liberal
+       about reading in hexdumps and has been tested with a variety of mangled
+       outputs (including being forwarded through email multiple times, with
+       limited line wrap etc.)
+
+       Here is a sample dump that text2pcap can recognize, with optional
+       directional indicator and timestamp:
+
+           I 2019-05-14T19:04:57Z
+           000000 00 0e b6 00 00 02 00 0e b6 00 00 01 08 00 45 00
+           000010 00 28 00 00 00 00 ff 01 37 d1 c0 00 02 01 c0 00
+           000020 02 02 08 00 a6 2f 00 01 00 01 48 65 6c 6c 6f 20
+           000030 57 6f 72 6c 64 21
+           000036
+
+       Text2pcap is also capable of scanning a text input file using a custom
+       Perl compatible regular expression that matches a single packet.
+       text2pcap searches the given file (which must end with '\n') for
+       non-overlapping non-empty strings matching the regex. Named capturing
+       subgroups, which must match exactly once per packet, are used to
+       identify fields to import. The following fields are supported in regex
+       mode, one mandatory and three optional:
+
+           "data"  Actual captured frame data to import
+           "time"  Timestamp of packet
+           "dir"   Direction of packet
+           "seqno" Arbitrary ID of packet
+
+       The 'data' field is the captured data, which must be in a selected
+       encoding: hexadecimal (the default), octal, binary, or base64 and
+       containing no characters in the data field outside the encoding set
+       besides whitespace. The 'time' field is parsed according to the format
+       in the -t parameter. The first character of the 'dir' field is compared
+       against a set of characters corresponding to inbound and outbound that
+       default to "iI<" for inbound and "oO>" for outbound to assign a
+       direction. The 'seqno' field is assumed to be a positive integer base
+       10 used for an arbitrary ID. An optional field’s information will only
+       be written if the field is present in the regex and if the capture file
+       format supports it. (E.g., the pcapng format supports all three fields,
+       but the pcap format only supports timestamps.)
+
+       Here is a sample dump that the regex mode can process with the regex
+       '^(?<dir>[<>])\s(?<time>\d+:\d\d:\d\d.\d+)\s(?<data>[0-9a-fA-F]+)$'
+       along with timestamp format '%H:%M:%S.%f', directional indications of
+       '<' and '>', and hex encoding:
+
+           > 0:00:00.265620 a130368b000000080060
+           > 0:00:00.280836 a1216c8b00000000000089086b0b82020407
+           < 0:00:00.295459 a2010800000000000000000800000000
+           > 0:00:00.296982 a1303c8b00000008007088286b0bc1ffcbf0f9ff
+           > 0:00:00.305644 a121718b0000000000008ba86a0b8008
+           < 0:00:00.319061 a2010900000000000000001000600000
+           > 0:00:00.330937 a130428b00000008007589186b0bb9ffd9f0fdfa3eb4295e99f3aaffd2f005
+           > 0:00:00.356037 a121788b0000000000008a18
+
+       The regex is compiled with multiline support, and it is recommended to
+       use the anchors '^' and '$' for best results.
+
+       Text2pcap also allows the user to read in dumps of application-level
+       data and insert dummy L2, L3 and L4 headers before each packet. This
+       allows Wireshark or any other full-packet decoder to handle these
+       dumps. If the encapsulation type is Ethernet, the user can elect to
+       insert Ethernet headers, Ethernet and IP, or Ethernet, IP and
+       UDP/TCP/SCTP headers before each packet. The fake headers can also be
+       used with the Raw IP, Raw IPv4, or Raw IPv6 encapsulations, with the
+       Ethernet header omitted. These encapsulation options can be used in
+       both hexdump mode and regex mode.
+
+       When <infile> or <outfile> are '-', standard input or standard output,
+       respectively, are used.
+
+OPTIONS
+       -a
+
+           Enables ASCII text dump identification. It allows one to identify
+           the start of the ASCII text dump and not include it in the packet
+           even if it looks like HEX. This parameter has no effect in regex
+           mode.
+
+           NOTE: Do not enable it if the input file does not contain the ASCII
+           text dump.
+
+       -b 2|8|16|64
+
+           Specify the base (radix) of the encoding of the packet data in
+           regex mode. The supported options are 2 (binary), 8 (octal), 16
+           (hexadecimal), and 64 (base64 encoding), with hex as the default.
+           This parameter has no effect in hexdump mode.
+
+       -D
+
+           Indicates that the text before each input packet may start either
+           with an I or O indicating that the packet is inbound or outbound.
+           If both this flag and the t flag are used, the directional
+           indicator is expected before the time code. This parameter has no
+           effect in regex mode, where the presence of the <dir> capturing
+           group determines whether direction indicators are expected.
+
+           Direction indication is stored in the packet headers if the output
+           format supports it (e.g. pcapng), and is also used when generating
+           dummy headers to swap the source and destination addresses and
+           ports as appropriate.
+
+       -e <l3pid>
+
+           Include a dummy Ethernet header before each packet. Specify the
+           L3PID for the Ethernet header in hex. Use this option if your dump
+           has Layer 3 header and payload (e.g. IP header), but no Layer 2
+           encapsulation. Example: -e 0x806 to specify an ARP packet.
+
+           For IP packets, instead of generating a fake Ethernet header you
+           can also use -E rawip or -l 101 to indicate raw IP encapsulation.
+           Note that raw IP encapsulation does not work for any non-IP Layer 3
+           packet (e.g. ARP), whereas generating a dummy Ethernet header with
+           -e works for any sort of L3 packet.
+
+       -E <encapsulation type>
+
+           Sets the packet encapsulation type of the output capture file.
+           text2pcap -E provides a list of the available types; note that not
+           all file formats support all encapsulation types. The default type
+           is ether (Ethernet).
+
+           NOTE: This sets the encapsulation type of the output file, but does
+           not translate the packet headers or add additional headers. It is
+           used to specify the encapsulation that matches the input data.
+
+       -F <file format>
+
+           Sets the file format of the output capture file. Text2pcap can
+           write the file in several formats; text2pcap -F provides a list of
+           the available output formats. The default is the pcapng format.
+
+       -h
+           Displays a help message.
+
+       -i <proto>
+
+           Include dummy IP headers before each packet. Specify the IP
+           protocol for the packet in decimal. Use this option if your dump is
+           the payload of an IP packet (i.e. has complete L4 information) but
+           does not have an IP header with each packet. Note that an
+           appropriate Ethernet header is automatically included with each
+           packet as well if the link-layer type is Ethernet. Example: -i 46
+           to specify an RSVP packet (IP protocol 46). See
+           https://www.iana.org/assignments/protocol-numbers/protocol-numbers.xhtml
+           for the complete list of assigned internet protocol numbers.
+
+       -l <typenum>
+
+           Sets the packet encapsulation type of the output capture file,
+           using pcap link-layer header type numbers. Default is Ethernet (1).
+           See https://www.tcpdump.org/linktypes.html for the complete list of
+           possible encapsulations. Example: -l 7 for ARCNet packets
+           encapsulated BSD-style.
+
+       -m <max-packet>
+
+           Set the maximum packet length, default is 262144. Useful for
+           testing various packet boundaries when only an application level
+           datastream is available. Example:
+
+           od -Ax -tx1 -v stream | text2pcap -m1460 -T1234,1234 - stream.pcap
+
+           will convert from plain datastream format to a sequence of Ethernet
+           TCP packets.
+
+       -N <intf-name>
+           Specify a name for the interface included when writing a pcapng
+           format file.
+
+       -o hex|oct|dec|none
+
+           Specify the radix for the offsets (hex, octal, decimal, or none).
+           Defaults to hex. This corresponds to the -A option for od. This
+           parameter has no effect in regex mode.
+
+           NOTE: With -o none, only one packet will be created, ignoring any
+           direction indicators or timestamps after the first byte along with
+           any offsets.
+
+       -P <dissector>
+
+           Include an EXPORTED_PDU header before each packet. Specify, as a
+           string, the dissector to be called for the packet (DISSECTOR_NAME
+           tag). Use this option if your dump is the payload for a single
+           upper layer protocol (so specifying a link layer type would not
+           work) and you wish to create a capture file without a full dummy
+           protocol stack. Automatically sets the link layer type to Wireshark
+           Upper PDU export. Without this option, if the Upper PDU export link
+           layer type (252) is selected the dissector defaults to "data".
+
+       -q
+           Don’t display the summary of the options selected at the beginning,
+           or the count of packets processed at the end.
+
+       -r <regex>
+
+           Process the file in regex mode using regex as described above.
+
+           NOTE: The regex mode uses memory-mapped I/O and does not work on
+           streams that do not support seeking, like terminals and pipes.
+
+       -s <srcport>,<destport>,<tag>
+
+           Include dummy SCTP headers before each packet. Specify, in decimal,
+           the source and destination SCTP ports, and verification tag, for
+           the packet. Use this option if your dump is the SCTP payload of a
+           packet but does not include any SCTP, IP or Ethernet headers. Note
+           that appropriate Ethernet and IP headers are automatically also
+           included with each packet. A CRC32C checksum will be put into the
+           SCTP header.
+
+       -S <srcport>,<destport>,<ppi>
+
+           Include dummy SCTP headers before each packet. Specify, in decimal,
+           the source and destination SCTP ports, and a verification tag of 0,
+           for the packet, and prepend a dummy SCTP DATA chunk header with a
+           payload protocol identifier if ppi. Use this option if your dump is
+           the SCTP payload of a packet but does not include any SCTP, IP or
+           Ethernet headers. Note that appropriate Ethernet and IP headers are
+           automatically included with each packet. A CRC32C checksum will be
+           put into the SCTP header.
+
+       -t <timefmt>
+
+           Treats the text before the packet as a date/time code; timefmt is a
+           format string supported by strftime(3), supplemented with the field
+           descriptor '%f' for fractional seconds up to nanoseconds. Example:
+           The time "10:15:14.5476" has the format code "%H:%M:%S.%f" The
+           special format string ISO indicates that the string should be
+           parsed according to the ISO-8601 specification. This parameter is
+           used in regex mode if and only if the <time> capturing group is
+           present.
+
+           NOTE: Date/time fields from the current date/time are used as the
+           default for unspecified fields.
+
+       -T <srcport>,<destport>
+
+           Include dummy TCP headers before each packet. Specify the source
+           and destination TCP ports for the packet in decimal. Use this
+           option if your dump is the TCP payload of a packet but does not
+           include any TCP, IP or Ethernet headers. Note that appropriate
+           Ethernet and IP headers are automatically also included with each
+           packet. Sequence numbers will start at 0.
+
+       -u <srcport>,<destport>
+
+           Include dummy UDP headers before each packet. Specify the source
+           and destination UDP ports for the packet in decimal. Use this
+           option if your dump is the UDP payload of a packet but does not
+           include any UDP, IP or Ethernet headers. Note that appropriate
+           Ethernet and IP headers are automatically also included with each
+           packet. Example: -u1000,69 to make the packets look like TFTP/UDP
+           packets.
+
+       -v
+           Print the version and exit.
+
+       -4 <srcip>,<destip>
+
+           Prepend dummy IP header with specified IPv4 dest and source
+           address. This option should be accompanied by one of the following
+           options: -i, -s, -S, -T, -u Use this option to apply "custom" IP
+           addresses. Example: -4 10.0.0.1,10.0.0.2 to use 10.0.0.1 and
+           10.0.0.2 for all IP packets.
+
+       -6 <srcip>,<destip>
+
+           Prepend dummy IP header with specified IPv6 dest and source
+           address. This option should be accompanied by one of the following
+           options: -i, -s, -S, -T, -u Use this option to apply "custom" IP
+           addresses. Example: -6
+           2001:db8::b3ff:fe1e:8329,2001:0db8:85a3::8a2e:0370:7334 to use
+           2001:db8::b3ff:fe1e:8329 and 2001:0db8:85a3::8a2e:0370:7334 for all
+           IP packets.
+
+DIAGNOSTIC OPTIONS
+       --log-level <level>
+           Set the active log level. Supported levels in lowest to highest
+           order are "noisy", "debug", "info", "message", "warning",
+           "critical", and "error". Messages at each level and higher will be
+           printed, for example "warning" prints "warning", "critical", and
+           "error" messages and "noisy" prints all messages. Levels are case
+           insensitive.
+
+       --log-fatal <level>
+           Abort the program if any messages are logged at the specified level
+           or higher. For example, "warning" aborts on any "warning",
+           "critical", or "error" messages.
+
+       --log-domains <list>
+           Only print messages for the specified log domains, e.g.
+           "GUI,Epan,sshdump". List of domains must be comma-separated.
+
+       --log-debug <list>
+           Force the specified domains to log at the "debug" level. List of
+           domains must be comma-separated.
+
+       --log-noisy <list>
+           Force the specified domains to log at the "noisy" level. List of
+           domains must be comma-separated.
+
+       --log-file <path>
+           Write log messages and stderr output to the specified file.
+
+SEE ALSO
+       od(1), pcap(3), wireshark(1), tshark(1), dumpcap(1), mergecap(1),
+       editcap(1), strftime(3), pcap-filter(7) or tcpdump(8)
+
+NOTES
+       This is the manual page for Text2pcap 4.0.17. Text2pcap is part of the
+       Wireshark distribution. The latest version of Wireshark can be found at
+       https://www.wireshark.org.
+
+AUTHORS
+       Original Author
+       Ashok Narayanan <ashokn[AT]cisco.com>
+
+
+
+                                  2024-09-30                      TEXT2PCAP(1)
+
+SSHDUMP(1)                                                          SSHDUMP(1)
+
+
+
+NAME
+       sshdump - Provide interfaces to capture from a remote host through SSH
+       using a remote capture binary.
+
+SYNOPSIS
+       sshdump [ --help ] [ --version ] [ --extcap-interfaces ]
+       [ --extcap-dlts ] [ --extcap-interface=<interface> ]
+       [ --extcap-config ] [ --extcap-capture-filter=<capture filter> ]
+       [ --capture ] [ --fifo=<path to file or pipe> ]
+       [ --remote-host=<IP address> ] [ --remote-port=<TCP port> ]
+       [ --remote-username=<username> ] [ --remote-password=<password> ]
+       [ --sshkey=<public key path> ] [ --remote-interface=<interface> ]
+       [ --remote-capture-command-select=<capture command selection> ]
+       [ --remote-capture-command=<capture command> ] [ --remote-sudo ]
+
+       sshdump --extcap-interfaces
+
+       sshdump --extcap-interface=<interface> --extcap-dlts
+
+       sshdump --extcap-interface=<interface> --extcap-config
+
+       sshdump --extcap-interface=<interface> --fifo=<path to file or pipe>
+       --capture --remote-host=myremotehost --remote-port=22
+       --remote-username=user --remote-interface=eth2
+       --remote-capture-command='tcpdump -U -i eth0 -w-'
+
+DESCRIPTION
+       Sshdump is an extcap tool that allows one to run a remote capture tool
+       over a SSH connection. The requirement is that the capture executable
+       must have the capabilities to capture from the wanted interface.
+
+       The feature is functionally equivalent to run commands like
+
+           $ ssh remoteuser@remotehost -p 22222 'tcpdump -U -i IFACE -w -' > FILE &
+           $ wireshark FILE
+
+           $ ssh remoteuser@remotehost '/sbin/dumpcap -i IFACE -P -w - -f "not port 22"' > FILE &
+           $ wireshark FILE
+
+           $ ssh somehost dumpcap -P -w - -f udp | tshark -i -
+
+       Typically sshdump is not invoked directly. Instead it can be configured
+       through the Wireshark graphical user interface or its command line. The
+       following will start Wireshark and start capturing from host
+       remotehost:
+
+           $ wireshark '-oextcap.sshdump.remotehost:"remotehost"' -i sshdump -k
+
+       To explicitly control the remote capture command:
+
+           $ wireshark '-oextcap.sshdump.remotehost:"remotehost"' \
+                       '-oextcap.sshdump.remotecapturecommand:"tcpdump -i eth0 -Uw- not port 22"' \
+                       -i sshdump -k
+
+       Supported interfaces:
+
+        1. ssh
+
+OPTIONS
+       --help
+
+           Print program arguments.
+
+       --version
+
+           Print program version.
+
+       --extcap-interfaces
+
+           List available interfaces.
+
+       --extcap-interface=<interface>
+
+           Use specified interfaces.
+
+       --extcap-dlts
+
+           List DLTs of specified interface.
+
+       --extcap-config
+
+           List configuration options of specified interface.
+
+       --capture
+
+           Start capturing from specified interface and write raw packet data
+           to the location specified by --fifo.
+
+       --fifo=<path to file or pipe>
+
+           Save captured packet to file or send it through pipe.
+
+       --remote-host=<remote host>
+
+           The address of the remote host for capture.
+
+       --remote-port=<remote port>
+
+           The SSH port of the remote host.
+
+       --remote-username=<username>
+
+           The username for SSH authentication.
+
+       --remote-password=<password>
+
+           The password to use (if not ssh-agent and pubkey are used).
+           WARNING: the passwords are stored in plaintext and visible to all
+           users on this system. It is recommended to use keyfiles with a SSH
+           agent.
+
+       --sshkey=<SSH private key path>
+
+           The path to a private key for authentication. NOTE: Only OPENSSH
+           key/value pair format is supported.
+
+       --remote-interface=<remote interface>
+
+           The remote network interface to capture from.
+
+       --remote-capture-command-select=<capture command-selection>
+
+           The selection of the build-in support for remote capture commands.
+           Either dumpcap for a remote capture command using dumpcap, tcpdump
+           for a remote capture command using tcpdump, or other, where the
+           remote capture command is to be given with the
+           --remote-capture-command option.
+
+           Note that selecting dumpcap allows for specifying multiple capture
+           interfaces as a whitespace seperated list, while tcpdump does not.
+
+       --remote-capture-command=<capture command>
+
+           A custom remote capture command that produces the remote stream
+           that is shown in Wireshark. The command must be able to produce a
+           PCAP stream written to STDOUT. See below for more examples.
+
+           If using tcpdump, use the -w- option to ensure that packets are
+           written to standard output (stdout). Include the -U option to write
+           packets as soon as they are received.
+
+           When specified, this command will be used as is, options such as
+           the capture filter (--extcap-capture-filter) will not be appended.
+
+       --extcap-capture-filter=<capture filter>
+
+           The capture filter. It corresponds to the value provided via the
+           tshark -f option, and the Capture Filter field next to the
+           interfaces list in the Wireshark interface.
+
+EXAMPLES
+       To see program arguments:
+
+           sshdump --help
+
+       To see program version:
+
+           sshdump --version
+
+       To see interfaces:
+
+           sshdump --extcap-interfaces
+
+       Only one interface (sshdump) is supported.
+
+       Example output
+
+           interface {value=sshdump}{display=SSH remote capture}
+
+       To see interface DLTs:
+
+           sshdump --extcap-interface=sshdump --extcap-dlts
+
+       Example output
+
+           dlt {number=147}{name=sshdump}{display=Remote capture dependent DLT}
+
+       To see interface configuration options:
+
+           sshdump --extcap-interface=sshdump --extcap-config
+
+       Example output
+
+           arg {number=0}{call=--remote-host}{display=Remote SSH server address}{type=string}
+               {tooltip=The remote SSH host. It can be both an IP address or a hostname}{required=true}{group=Server}
+           arg {number=1}{call=--remote-port}{display=Remote SSH server port}{type=unsigned}
+               {tooltip=The remote SSH host port (1-65535)}{range=1,65535}{group=Server}
+           arg {number=2}{call=--remote-username}{display=Remote SSH server username}{type=string}
+               {tooltip=The remote SSH username. If not provided, the current user will be used}{group=Authentication}
+           arg {number=3}{call=--remote-password}{display=Remote SSH server password}{type=password}
+               {tooltip=The SSH password, used when other methods (SSH agent or key files) are unavailable.}{group=Authentication}
+           arg {number=4}{call=--sshkey}{display=Path to SSH private key}{type=fileselect}
+               {tooltip=The path on the local filesystem of the private SSH key (OpenSSH format)}{mustexist=true}{group=Authentication}
+           arg {number=5}{call=--sshkey-passphrase}{display=SSH key passphrase}{type=password}
+               {tooltip=Passphrase to unlock the SSH private key}{group=Authentication}
+           arg {number=6}{call=--proxycommand}{display=ProxyCommand}{type=string}
+               {tooltip=The command to use as proxy for the SSH connection}{group=Authentication}
+           arg {number=7}{call=--remote-interface}{display=Remote interface}{type=string}
+               {tooltip=The remote network interface used for capture}{group=Capture}
+           arg {number=8}{call=--remote-capture-command-select}{display=Remote capture command selection}{type=radio}
+               {tooltip=The remote capture command to build a command line for}{group=Capture}
+               value {arg=8}{value=dumpcap}{display=dumpcap}
+               value {arg=8}{value=tcpdump}{display=tcpdump}{default=true}
+               value {arg=8}{value=other}{display=Other:}
+           arg {number=9}{call=--remote-capture-command}{display=Remote capture command}{type=string}
+               {tooltip=The remote command used to capture}{group=Capture}
+           arg {number=10}{call=--remote-sudo}{display=Use sudo on the remote machine}{type=boolflag}
+               {tooltip=Prepend the capture command with sudo on the remote machine}{group=Capture}
+           arg {number=11}{call=--remote-noprom}{display=No promiscuous mode}{type=boolflag}
+               {tooltip=Don't use promiscuous mode on the remote machine}{group=Capture}
+           arg {number=12}{call=--remote-filter}{display=Remote capture filter}{type=string}
+               {tooltip=The remote capture filter}{default=not ((host myhost) and port 22)}{group=Capture}
+           arg {number=13}{call=--remote-count}{display=Packets to capture}{type=unsigned}{default=0}
+               {tooltip=The number of remote packets to capture. (Default: inf)}{group=Capture}
+           arg {number=14}{call=--log-level}{display=Set the log level}{type=selector}
+               {tooltip=Set the log level}{required=false}{group=Debug}
+               value {arg=14}{value=message}{display=Message}{default=true}
+               value {arg=14}{value=info}{display=Info}
+               value {arg=14}{value=debug}{display=Debug}
+               value {arg=14}{value=noisy}{display=Noisy}
+           arg {number=15}{call=--log-file}{display=Use a file for logging}{type=fileselect}
+               {tooltip=Set a file where log messages are written}{required=false}{group=Debug}
+
+       To capture:
+
+           sshdump --extcap-interface=sshdump --fifo=/tmp/ssh.pcap --capture --remote-host 192.168.1.10
+           --remote-username user --remote-filter "not port 22"
+
+       To use different capture binaries:
+
+           sshdump --extcap-interface=sshdump --fifo=/tmp/ssh.pcap --capture --remote-host 192.168.1.10
+           --remote-capture-command='dumpcap -i eth0 -P -w -'
+
+           sshdump --extcap-interface=sshdump --fifo=/tmp/ssh.pcap --capture --remote-host 192.168.1.10
+           --remote-capture-command='sudo tcpdump -i eth0 -U -w -'
+
+           Note
+           To stop capturing CTRL+C/kill/terminate the application.
+
+       The sshdump binary can be renamed to support multiple instances. For
+       instance if we want sshdump to show up twice in wireshark (for instance
+       to handle multiple profiles), we can copy sshdump to sshdump-host1 and
+       sshdump-host2. Each binary will show up an interface name same as the
+       executable name. Those executables not being "sshdump" will show up as
+       "custom version" in the interface description.
+
+SEE ALSO
+       wireshark(1), tshark(1), dumpcap(1), extcap(4), tcpdump(1)
+
+NOTES
+       Sshdump is part of the Wireshark distribution. The latest version of
+       Wireshark can be found at https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Dario Lombardo <lomato[AT]gmail.com>
+
+
+
+                                  2024-09-30                        SSHDUMP(1)
+
+WIFIDUMP(1)                                                        WIFIDUMP(1)
+
+
+
+NAME
+       wifidump - Provides an interface to capture Wi-Fi frames from a remote
+       host through SSH.
+
+SYNOPSIS
+       wifidump [ --help ] [ --version ] [ --extcap-interfaces ]
+       [ --extcap-dlts ] [ --extcap-interface=<interface> ]
+       [ --extcap-config ] [ --extcap-capture-filter=<capture filter> ]
+       [ --capture ] [ --fifo=<path to file or pipe> ]
+       [ --remote-host=<IP address> ] [ --remote-port=<TCP port> ]
+       [ --remote-username=<username> ] [ --remote-password=<password> ]
+       [ --sshkey=<public key path> ] [ --remote-interface=<interface> ]
+       [ --remote-channel-frequency=<channel frequency> ]
+       [ --remote-channel-width=<channel width> ]
+
+       wifidump --extcap-interfaces
+
+       wifidump --extcap-interface=<interface> --extcap-dlts
+
+       wifidump --extcap-interface=<interface> --extcap-config
+
+       wifidump --extcap-interface=<interface> --fifo=<path to file or pipe>
+       --capture --remote-host=myremotehost --remote-port=22
+       --remote-username=user --remote-interface=eth2
+       --remote-channel-frequency=5180 --remote-channel-width=40
+
+DESCRIPTION
+       Wifidump is an extcap tool that allows you to capture Wi-Fi traffic
+       from a remote host over an SSH connection using tcpdump. The
+       requirement to capture Wi-Fi frames is that the remote host must have
+       the necessary binaries to manage and put the wanted interface into
+       monitor mode. Such binaries include: ip, iw, and iwconfig. Also,
+       because using monitor mode and managing the Wi-Fi interface requires
+       root privileges, the system must be configured to allow the wanted user
+       to run these binaries using sudo without entering a password.
+
+       Typically wifidump is not invoked directly. Instead it can be
+       configured through the Wireshark graphical user interface or its
+       command line. The following will start Wireshark and start capturing
+       from host remotehost:
+
+           $ wireshark '-oextcap.wifidump.remotehost:remotehost' -i wifidump -k
+
+       To explicitly control the remote capture command:
+
+           $ wireshark '-oextcap.wifidump.remotehost:remotehost' \
+                       '-oextcap.wifidump.remotechannelfrequency:5180' \
+                       '-oextcap.wifidump.remotechannelwidth:40' \
+                       -i wifidump -k
+
+       Supported interfaces:
+
+        1. wifidump
+
+OPTIONS
+       --help
+
+           Print program arguments.
+
+       --version
+
+           Print program version.
+
+       --extcap-interfaces
+
+           List available interfaces.
+
+       --extcap-interface=<interface>
+
+           Use specified interfaces.
+
+       --extcap-dlts
+
+           List DLTs of specified interface.
+
+       --extcap-config
+
+           List configuration options of specified interface.
+
+       --capture
+
+           Start capturing from specified interface and write raw packet data
+           to the location specified by --fifo.
+
+       --fifo=<path to file or pipe>
+
+           Save captured packet to file or send it through pipe.
+
+       --remote-host=<remote host>
+
+           The address of the remote host for capture.
+
+       --remote-port=<remote port>
+
+           The SSH port of the remote host.
+
+       --remote-username=<username>
+
+           The username for ssh authentication.
+
+       --remote-password=<password>
+
+           The password to use (if not ssh-agent and pubkey are used).
+           WARNING: the passwords are stored in plaintext and visible to all
+           users on this system. It is recommended to use keyfiles with a SSH
+           agent.
+
+       --sshkey=<SSH private key path>
+
+           The path to a private key for authentication.
+
+       --remote-interface=<remote interface>
+
+           The remote network interface to capture from.
+
+       --remote-channel-frequency=<channel frequency>
+
+           The remote channel frequency in MHz.
+
+       --remote-channel-width=<channel width>
+
+           The remote channel width in MHz.
+
+       --extcap-capture-filter=<capture filter>
+
+           The capture filter. It corresponds to the value provided via the
+           tshark -f option, and the Capture Filter field next to the
+           interfaces list in the Wireshark interface.
+
+EXAMPLES
+       To see program arguments:
+
+           wifidump --help
+
+       To see program version:
+
+           wifidump --version
+
+       To see interfaces:
+
+           wifidump --extcap-interfaces
+
+       Only one interface (wifidump) is supported.
+
+       Example output
+
+           interface {value=wifidump}{display=Wi-Fi remote capture}
+
+       To see interface DLTs:
+
+           wifidump --extcap-interface=wifidump --extcap-dlts
+
+       Example output
+
+           dlt {number=147}{name=wifidump}{display=Remote capture dependent DLT}
+
+       To see interface configuration options:
+
+           wifidump --extcap-interface=wifidump --extcap-config
+
+       Example output
+
+           arg {number=0}{call=--remote-host}{display=Remote SSH server address}{type=string}
+               {tooltip=The remote SSH host. It can be both an IP address or a hostname}{required=true}{group=Server}
+           arg {number=1}{call=--remote-port}{display=Remote SSH server port}{type=unsigned}
+               {tooltip=The remote SSH host port (1-65535)}{range=1,65535}{group=Server}
+           arg {number=2}{call=--remote-username}{display=Remote SSH server username}{type=string}
+               {tooltip=The remote SSH username. If not provided, the current user will be used}{group=Authentication}
+           arg {number=3}{call=--remote-password}{display=Remote SSH server password}{type=password}
+               {tooltip=The SSH password, used when other methods (SSH agent or key files) are unavailable.}{group=Authentication}
+           arg {number=4}{call=--sshkey}{display=Path to SSH private key}{type=fileselect}
+               {tooltip=The path on the local filesystem of the private ssh key}{mustexist=true}{group=Authentication}
+           arg {number=5}{call=--sshkey-passphrase}{display=SSH key passphrase}{type=password}
+               {tooltip=Passphrase to unlock the SSH private key}{group=Authentication}
+           arg {number=6}{call=--remote-interface}{display=Remote interface}{type=string}
+               {tooltip=The remote network interface used to capture}{default=auto}{group=Capture}
+           arg {number=7}{call=--remote-channel-frequency}{display=Remote channel}{type=selector}
+               {tooltip=The remote channel used to capture}{group=Capture}
+           arg {number=8}{call=--remote-channel-width}{display=Remote channel width}{type=selector}
+               {tooltip=The remote channel width used to capture}{group=Capture}
+           arg {number=9}{call=--remote-filter}{display=Remote capture filter}{type=string}
+               {tooltip=The remote capture filter}{group=Capture}
+           arg {number=10}{call=--remote-count}{display=Packets to capture}{type=unsigned}
+               {tooltip=The number of remote packets to capture.}{group=Capture}
+           arg {number=11}{call=--log-level}{display=Set the log level}{type=selector}
+               {tooltip=Set the log level}{required=false}{group=Debug}
+           arg {number=12}{call=--log-file}{display=Use a file for logging}{type=fileselect}
+               {tooltip=Set a file where log messages are written}{required=false}{group=Debug}
+
+       To capture:
+
+           wifidump --extcap-interface=wifidump --fifo=/tmp/wifidump.pcap --capture --remote-host 192.168.1.10 --remote-username user --remote-channel-frequency 5180 --remote-channel-width 40
+
+           Note
+           To stop capturing CTRL+C/kill/terminate application.
+
+       The wifidump binary can be renamed to support multiple instances. For
+       instance if we want wifidump to show up twice in wireshark (for
+       instance to handle multiple profiles), we can copy wifidump to
+       wifidump-host1 and wifidump-host2. Each binary will show up an
+       interface name same as the executable name. Those executables not being
+       "wifidump" will show up as "custom version" in the interface
+       description.
+
+SEE ALSO
+       wireshark(1), tshark(1), extcap(4), tcpdump(1)
+
+NOTES
+       Wifidump is part of the Wireshark distribution. The latest version of
+       Wireshark can be found at https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Adrian Granados <adrian[AT]intuitibits.com>
+
+
+
+                                  2024-09-30                       WIFIDUMP(1)
+
+ANDROIDDUMP(1)                                                  ANDROIDDUMP(1)
+
+
+
+NAME
+       androiddump - Provide interfaces to capture from Android devices
+
+SYNOPSIS
+       androiddump [ --help ] [ --version ] [ --extcap-version ] [ --debug ]
+       [ --extcap-interfaces ] [ --extcap-dlts ]
+       [ --extcap-interface=<interface> ] [ --extcap-config ] [ --capture ]
+       [ --fifo=<path to file or pipe> ] [ --adb-server-ip=<IP address> ]
+       [ --adb-server-tcp-port=<TCP port> ] [ --logcat-text=<TRUE or FALSE> ]
+       [ --bt-server-tcp-port=<TCP port> ]
+       [ --bt-forward-socket=<TRUE or FALSE> ] [ --bt-local-ip=<IP address> ]
+       [ --bt-local-tcp-port=<TCP port> ]
+
+       androiddump --extcap-interfaces [ --adb-server-ip=<IP address> ]
+       [ --adb-server-tcp-port=<TCP port> ]
+
+       androiddump --extcap-interface=<interface> [ --extcap-dlts ]
+
+       androiddump --extcap-interface=<interface> [ --extcap-config ]
+
+       androiddump --extcap-interface=<interface>
+       --fifo=<path to file or pipe> --capture
+
+DESCRIPTION
+       Androiddump is a extcap tool that provide interfaces to capture from an
+       Android device. There are only two requirements:
+
+        1. You must have the Android SDK and add it to your PATH environment
+           variable. PATH should contain directory with tools like "adb" and
+           "android". Android SDK for various platform are available on:
+           https://developer.android.com/sdk/index.html#Other
+
+        2. You must have permission to capture from the Android device. Some
+           Android devices require on-screen authentication.
+
+       Supported interfaces:
+
+        1. Logcat Main (binary [<=Jelly Bean] or text)
+
+        2. Logcat System (binary [<=Jelly Bean] or text)
+
+        3. Logcat Events (binary [<=Jelly Bean] or text)
+
+        4. Logcat Radio (binary [<=Jelly Bean] or text)
+
+        5. Logcat Crash (text; from Lollipop)
+
+        6. Bluetooth Hcidump [<=Jelly Bean]
+
+        7. Bluetooth Bluedroid External Parser [Kitkat]
+
+        8. Bluetooth BtsnoopNet [>=Lollipop]
+
+        9. WiFi tcpdump [need tcpdump on phone]
+
+       Please note that Androiddump will work also for FirefoxOS or other
+       Android-based operating systems.
+
+OPTIONS
+       --help
+
+           Print program arguments.
+
+       --version
+
+           Print program version.
+
+       --extcap-version
+
+           Print extcapized version.
+
+       --debug
+
+           Print additional messages.
+
+       --extcap-interfaces
+
+           List available interfaces.
+
+       --extcap-interface=<interface>
+
+           Use specified interfaces.
+
+       --extcap-dlts
+
+           List DLTs of specified interface.
+
+       --extcap-config
+
+           List configuration options of specified interface.
+
+       --capture
+
+           Start capturing from the specified interface and save it in the
+           location specified with --fifo.
+
+       --fifo=<path to file or pipe>
+
+           Save captured packet to file or send it through pipe.
+
+       --adb-server-ip=<IP address>
+
+           Use other than default (127.0.0.1) ADB daemon’s IP address.
+
+       --adb-server-tcp-port=<TCP port>
+
+           Use other than default (5037) ADB daemon’s TCP port.
+
+       --logcat-text=<TRUE or FALSE>
+
+           If TRUE then use text logcat rather then binary. This option only
+           has an effect on Logcat interfaces. This have no effect from
+           Lollipop where is no binary Logcat available.
+
+           Defaults to FALSE.
+
+       --bt-server-tcp-port=<TCP port>
+
+           Use other than default Bluetooth server TCP port on Android side.
+           On Lollipop defaults is 8872, earlier 4330.
+
+       --bt-forward-socket=<TRUE or FALSE>
+
+           If TRUE then socket from Android side is forwarded to host side.
+
+           Defaults to FALSE.
+
+       --bt-local-ip=<IP address>
+
+           Use other than default (127.0.0.1) IP address on host side for
+           forwarded socket.
+
+       --bt-local-tcp-port=<TCP port>
+
+           Specify port to be used on host side for forwarded socket.
+
+EXAMPLES
+       To see program arguments:
+
+           androiddump --help
+
+       To see program version:
+
+           androiddump --version
+
+       To see interfaces:
+
+           androiddump --extcap-interfaces
+
+       Example output
+
+           interface {display=Android Logcat Main unknown MSM7627A}{value=android-logcat-main-MSM7627A}
+           interface {display=Android Logcat System unknown MSM7627A}{value=android-logcat-system-MSM7627A}
+           interface {display=Android Logcat Radio unknown MSM7627A}{value=android-logcat-radio-MSM7627A}
+           interface {display=Android Logcat Events unknown MSM7627A}{value=android-logcat-events-MSM7627A}
+           interface {display=Android Bluetooth Hcidump unknown MSM7627A}{value=android-bluetooth-hcidump-MSM7627A}
+
+           Human-readable display name of interfaces contains interface type, one of:
+               android-logcat-main (Android Logcat Main)
+               android-logcat-system (Android Logcat System)
+               android-logcat-radio (Android Logcat Radio)
+               android-logcat-events (Android Logcat Events)
+               android-logcat-text-main (Android Logcat Main)
+               android-logcat-text-system (Android Logcat System)
+               android-logcat-text-radio (Android Logcat Radio)
+               android-logcat-text-events (Android Logcat Events)
+               android-logcat-text-crash (Android Logcat Crash)
+               android-bluetooth-hcidump (Android Bluetooth Hcidump)
+               android-bluetooth-external-parser (Android Bluetooth External Parser)
+               android-bluetooth-btsnoop-net (Android Bluetooth Btsnoop Net)
+               android-wifi-tcpdump (Android WiFi)
+           Then Android Device's name if available, otherwise "unknown".
+           Last part of it is DeviceID - the identificator of the device provided by Android SDK (see "adb devices").
+
+           For example:
+           "Android Logcat Main unknown MSM7627A"
+
+           "Android Logcat Main" - user-friendly type of interface
+           "unknown" - name of Android Device
+           "MSM7627A" - device ID
+
+       To see interface DLTs:
+
+           androiddump --extcap-interface=android-bluetooth-hcidump-MSM7627A --extcap-dlts
+
+       Example output
+
+           dlt {number=99}{name=BluetoothH4}{display=Bluetooth HCI UART transport layer plus pseudo-header}
+
+       To see interface configuration options:
+
+           androiddump --extcap-interface=android-bluetooth-hcidump-MSM7627A --extcap-config
+
+       Example output
+
+           arg {number=0}{call=--adb-server-ip}{display=ADB Server IP Address}{type=string}{default=127.0.0.1}
+           arg {number=1}{call=--adb-server-tcp-port}{display=ADB Server TCP Port}{type=integer}{range=0,65535}{default=5037}
+
+       To capture:
+
+           androiddump --extcap-interface=android-bluetooth-hcidump-MSM7627A --fifo=/tmp/bluetooth.pcapng --capture
+
+           Note
+           To stop capturing CTRL+C/kill/terminate the application.
+
+SEE ALSO
+       wireshark(1), tshark(1), dumpcap(1), extcap(4)
+
+NOTES
+       Androiddump is part of the Wireshark distribution. The latest version
+       of Wireshark can be found at https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Michal Labedzki <michal.labedzki[AT]tieto.com>
+
+       Contributors
+       Roland Knall <rknall[AT]gmail.com>
+
+
+
+                                  2024-09-30                    ANDROIDDUMP(1)
+
+CISCODUMP(1)                                                      CISCODUMP(1)
+
+
+
+NAME
+       ciscodump - Provide interfaces to capture from a remote Cisco device
+       through SSH.
+
+SYNOPSIS
+       ciscodump [ --help ] [ --version ] [ --extcap-interfaces ]
+       [ --extcap-dlts ] [ --extcap-interface=<interface> ]
+       [ --extcap-config ] [ --extcap-capture-filter=<capture filter> ]
+       [ --capture ] [ --fifo=<path to file or pipe> ]
+       [ --remote-host=<IP address> ] [ --remote-port=<TCP port> ]
+       [ --remote-username=<username> ] [ --remote-password=<password> ]
+       [ --remote-filter=<filter> ] [ --sshkey=<public key path> ]
+       [ --remote-interface=<interface> ] [ --remote-count=<count> ]
+
+       ciscodump --extcap-interfaces
+
+       ciscodump --extcap-interface=ciscodump --extcap-dlts
+
+       ciscodump --extcap-interface=ciscodump --extcap-config
+
+       ciscodump --extcap-interface=ciscodump --fifo=<path to file or pipe>
+       --capture --remote-host=remotedevice --remote-port=22
+       --remote-username=user --remote-interface=<the device interface>
+       --remote-count=<count>
+
+DESCRIPTION
+       Ciscodump is an extcap tool that relies on Cisco EPC to allow a user to
+       run a remote capture on a Cisco device in a SSH connection. It supports
+       IOS, IOS-XE based device and ASA devices.
+
+       The tool configures capture on the device, reads data and removes
+       configuration from the device. Provided credentials must allow the tool
+       to configure the device.
+
+       When capture is started, packets are provided as they are received from
+       the device. Capture stops when:
+
+       •   requested count of packets is reached (--remote-count is mandatory)
+
+       •   when capture finishes on the device (e.g. capture buffer is full)
+
+       •   the capture is stopped by the user
+
+       Capture performance depends on a device type. The tool tries to read
+       packets as soon as they received, but is usually slower than capturing
+       device captures packets. Therefore packets are read in batches.
+
+       IOS/IOS-XE provides only access to all captured packets from the top.
+       Therefore reading of second batch means to read all packets from first
+       batch, but ignore them and then read new packets in second batch.
+
+       ASA provides access to specific packet so tool reads every packet just
+       once.
+
+   SUPPORTED CISCO SOFTWARE
+       The application supports IOS version is 12.4 and higher. The IOS
+       version supporting capture feature is 12.4(20)T and higher. More
+       details can be found here:
+       https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-embedded-packet-capture/datasheet_c78-502727.html
+
+       The application supports IOS-XE version 16.1 and higher. Search for
+       "Embedded Packet Capture Configuration Guide, Cisco IOS XE" to get more
+       details.
+
+       The application supports ASA version 8.4 and higher. More details can
+       be found here:
+       https://community.cisco.com/t5/security-documents/asa-using-packet-capture-to-troubleshoot-asa-firewall/ta-p/3129889
+
+OPTIONS
+       --help
+
+           Print program arguments.
+
+       --version
+
+           Print program version.
+
+       --extcap-interfaces
+
+           List available interfaces.
+
+       --extcap-interface=<interface>
+
+           Use specified interfaces.
+
+       --extcap-dlts
+
+           List DLTs of specified interface.
+
+       --extcap-config
+
+           List configuration options of specified interface.
+
+       --capture
+
+           Start capturing from specified interface and save it in place
+           specified by --fifo.
+
+       --fifo=<path to file or pipe>
+
+           Save captured packet to file or send it through pipe.
+
+       --remote-host=<remote host>
+
+           The address of the remote host for capture.
+
+       --remote-port=<remote port>
+
+           The SSH port of the remote host.
+
+       --remote-username=<username>
+
+           The username for ssh authentication.
+
+       --remote-password=<password>
+
+           The password to use (if not ssh-agent and pubkey are used).
+           WARNING: the passwords are stored in plaintext and visible to all
+           users on this system. It is recommended to use keyfiles with a SSH
+           agent.
+
+       --remote-filter=<filter>
+
+           The remote filter on the device. This is a capture filter that
+           follows the Cisco standards.
+
+           For IOS/IOS-XE see
+           https://www.cisco.com/c/en/us/support/docs/ip/access-lists/26448-ACLsamples.html.
+
+           For ASA see
+           https://www.cisco.com/c/en/us/td/docs/security/asa/asa96/configuration/firewall/asa-96-firewall-config/access-acls.html.
+
+           Multiple filters can be specified using a comma between them.
+           BEWARE: when using a filter, the default behavior is to drop all
+           the packets except the ones that fall into the filter.
+
+           Examples for IOS/IOS-XE:
+
+               permit ip host MYHOST any, permit ip any host MYHOST (capture the traffic for MYHOST)
+
+               deny ip host MYHOST any, deny ip any host MYHOST, permit ip any any (capture all the traffic except MYHOST)
+
+           Examples for ASA:
+
+               permit any4 host MYHOST, permit host MYHOST any4 (capture IPv4 traffic for MYHOST)
+
+               Note
+               Different capture types support or do not support specific ACL
+               keywords. The tool is not able to check it, just tries to
+               configure it. If error occurs, the tool just reports it and
+               terminates. Debris are left in configuration in this case.
+
+       --sshkey=<SSH private key path>
+
+           The path to a private key for authentication.
+
+       --remote-interface=<remote interface>
+
+           The remote network interface to capture from. One interface or list
+           of interface names can be used. Iterfaces are separated by comma.
+           Interface names must be supported by the device.
+
+           There are interface names causing different capture types. They are
+           specific to used Cisco software.
+
+           IOS special names
+
+           •   process-switched - capture process switched packets in both
+               directions
+
+           •   from-us - capture process switched packets originating at the
+               device
+
+           IOS-XE special names
+
+           •   control-plane - captures in/out packets touching control plane
+
+           ASA special names
+
+           •   asp-drop - capture packets dropped by all asp categories
+
+           •   TYPE---ifname - syntax to refer ASA capture types, see
+               https://www.cisco.com/c/en/us/td/docs/security/asa/asa-cli-reference/A-H/asa-command-ref-A-H/ca-cld-commands.html#wp2435483314
+
+               •   isakmp---ifname - capture isakmp packets
+
+               •   lacp---ifname - capture lacp packets (just physical
+                   interfaces are supported)
+
+               •   tls-proxy---ifname - capture tls-proxy packets
+
+               •   inline-tag---ifname - capture all SGT tagget packets
+
+               •   raw-data---ifname - same as ifname
+
+           •   syntax to capture decrypted traffic for some of capture types:
+
+               •   isakmp/decrypted---ifname - capture isakmp packets
+                   including decrypted payload
+
+               •   tls-proxy/decrypted---ifname - capture tls-proxy packets
+                   including decrypted payload
+
+               •   inline-tag/decrypted---ifname - capture inline-tag packets
+                   including decrypted payload
+
+               •   raw-data/decrypted---ifname - capture raw-data packets
+                   including decrypted payload
+
+           Use e. g. isakmp/decrypted---outside to capture encrypted and
+           decrypted isakmp traffic on outside interface.
+
+       --remote-count=<count>
+
+           Count of packets to capture. Capture is stopped when count is
+           reached.
+
+       --extcap-capture-filter=<capture filter>
+
+           Unused (compatibility only).
+
+EXAMPLES
+       To see program arguments:
+
+           ciscodump --help
+
+       To see program version:
+
+           ciscodump --version
+
+       To see interfaces:
+
+           ciscodump --extcap-interfaces
+
+       Only one interface (ciscodump) is supported.
+
+       Example output
+
+           interface {value=ciscodump}{display=SSH remote capture}
+
+       To see interface DLTs:
+
+           ciscodump --extcap-interface=ciscodump --extcap-dlts
+
+       Example output
+
+           dlt {number=147}{name=ciscodump}{display=Remote capture dependent DLT}
+
+       To see interface configuration options:
+
+           ciscodump --extcap-interface=ciscodump --extcap-config
+
+       Example output
+
+           ciscodump --extcap-interface=ciscodump --extcap-config
+           arg {number=0}{call=--remote-host}{display=Remote SSH server address}
+               {type=string}{tooltip=The remote SSH host. It can be both an IP address or a hostname}
+               {required=true}{group=Server}
+           arg {number=1}{call=--remote-port}{display=Remote SSH server port}
+               {type=unsigned}{default=22}{tooltip=The remote SSH host port (1-65535)}
+               {range=1,65535}{group=Server}
+           arg {number=2}{call=--remote-username}{display=Remote SSH server username}
+               {type=string}{default=<current user>}{tooltip=The remote SSH username. If not provided, the current user will be used}
+               {group=Authentication}
+           arg {number=3}{call=--remote-password}{display=Remote SSH server password}
+               {type=password}{tooltip=The SSH password, used when other methods (SSH agent or key files) are unavailable.}
+               {group=Authentication}
+           arg {number=4}{call=--sshkey}{display=Path to SSH private key}
+               {type=fileselect}{tooltip=The path on the local filesystem of the private ssh key}
+               {group=Authentication}
+           arg {number=5}{call=--proxycommand}{display=ProxyCommand}
+               {type=string}{tooltip=The command to use as proxy for the SSH connection}{group=Authentication}
+           arg {number=6}{call--sshkey-passphrase}{display=SSH key passphrase}
+               {type=password}{tooltip=Passphrase to unlock the SSH private key}{group=Authentication
+           arg {number=7}{call=--remote-interface}{display=Remote interface}
+               {type=string}{tooltip=The remote network interface used for capture}
+               {required=true}{group=Capture}
+           arg {number=8}{call=--remote-filter}{display=Remote capture filter}
+               {type=string}{tooltip=The remote capture filter}{default=<filter to exclude current host>}
+               {group=Capture}
+           arg {number=9}{call=--remote-count}{display=Packets to capture}
+               {type=unsigned}{tooltip=The number of remote packets to capture.}
+               {required=true}{group=Capture}
+           arg {number=10}{call=--debug}{display=Run in debug mode}
+               {type=boolflag}{default=false}{tooltip=Print debug messages}
+               {required=false}{group=Debug}
+           arg {number=11}{call=--debug-file}{display=Use a file for debug}
+               {type=string}{tooltip=Set a file where the debug messages are written}
+               {required=false}{group=Debug}
+
+       To capture on IOS/IOS-XE:
+
+           ciscodump --extcap-interface ciscodump --fifo=/tmp/cisco.pcap --capture --remote-host 192.168.1.10
+               --remote-username user --remote-interface gigabit0/0,gigiabit0/1
+               --remote-filter "permit ip host 192.168.1.1 any, permit ip any host 192.168.1.1"
+               --remote-count=10
+
+       To capture on IOS/IOS-XE:
+
+           ciscodump --extcap-interface ciscodump --fifo=/tmp/cisco.pcap --capture --remote-host 192.168.1.10
+               --remote-username user --remote-interface outside,dmz
+               --remote-filter "permit host 192.168.1.1 any4, permit any4 host 192.168.1.1"
+               --remote-count=10
+
+           ciscodump --extcap-interface ciscodump --fifo=/tmp/cisco.pcap --capture --remote-host 192.168.1.10
+               --remote-username user --remote-interface raw-data/decrypted---outside
+               --remote-filter "permit host 192.168.1.1 any4, permit any4 host 192.168.1.1"
+
+KNOWN ISSUES
+       When capture stopped by the user before it finishes on Windows
+       platform, configuration is not cleared on the device. Next run will
+       probably fails because parts of configuration already exists on the
+       device.
+
+       Reading performance on IOS/IOS-XE is poor because re-reading of capture
+       buffer over and over.
+
+       The configuration of the capture on the device is a multi-step process.
+       If the SSH connection is interrupted during it, the configuration can
+       be in an inconsistent state. That can happen also if the capture is
+       stopped and ciscodump can’t clean the configuration up. In this case it
+       is necessary to log into the device and manually clean the
+       configuration, removing configuration elements:
+
+       •   IOS
+
+           •   capture points WSC_P_<number> (depends on count of capture
+               interfaces)
+
+           •   the capture buffer WSC_B
+
+           •   the capture capture acl WSC_ACL (if filter was used)
+
+       •   IOS-XE
+
+           •   the capture WSC
+
+           •   the capture capture acl WSC_ACL (if filter was used)
+
+       •   ASA
+
+           •   the capture WSC
+
+           •   the capture capture acl WSC_ACL (if filter was used)
+
+       On IOS platforms, only IPv4 commands issued and only IPv4 packets are
+       captured.
+
+SEE ALSO
+       wireshark(1), tshark(1), dumpcap(1), extcap(4), sshdump(1)
+
+NOTES
+       ciscodump is part of the Wireshark distribution. The latest version of
+       Wireshark can be found at https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Dario Lombardo <lomato[AT]gmail.com>
+
+
+
+                                  2024-09-30                      CISCODUMP(1)
+
+RAWSHARK(1)                                                        RAWSHARK(1)
+
+
+
+NAME
+       rawshark - Dump and analyze raw pcap data
+
+SYNOPSIS
+       rawshark [ -d <encap:linktype>|<proto:protoname> ]
+       [ -F <field to display> ] [ -h ] [ -l ] [ -m <bytes> ] [ -n ]
+       [ -N <name resolving flags> ] [ -o <preference setting> ] ... [ -p ]
+       [ -r <pipe>|- ] [ -R <read (display) filter> ] [ -s ]
+       [ -S <field format> ] [ -t a|ad|adoy|d|dd|e|r|u|ud|udoy ] [ -v ]
+
+DESCRIPTION
+       Rawshark reads a stream of packets from a file or pipe, and prints a
+       line describing its output, followed by a set of matching fields for
+       each packet on stdout.
+
+INPUT
+       Unlike TShark, Rawshark makes no assumptions about encapsulation or
+       input. The -d and -r flags must be specified in order for it to run.
+       One or more -F flags should be specified in order for the output to be
+       useful. The other flags listed above follow the same conventions as
+       Wireshark and TShark.
+
+       Rawshark expects input records with the following format by default.
+       This matches the format of the packet header and packet data in a
+       pcap-formatted file on disk.
+
+           struct rawshark_rec_s {
+               uint32_t ts_sec;      /* Time stamp (seconds) */
+               uint32_t ts_usec;     /* Time stamp (microseconds) */
+               uint32_t caplen;      /* Length of the packet buffer */
+               uint32_t len;         /* "On the wire" length of the packet */
+               uint8_t data[caplen]; /* Packet data */
+           };
+
+       If -p is supplied rawshark expects the following format. This matches
+       the struct pcap_pkthdr structure and packet data used in libpcap,
+       Npcap, or WinPcap. This structure’s format is platform-dependent; the
+       size of the tv_sec field in the struct timeval structure could be 32
+       bits or 64 bits. For rawshark to work, the layout of the structure in
+       the input must match the layout of the structure in rawshark. Note that
+       this format will probably be the same as the previous format if
+       rawshark is a 32-bit program, but will not necessarily be the same if
+       rawshark is a 64-bit program.
+
+           struct rawshark_rec_s {
+               struct timeval ts;    /* Time stamp */
+               uint32_t caplen;      /* Length of the packet buffer */
+               uint32_t len;         /* "On the wire" length of the packet */
+               uint8_t data[caplen]; /* Packet data */
+           };
+
+       In either case, the endianness (byte ordering) of each integer must
+       match the system on which rawshark is running.
+
+OUTPUT
+       If one or more fields are specified via the -F flag, Rawshark prints
+       the number, field type, and display format for each field on the first
+       line as "packet number" 0. For each record, the packet number, matching
+       fields, and a "1" or "0" are printed to indicate if the field matched
+       any supplied display filter. A "-" is used to signal the end of a field
+       description and at the end of each packet line. For example, the flags
+       -F ip.src -F dns.qry.type might generate the following output:
+
+           0 FT_IPv4 BASE_NONE - 1 FT_UINT16 BASE_HEX -
+           1 1="1" 0="192.168.77.10" 1 -
+           2 1="1" 0="192.168.77.250" 1 -
+           3 0="192.168.77.10" 1 -
+           4 0="74.125.19.104" 1 -
+
+       Note that packets 1 and 2 are DNS queries, and 3 and 4 are not. Adding
+       -R "not dns" still prints each line, but there’s an indication that
+       packets 1 and 2 didn’t pass the filter:
+
+           0 FT_IPv4 BASE_NONE - 1 FT_UINT16 BASE_HEX -
+           1 1="1" 0="192.168.77.10" 0 -
+           2 1="1" 0="192.168.77.250" 0 -
+           3 0="192.168.77.10" 1 -
+           4 0="74.125.19.104" 1 -
+
+       Also note that the output may be in any order, and that multiple
+       matching fields might be displayed.
+
+OPTIONS
+       -d  <encapsulation>
+
+           Specify how the packet data should be dissected. The encapsulation
+           is of the form type:value, where type is one of:
+
+           encap:name Packet data should be dissected using the
+           libpcap/Npcap/WinPcap data link type (DLT) name, e.g. encap:EN10MB
+           for Ethernet. Names are converted using
+           pcap_datalink_name_to_val(). A complete list of DLTs can be found
+           at https://www.tcpdump.org/linktypes.html.
+
+           encap:number Packet data should be dissected using the
+           libpcap/Npcap/WinPcap LINKTYPE_ number, e.g. encap:105 for raw IEEE
+           802.11 or encap:101 for raw IP.
+
+           proto:protocol Packet data should be passed to the specified
+           Wireshark protocol dissector, e.g. proto:http for HTTP data.
+
+       -F  <field to display>
+
+           Add the matching field to the output. Fields are any valid display
+           filter field. More than one -F flag may be specified, and each
+           field can match multiple times in a given packet. A single field
+           may be specified per -F flag. If you want to apply a display
+           filter, use the -R flag.
+
+       -h
+
+           Print the version and options and exits.
+
+       -l
+
+           Flush the standard output after the information for each packet is
+           printed. (This is not, strictly speaking, line-buffered if -V was
+           specified; however, it is the same as line-buffered if -V wasn’t
+           specified, as only one line is printed for each packet, and, as -l
+           is normally used when piping a live capture to a program or script,
+           so that output for a packet shows up as soon as the packet is seen
+           and dissected, it should work just as well as true line-buffering.
+           We do this as a workaround for a deficiency in the Microsoft Visual
+           C++ C library.)
+
+           This may be useful when piping the output of TShark to another
+           program, as it means that the program to which the output is piped
+           will see the dissected data for a packet as soon as TShark sees the
+           packet and generates that output, rather than seeing it only when
+           the standard output buffer containing that data fills up.
+
+       -m  <memory limit bytes>
+
+           Limit rawshark’s memory usage to the specified number of bytes.
+           POSIX (non-Windows) only.
+
+       -n
+
+           Disable network object name resolution (such as hostname, TCP and
+           UDP port names), the -N flag might override this one.
+
+       -N  <name resolving flags>
+
+           Turn on name resolving only for particular types of addresses and
+           port numbers, with name resolving for other types of addresses and
+           port numbers turned off. This flag overrides -n if both -N and -n
+           are present. If both -N and -n flags are not present, all name
+           resolutions are turned on.
+
+           The argument is a string that may contain the letters:
+
+           m to enable MAC address resolution
+
+           n to enable network address resolution
+
+           N to enable using external resolvers (e.g., DNS) for network
+           address resolution
+
+           t to enable transport-layer port number resolution
+
+           d to enable resolution from captured DNS packets
+
+           v to enable VLAN IDs to names resolution
+
+       -o  <preference>:<value>
+
+           Set a preference value, overriding the default value and any value
+           read from a preference file. The argument to the option is a string
+           of the form prefname:value, where prefname is the name of the
+           preference (which is the same name that would appear in the
+           preference file), and value is the value to which it should be set.
+
+       -p
+
+           Assume that packet data is preceded by a pcap_pkthdr struct as
+           defined in pcap.h. On some systems the size of the timestamp data
+           will be different from the data written to disk. On other systems
+           they are identical and this flag has no effect.
+
+       -r  <pipe>|-
+
+           Read packet data from input source. It can be either the name of a
+           FIFO (named pipe) or ``-'' to read data from the standard input,
+           and must have the record format specified above.
+
+           If you are sending data to rawshark from a parent process on
+           Windows you should not close rawshark’s standard input handle
+           prematurely, otherwise the C runtime might trigger an exception.
+
+       -R  <read (display) filter>
+
+           Cause the specified filter (which uses the syntax of read/display
+           filters, rather than that of capture filters) to be applied before
+           printing the output.
+
+       -s
+
+           Allows standard pcap files to be used as input, by skipping over
+           the 24 byte pcap file header.
+
+       -S
+
+           Use the specified format string to print each field. The following
+           formats are supported:
+
+           %D Field name or description, e.g. "Type" for dns.qry.type
+
+           %N Base 10 numeric value of the field.
+
+           %S String value of the field.
+
+           For something similar to Wireshark’s standard display ("Type: A
+           (1)") you could use %D: %S (%N).
+
+       -t  a|ad|adoy|d|dd|e|r|u|ud|udoy
+
+           Set the format of the packet timestamp printed in summary lines.
+           The format can be one of:
+
+           a absolute: The absolute time, as local time in your time zone, is
+           the actual time the packet was captured, with no date displayed
+
+           ad absolute with date: The absolute date, displayed as YYYY-MM-DD,
+           and time, as local time in your time zone, is the actual time and
+           date the packet was captured
+
+           adoy absolute with date using day of year: The absolute date,
+           displayed as YYYY/DOY, and time, as local time in your time zone,
+           is the actual time and date the packet was captured
+
+           d delta: The delta time is the time since the previous packet was
+           captured
+
+           dd delta_displayed: The delta_displayed time is the time since the
+           previous displayed packet was captured
+
+           e epoch: The time in seconds since epoch (Jan 1, 1970 00:00:00)
+
+           r relative: The relative time is the time elapsed between the first
+           packet and the current packet
+
+           u UTC: The absolute time, as UTC, is the actual time the packet was
+           captured, with no date displayed
+
+           ud UTC with date: The absolute date, displayed as YYYY-MM-DD, and
+           time, as UTC, is the actual time and date the packet was captured
+
+           udoy UTC with date using day of year: The absolute date, displayed
+           as YYYY/DOY, and time, as UTC, is the actual time and date the
+           packet was captured
+
+           The default format is relative.
+
+       -v
+
+           Print the version and exit.
+
+DIAGNOSTIC OPTIONS
+       --log-level <level>
+           Set the active log level. Supported levels in lowest to highest
+           order are "noisy", "debug", "info", "message", "warning",
+           "critical", and "error". Messages at each level and higher will be
+           printed, for example "warning" prints "warning", "critical", and
+           "error" messages and "noisy" prints all messages. Levels are case
+           insensitive.
+
+       --log-fatal <level>
+           Abort the program if any messages are logged at the specified level
+           or higher. For example, "warning" aborts on any "warning",
+           "critical", or "error" messages.
+
+       --log-domains <list>
+           Only print messages for the specified log domains, e.g.
+           "GUI,Epan,sshdump". List of domains must be comma-separated.
+
+       --log-debug <list>
+           Force the specified domains to log at the "debug" level. List of
+           domains must be comma-separated.
+
+       --log-noisy <list>
+           Force the specified domains to log at the "noisy" level. List of
+           domains must be comma-separated.
+
+       --log-file <path>
+           Write log messages and stderr output to the specified file.
+
+READ FILTER SYNTAX
+       For a complete table of protocol and protocol fields that are
+       filterable in TShark see the wireshark-filter(4) manual page.
+
+FILES
+       These files contains various Wireshark configuration values.
+
+       Preferences
+
+           The preferences files contain global (system-wide) and personal
+           preference settings. If the system-wide preference file exists, it
+           is read first, overriding the default settings. If the personal
+           preferences file exists, it is read next, overriding any previous
+           values. Note: If the command line option -o is used (possibly more
+           than once), it will in turn override values from the preferences
+           files.
+
+           The preferences settings are in the form prefname:value, one per
+           line, where prefname is the name of the preference and value is the
+           value to which it should be set; white space is allowed between :
+           and value. A preference setting can be continued on subsequent
+           lines by indenting the continuation lines with white space. A #
+           character starts a comment that runs to the end of the line:
+
+               # Capture in promiscuous mode?
+               # TRUE or FALSE (case-insensitive).
+               capture.prom_mode: TRUE
+
+           The global preferences file is looked for in the wireshark
+           directory under the share subdirectory of the main installation
+           directory (for example, /usr/local/share/wireshark/preferences) on
+           UNIX-compatible systems, and in the main installation directory
+           (for example, C:\Program Files\Wireshark\preferences) on Windows
+           systems.
+
+           The personal preferences file is looked for in
+           $XDG_CONFIG_HOME/wireshark/preferences (or, if
+           $XDG_CONFIG_HOME/wireshark does not exist while $HOME/.wireshark is
+           present, $HOME/.wireshark/preferences) on UNIX-compatible systems
+           and %APPDATA%\Wireshark\preferences (or, if %APPDATA% isn’t
+           defined, %USERPROFILE%\Application Data\Wireshark\preferences) on
+           Windows systems.
+
+       Disabled (Enabled) Protocols
+
+           The disabled_protos files contain system-wide and personal lists of
+           protocols that have been disabled, so that their dissectors are
+           never called. The files contain protocol names, one per line, where
+           the protocol name is the same name that would be used in a display
+           filter for the protocol:
+
+               http
+               tcp     # a comment
+
+           The global disabled_protos file uses the same directory as the
+           global preferences file.
+
+           The personal disabled_protos file uses the same directory as the
+           personal preferences file.
+
+       Name Resolution (hosts)
+
+           If the personal hosts file exists, it is used to resolve IPv4 and
+           IPv6 addresses before any other attempts are made to resolve them.
+           The file has the standard hosts file syntax; each line contains one
+           IP address and name, separated by whitespace. The same directory as
+           for the personal preferences file is used.
+
+           Capture filter name resolution is handled by libpcap on
+           UNIX-compatible systems and Npcap or WinPcap on Windows. As such
+           the Wireshark personal hosts file will not be consulted for capture
+           filter name resolution.
+
+       Name Resolution (subnets)
+
+           If an IPv4 address cannot be translated via name resolution (no
+           exact match is found) then a partial match is attempted via the
+           subnets file.
+
+           Each line of this file consists of an IPv4 address, a subnet mask
+           length separated only by a / and a name separated by whitespace.
+           While the address must be a full IPv4 address, any values beyond
+           the mask length are subsequently ignored.
+
+           An example is:
+
+           # Comments must be prepended by the # sign! 192.168.0.0/24
+           ws_test_network
+
+           A partially matched name will be printed as
+           "subnet-name.remaining-address". For example, "192.168.0.1" under
+           the subnet above would be printed as "ws_test_network.1"; if the
+           mask length above had been 16 rather than 24, the printed address
+           would be ``ws_test_network.0.1".
+
+       Name Resolution (ethers)
+
+           The ethers files are consulted to correlate 6-byte hardware
+           addresses to names. First the personal ethers file is tried and if
+           an address is not found there the global ethers file is tried next.
+
+           Each line contains one hardware address and name, separated by
+           whitespace. The digits of the hardware address are separated by
+           colons (:), dashes (-) or periods (.). The same separator character
+           must be used consistently in an address. The following three lines
+           are valid lines of an ethers file:
+
+               ff:ff:ff:ff:ff:ff          Broadcast
+               c0-00-ff-ff-ff-ff          TR_broadcast
+               00.00.00.00.00.00          Zero_broadcast
+
+           The global ethers file is looked for in the /etc directory on
+           UNIX-compatible systems, and in the main installation directory
+           (for example, C:\Program Files\Wireshark) on Windows systems.
+
+           The personal ethers file is looked for in the same directory as the
+           personal preferences file.
+
+           Capture filter name resolution is handled by libpcap on
+           UNIX-compatible systems and Npcap or WinPcap on Windows. As such
+           the Wireshark personal ethers file will not be consulted for
+           capture filter name resolution.
+
+       Name Resolution (manuf)
+
+           The manuf file is used to match the 3-byte vendor portion of a
+           6-byte hardware address with the manufacturer’s name; it can also
+           contain well-known MAC addresses and address ranges specified with
+           a netmask. The format of the file is the same as the ethers files,
+           except that entries of the form:
+
+               00:00:0C      Cisco
+
+           can be provided, with the 3-byte OUI and the name for a vendor, and
+           entries such as:
+
+               00-00-0C-07-AC/40     All-HSRP-routers
+
+           can be specified, with a MAC address and a mask indicating how many
+           bits of the address must match. The above entry, for example, has
+           40 significant bits, or 5 bytes, and would match addresses from
+           00-00-0C-07-AC-00 through 00-00-0C-07-AC-FF. The mask need not be a
+           multiple of 8.
+
+           The manuf file is looked for in the same directory as the global
+           preferences file.
+
+       Name Resolution (services)
+
+           The services file is used to translate port numbers into names.
+
+           The file has the standard services file syntax; each line contains
+           one (service) name and one transport identifier separated by white
+           space. The transport identifier includes one port number and one
+           transport protocol name (typically tcp, udp, or sctp) separated by
+           a /.
+
+           An example is:
+
+               mydns       5045/udp     # My own Domain Name Server
+               mydns       5045/tcp     # My own Domain Name Server
+
+       Name Resolution (ipxnets)
+
+           The ipxnets files are used to correlate 4-byte IPX network numbers
+           to names. First the global ipxnets file is tried and if that
+           address is not found there the personal one is tried next.
+
+           The format is the same as the ethers file, except that each address
+           is four bytes instead of six. Additionally, the address can be
+           represented as a single hexadecimal number, as is more common in
+           the IPX world, rather than four hex octets. For example, these four
+           lines are valid lines of an ipxnets file:
+
+               C0.A8.2C.00              HR
+               c0-a8-1c-00              CEO
+               00:00:BE:EF              IT_Server1
+               110f                     FileServer3
+
+           The global ipxnets file is looked for in the /etc directory on
+           UNIX-compatible systems, and in the main installation directory
+           (for example, C:\Program Files\Wireshark) on Windows systems.
+
+           The personal ipxnets file is looked for in the same directory as
+           the personal preferences file.
+
+ENVIRONMENT VARIABLES
+       WIRESHARK_CONFIG_DIR
+
+           This environment variable overrides the location of personal
+           configuration files. It defaults to $XDG_CONFIG_HOME/wireshark (or
+           $HOME/.wireshark if the former is missing while the latter exists).
+           On Windows, %APPDATA%\Wireshark is used instead. Available since
+           Wireshark 3.0.
+
+       WIRESHARK_DEBUG_WMEM_OVERRIDE
+
+           Setting this environment variable forces the wmem framework to use
+           the specified allocator backend for all allocations, regardless of
+           which backend is normally specified by the code. This is mainly
+           useful to developers when testing or debugging. See README.wmem in
+           the source distribution for details.
+
+       WIRESHARK_RUN_FROM_BUILD_DIRECTORY
+
+           This environment variable causes the plugins and other data files
+           to be loaded from the build directory (where the program was
+           compiled) rather than from the standard locations. It has no effect
+           when the program in question is running with root (or setuid)
+           permissions on *NIX.
+
+       WIRESHARK_DATA_DIR
+
+           This environment variable causes the various data files to be
+           loaded from a directory other than the standard locations. It has
+           no effect when the program in question is running with root (or
+           setuid) permissions on *NIX.
+
+       ERF_RECORDS_TO_CHECK
+
+           This environment variable controls the number of ERF records
+           checked when deciding if a file really is in the ERF format.
+           Setting this environment variable a number higher than the default
+           (20) would make false positives less likely.
+
+       IPFIX_RECORDS_TO_CHECK
+
+           This environment variable controls the number of IPFIX records
+           checked when deciding if a file really is in the IPFIX format.
+           Setting this environment variable a number higher than the default
+           (20) would make false positives less likely.
+
+       WIRESHARK_ABORT_ON_DISSECTOR_BUG
+
+           If this environment variable is set, Rawshark will call abort(3)
+           when a dissector bug is encountered. abort(3) will cause the
+           program to exit abnormally; if you are running Rawshark in a
+           debugger, it should halt in the debugger and allow inspection of
+           the process, and, if you are not running it in a debugger, it will,
+           on some OSes, assuming your environment is configured correctly,
+           generate a core dump file. This can be useful to developers
+           attempting to troubleshoot a problem with a protocol dissector.
+
+       WIRESHARK_ABORT_ON_TOO_MANY_ITEMS
+
+           If this environment variable is set, Rawshark will call abort(3) if
+           a dissector tries to add too many items to a tree (generally this
+           is an indication of the dissector not breaking out of a loop soon
+           enough). abort(3) will cause the program to exit abnormally; if you
+           are running Rawshark in a debugger, it should halt in the debugger
+           and allow inspection of the process, and, if you are not running it
+           in a debugger, it will, on some OSes, assuming your environment is
+           configured correctly, generate a core dump file. This can be useful
+           to developers attempting to troubleshoot a problem with a protocol
+           dissector.
+
+SEE ALSO
+       wireshark-filter(4), wireshark(1), tshark(1), editcap(1), pcap(3),
+       dumpcap(1), text2pcap(1), pcap-filter(7) or tcpdump(8)
+
+NOTES
+       This is the manual page for Rawshark 4.0.17. Rawshark is part of the
+       Wireshark distribution. The latest version of Wireshark can be found at
+       https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Rawshark uses the same packet dissection code that Wireshark does, as
+       well as using many other modules from Wireshark; see the list of
+       authors in the Wireshark man page for a list of authors of that code.
+
+
+
+                                  2024-09-30                       RAWSHARK(1)
+
+RANDPKTDUMP(1)                                                  RANDPKTDUMP(1)
+
+
+
+NAME
+       randpktdump - Provide an interface to generate random captures using
+       randpkt
+
+SYNOPSIS
+       randpktdump [ --help ] [ --version ] [ --extcap-interfaces ]
+       [ --extcap-dlts ] [ --extcap-interface=<interface> ]
+       [ --extcap-config ] [ --capture ] [ --fifo=<path to file or pipe> ]
+       [ --maxbytes=<bytes> ] [ --count=<num> ] [ --delay=<ms> ]
+       [ --random-type=<true|false> ] [ --all-random=<true|false> ]
+       [ --type=<packet type> ]
+
+DESCRIPTION
+       randpktdump is a extcap tool that provides access to the random packet
+       generator (randpkt). It is mainly used for testing and educational
+       purpose.
+
+OPTIONS
+       --help
+
+           Print program arguments.
+
+       --version
+
+           Print program version.
+
+       --extcap-interfaces
+
+           List available interfaces.
+
+       --extcap-interface=<interface>
+
+           Use specified interfaces.
+
+       --extcap-dlts
+
+           List DLTs of specified interface.
+
+       --extcap-config
+
+           List configuration options of specified interface.
+
+       --capture
+
+           Start capturing from specified interface save saved it in place
+           specified by --fifo.
+
+       --fifo=<path to file or pipe>
+
+           Save captured packet to file or send it through pipe.
+
+       --maxbytes=<bytes>
+
+           Set the max number of bytes per packet.
+
+       --count=<num>
+
+           Number of packets to generate (-1 for infinite).
+
+       --delay=<ms>
+
+           Wait a number of milliseconds after writing each packet.
+
+       --random-type
+
+           Choose a random packet type for all packets if set to true.
+
+       --all-random
+
+           Choose a different random packet type for each packet if set to
+           true.
+
+       --type=<packet type>
+
+           Use the selected packet type. To list all the available packet
+           type, run randpktdump --help.
+
+EXAMPLES
+       To see program arguments:
+
+           randpktdump --help
+
+       To see program version:
+
+           randpktdump --version
+
+       To see interfaces:
+
+           randpktdump --extcap-interfaces
+
+       Example output
+
+           interface {value=randpkt}{display=Random packet generator}
+
+       To see interface DLTs:
+
+           randpktdump --extcap-interface=randpkt --extcap-dlts
+
+       Example output
+
+           dlt {number=1}{name=randpkt}{display=Ethernet}
+
+       To see interface configuration options:
+
+           randpktdump --extcap-interface=randpkt --extcap-config
+
+       Example output
+
+           arg {number=0}{call=--maxbytes}{display=Max bytes in a packet}{type=unsigned}{range=1,5000}{default=5000}{tooltip=The max number of bytes in a packet}
+           arg {number=1}{call=--count}{display=Number of packets}{type=long}{default=1000}{tooltip=Number of packets to generate (-1 for infinite)}
+           arg {number=2}{call=--delay}{display=Packet delay (ms)}{type=long}{default=0}{tooltip=Milliseconds to wait after writing each packet}
+           arg {number=3}{call=--random-type}{display=Random type}{type=boolflag}{default=false}{tooltip=The packets type is randomly chosen}
+           arg {number=4}{call=--all-random}{display=All random packets}{type=boolflag}{default=false}{tooltip=Packet type for each packet is randomly chosen}
+           arg {number=5}{call=--type}{display=Type of packet}{type=selector}{tooltip=Type of packet to generate}
+           value {arg=5}{value=arp}{display=Address Resolution Protocol}
+           [...]
+           value {arg=5}{value=usb-linux}{display=Universal Serial Bus with Linux specific header}
+
+       To capture:
+
+           randpktdump --extcap-interface=randpkt --fifo=/tmp/randpkt.pcapng --capture
+
+           Note
+           To stop capturing CTRL+C/kill/terminate the application.
+
+SEE ALSO
+       wireshark(1), tshark(1), dumpcap(1), extcap(4), randpkt(1)
+
+NOTES
+       randpktdump is part of the Wireshark distribution. The latest version
+       of Wireshark can be found at https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Dario Lombardo <lomato[AT]gmail.com>
+
+
+
+                                  2024-09-30                    RANDPKTDUMP(1)
+
+UDPDUMP(1)                                                          UDPDUMP(1)
+
+
+
+NAME
+       udpdump - Provide a UDP receiver that gets packets from network devices
+       (like Aruba routers) and exports them in PCAP format.
+
+SYNOPSIS
+       udpdump [ --help ] [ --version ] [ --extcap-interfaces ]
+       [ --extcap-dlts ] [ --extcap-interface=<interface> ]
+       [ --extcap-config ] [ --capture ] [ --fifo=<path to file or pipe> ]
+       [ --port=<port> ] [ --payload=<type> ]
+
+DESCRIPTION
+       udpdump is a extcap tool that provides a UDP receiver that listens for
+       exported datagrams coming from any source (like Aruba routers) and
+       exports them in PCAP format. This provides the user two basic
+       functionalities: the first one is to have a listener that prevents the
+       localhost to send back an ICMP port-unreachable packet. The second one
+       is to strip out the lower layers (layer 2, IP, UDP) that are useless
+       (are used just as export vector). The format of the exported datagrams
+       are EXPORTED_PDU, as specified in
+       https://gitlab.com/wireshark/wireshark/-/raw/master/epan/exported_pdu.h
+
+OPTIONS
+       --help
+
+           Print program arguments.
+
+       --version
+
+           Print program version.
+
+       --extcap-interfaces
+
+           List available interfaces.
+
+       --extcap-interface=<interface>
+
+           Use specified interfaces.
+
+       --extcap-dlts
+
+           List DLTs of specified interface.
+
+       --extcap-config
+
+           List configuration options of specified interface.
+
+       --capture
+
+           Start capturing from specified interface save saved it in place
+           specified by --fifo.
+
+       --fifo=<path to file or pipe>
+
+           Save captured packet to file or send it through pipe.
+
+       --port=<port>
+
+           Set the listener port. Port 5555 is the default.
+
+       --payload=<type>
+
+           Set the payload of the exported PDU. Default: data.
+
+EXAMPLES
+       To see program arguments:
+
+           udpdump --help
+
+       To see program version:
+
+           udpdump --version
+
+       To see interfaces:
+
+           udpdump --extcap-interfaces
+
+       Example output
+
+           interface {value=udpdump}{display=UDP Listener remote capture}
+
+       To see interface DLTs:
+
+           udpdump --extcap-interface=udpdump --extcap-dlts
+
+       Example output
+
+           dlt {number=252}{name=udpdump}{display=Exported PDUs}
+
+       To see interface configuration options:
+
+           udpdump --extcap-interface=udpdump --extcap-config
+
+       Example output
+
+           arg {number=0}{call=--port}{display=Listen port}{type=unsigned}{range=1,65535}{default=5555}{tooltip=The port the receiver listens on}
+
+       To capture:
+
+           udpdump --extcap-interface=randpkt --fifo=/tmp/randpkt.pcapng --capture
+
+           Note
+           To stop capturing CTRL+C/kill/terminate the application.
+
+SEE ALSO
+       wireshark(1), tshark(1), dumpcap(1), extcap(4)
+
+NOTES
+       udpdump is part of the Wireshark distribution. The latest version of
+       Wireshark can be found at https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Dario Lombardo <lomato[AT]gmail.com>
+
+
+
+                                  2024-09-30                        UDPDUMP(1)
+
+DPAUXMON(1)                                                        DPAUXMON(1)
+
+
+
+NAME
+       dpauxmon - Provide interfaces to capture DisplayPort AUX channel data.
+
+SYNOPSIS
+       dpauxmon [ --help ] [ --version ] [ --extcap-interfaces ]
+       [ --extcap-dlts ] [ --extcap-interface=<interface> ]
+       [ --extcap-config ] [ --extcap-capture-filter=<capture filter> ]
+       [ --capture ] [ --fifo=<path to file or pipe> ]
+       [ --interface_id=<Interface ID to capture> ]
+
+       dpauxmon --extcap-interfaces
+
+       dpauxmon --extcap-interface=<interface> --extcap-dlts
+
+       dpauxmon --extcap-interface=<interface> --extcap-config
+
+       dpauxmon --extcap-interface=<interface> --fifo=<path to file or pipe>
+       --capture --interface_id=interface_id
+
+DESCRIPTION
+       dpauxmon is an extcap tool that can capture DisplayPort AUX channel
+       data from linux kernel drivers using the generic netlink interface.
+
+       Supported interfaces:
+
+        1. dpauxmon
+
+OPTIONS
+       --help
+
+           Print program arguments.
+
+       --version
+
+           Print program version.
+
+       --extcap-interfaces
+
+           List available interfaces.
+
+       --extcap-interface=<interface>
+
+           Use specified interfaces.
+
+       --extcap-dlts
+
+           List DLTs of specified interface.
+
+       --extcap-config
+
+           List configuration options of specified interface.
+
+       --capture
+
+           Start capturing from specified interface and save it in place
+           specified by --fifo.
+
+       --fifo=<path to file or pipe>
+
+           Save captured packet to file or send it through pipe.
+
+       --interface_idt=<interface id>
+
+           The interface for capture.
+
+EXAMPLES
+       To see program arguments:
+
+           dpauxmon --help
+
+       To see program version:
+
+           dpauxmon --version
+
+       To see interfaces:
+
+           dpauxmon --extcap-interfaces
+
+       Only one interface (dpauxmon) is supported.
+
+       Example output
+
+           interface {value=dpauxmon}{display=DisplayPort AUX channel capture}
+
+       To see interface DLTs:
+
+           dpauxmon --extcap-interface=dpauxmon --extcap-dlts
+
+       Example output
+
+           dlt {number=275}{name=dpauxmon}{display=DisplayPort AUX channel monitor DLT}
+
+       To see interface configuration options:
+
+           dpauxmon --extcap-interface=dpauxmon --extcap-config
+
+       Example output
+
+           dpauxmon --extcap-interface=dpauxmon --extcap-config
+           arg {number=0}{call=--interface_id}{display=Interface Id}
+               {type=unsigned}{tooltip=The Interface Id}
+               {required=true}
+
+       To capture:
+
+           dpauxmon --extcap-interface=dpauxmon --fifo=/tmp/dpauxmon.pcap --capture --interface_id 0
+
+SEE ALSO
+       wireshark(1), tshark(1), dumpcap(1), extcap(4)
+
+NOTES
+       dpauxmon is part of the Wireshark distribution. The latest version of
+       Wireshark can be found at https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Dirk Eibach <dirk.eibach[AT]gdsys.cc>
+
+
+
+                                  2024-09-30                       DPAUXMON(1)
+
+SDJOURNAL(1)                                                      SDJOURNAL(1)
+
+
+
+NAME
+       sdjournal - Provide an interface to capture systemd journal entries.
+
+SYNOPSIS
+       sdjournal [ --help ] [ --version ] [ --extcap-interfaces ]
+       [ --extcap-dlts ] [ --extcap-interface=<interface> ]
+       [ --extcap-config ] [ --capture ] [ --fifo=<path to file or pipe> ]
+       [ --start-from=<entry count> ]
+
+DESCRIPTION
+       sdjournal is an extcap tool that allows one to capture systemd journal
+       entries. It can be used to correlate system events with network
+       traffic.
+
+       Supported interfaces:
+
+        1. sdjournal
+
+OPTIONS
+       --help
+
+           Print program arguments.
+
+       --version
+
+           Print program version.
+
+       --extcap-interfaces
+
+           List available interfaces.
+
+       --extcap-interface=<interface>
+
+           Use specified interfaces.
+
+       --extcap-dlts
+
+           List DLTs of specified interface.
+
+       --extcap-config
+
+           List configuration options of specified interface.
+
+       --capture
+
+           Start capturing from specified interface and write raw packet data
+           to the location specified by --fifo.
+
+       --fifo=<path to file or pipe>
+
+           Save captured packet to file or send it through pipe.
+
+       --start-from=<entry count>
+
+           Start from the last <entry count> entries, similar to the "-n" or
+           "--lines" argument for the tail(1) command. Values prefixed with a
+           + sign start from the beginning of the journal, otherwise the count
+           starts from the end. The default value is 10. To include all
+           entries use +0.
+
+EXAMPLES
+       To see program arguments:
+
+           sdjournal --help
+
+       To see program version:
+
+           sdjournal --version
+
+       To see interfaces:
+
+           sdjournal --extcap-interfaces
+
+       Only one interface (sdjournal) is supported.
+
+       Example output
+
+           interface {value=sdjournal}{display=systemd journal capture}
+
+       To see interface DLTs:
+
+           sdjournal --extcap-interface=sdjournal --extcap-dlts
+
+       Example output
+
+           dlt {number=147}{name=sdjournal}{display=USER0}
+
+       To see interface configuration options:
+
+           sdjournal --extcap-interface=sdjournal --extcap-config
+
+       Example output
+
+           arg {number=0}{call=--start-from}{display=Starting position}{type=string}
+               {tooltip=The journal starting position. Values with a leading "+" start from the beginning, similar to the "tail" command}
+
+       To capture:
+
+           sdjournal --extcap-interface=sdjournal --fifo=/tmp/sdjournal.pcap --capture
+
+       To capture all entries since the system was booted:
+
+           sdjournal --extcap-interface=sdjournal --fifo=/tmp/sdjournal.pcap --capture --start-from +0
+
+           Note
+           To stop capturing CTRL+C/kill/terminate the application.
+
+SEE ALSO
+       wireshark(1), tshark(1), dumpcap(1), extcap(4), tcpdump(1)
+
+NOTES
+       sdjournal is part of the Wireshark distribution. The latest version of
+       Wireshark can be found at https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Gerald Combs <gerald[AT]wireshark.org>
+
+
+
+                                  2024-09-30                      SDJOURNAL(1)
+
+MERGECAP(1)                                                        MERGECAP(1)
+
+
+
+NAME
+       mergecap - Merges two or more capture files into one
+
+SYNOPSIS
+       mergecap [ -a ] [ -F <file format> ] [ -I <IDB merge mode> ]
+       [ -s <snaplen> ] [ -V ] -w <outfile>|- <infile> [<infile> ...]
+
+       mergecap -h|--help
+
+       mergecap -v|--version
+
+DESCRIPTION
+       Mergecap is a program that combines multiple saved capture files into a
+       single output file specified by the -w argument. Mergecap knows how to
+       read pcap and pcapng capture files, including those of tcpdump,
+       Wireshark and other tools that write captures in those formats.
+
+       By default, Mergecap writes the capture file in pcapng format, and
+       writes all of the packets from the input capture files to the output
+       file.
+
+       Mergecap is able to detect, read and write the same capture files that
+       are supported by Wireshark. The input files don’t need a specific
+       filename extension; the file format and an optional gzip, zstd or lz4
+       compression will be automatically detected. Near the beginning of the
+       DESCRIPTION section of wireshark(1) or
+       https://www.wireshark.org/docs/man-pages/wireshark.html is a detailed
+       description of the way Wireshark handles this, which is the same way
+       Mergecap handles this.
+
+       Mergecap can write the file in several output formats. The -F flag can
+       be used to specify the format in which to write the capture file,
+       mergecap -F provides a list of the available output formats.
+
+       Packets from the input files are merged in chronological order based on
+       each frame’s timestamp, unless the -a flag is specified. Mergecap
+       assumes that frames within a single capture file are already stored in
+       chronological order. When the -a flag is specified, packets are copied
+       directly from each input file to the output file, independent of each
+       frame’s timestamp.
+
+       The output file frame encapsulation type is set to the type of the
+       input files if all input files have the same type. If not all of the
+       input files have the same frame encapsulation type, the output file
+       type is set to WTAP_ENCAP_PER_PACKET. Note that some capture file
+       formats, most notably pcap, do not currently support
+       WTAP_ENCAP_PER_PACKET. This combination will cause the output file
+       creation to fail.
+
+OPTIONS
+       -a
+
+           Causes the frame timestamps to be ignored, writing all packets from
+           the first input file followed by all packets from the second input
+           file. By default, when -a is not specified, the contents of the
+           input files are merged in chronological order based on each frame’s
+           timestamp.
+
+           Note: when merging, mergecap assumes that packets within a capture
+           file are already in chronological order.
+
+       -F  <file format>
+
+           Sets the file format of the output capture file. Mergecap can write
+           the file in several formats; mergecap -F provides a list of the
+           available output formats. By default this is the pcapng format.
+
+       -h|--help
+
+           Prints the version and options and exits.
+
+       -I  <IDB merge mode>
+
+           Sets the Interface Description Block (IDB) merge mode to use during
+           merging. mergecap -I provides a list of the available IDB merge
+           modes.
+
+           Every input file has one or more IDBs, which describe the
+           interface(s) the capture was performed on originally. This includes
+           encapsulation type, interface name, etc. When mergecap merges
+           multiple input files, it has to merge these IDBs somehow for the
+           new merged output file. This flag controls how that is
+           accomplished. The currently available modes are:
+
+           none: No merging of IDBs is performed, and instead all IDBs are
+           copied to the merged output file.
+
+           all: IDBs are merged only if all input files have the same number
+           of IDBs, and each IDB matches their respective entry in the other
+           files. (Only the IDBs that occur at the beginning of the files,
+           before any packet blocks, are compared. IDBs that occur later in
+           the files are merged with duplicates iff the initial IDBs were
+           merged.) This is the default mode.
+
+           any: Any and all duplicate IDBs are merged into one IDB, regardless
+           of what file they are in.
+
+           Note that an IDB is only considered a matching duplicate if it has
+           the same encapsulation type, name, speed, time precision, comments,
+           description, etc.
+
+       -s  <snaplen>
+
+           Sets the snapshot length to use when writing the data. If the -s
+           flag is used to specify a snapshot length, frames in the input file
+           with more captured data than the specified snapshot length will
+           have only the amount of data specified by the snapshot length
+           written to the output file. This may be useful if the program that
+           is to read the output file cannot handle packets larger than a
+           certain size (for example, the versions of snoop in Solaris 2.5.1
+           and Solaris 2.6 appear to reject Ethernet frames larger than the
+           standard Ethernet MTU, making them incapable of handling gigabit
+           Ethernet captures if jumbo frames were used).
+
+       -v|--version
+
+           Print the version and exit.
+
+       -V
+
+           Causes mergecap to print a number of messages while it’s working.
+
+       -w  <outfile>|-
+
+           Sets the output filename. If the name is '-', stdout will be used.
+           This setting is mandatory.
+
+DIAGNOSTIC OPTIONS
+       --log-level <level>
+           Set the active log level. Supported levels in lowest to highest
+           order are "noisy", "debug", "info", "message", "warning",
+           "critical", and "error". Messages at each level and higher will be
+           printed, for example "warning" prints "warning", "critical", and
+           "error" messages and "noisy" prints all messages. Levels are case
+           insensitive.
+
+       --log-fatal <level>
+           Abort the program if any messages are logged at the specified level
+           or higher. For example, "warning" aborts on any "warning",
+           "critical", or "error" messages.
+
+       --log-domains <list>
+           Only print messages for the specified log domains, e.g.
+           "GUI,Epan,sshdump". List of domains must be comma-separated.
+
+       --log-debug <list>
+           Force the specified domains to log at the "debug" level. List of
+           domains must be comma-separated.
+
+       --log-noisy <list>
+           Force the specified domains to log at the "noisy" level. List of
+           domains must be comma-separated.
+
+       --log-file <path>
+           Write log messages and stderr output to the specified file.
+
+EXAMPLES
+       To merge two capture files together into a third capture file, in which
+       the last packet of one file arrives 100 seconds before the first packet
+       of another file, use the following sequence of commands.
+
+       First, use:
+
+           capinfos -aeS a.pcap b.pcap
+
+       to determine the start and end times of the two capture files, as
+       seconds since January 1, 1970, 00:00:00 UTC.
+
+       If a.pcap starts at 1009932757 and b.pcap ends at 873660281, then the
+       time adjustment to b.pcap that would make it end 100 seconds before
+       a.pcap begins would be 1009932757 - 873660281 - 100 = 136272376
+       seconds.
+
+       Thus, the next step would be to use:
+
+           editcap -t 136272376 b.pcap b-shifted.pcap
+
+       to generate a version of b.pcap with its time stamps shifted 136272376
+       ahead.
+
+       Then the final step would be to use :
+
+           mergecap -w compare.pcap a.pcap b-shifted.pcap
+
+       to merge a.pcap and the shifted b.pcap into compare.pcap.
+
+SEE ALSO
+       pcap(3), wireshark(1), tshark(1), dumpcap(1), editcap(1), text2pcap(1),
+       pcap-filter(7) or tcpdump(8)
+
+NOTES
+       Mergecap is based heavily upon editcap by Richard Sharpe
+       <sharpe[AT]ns.aus.com> and Guy Harris <guy[AT]alum.mit.edu>.
+
+       This is the manual page for Mergecap 4.0.17. Mergecap is part of the
+       Wireshark distribution. The latest version of Wireshark can be found at
+       https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Scott Renfro <scott[AT]renfro.org>
+
+       Contributors
+       Bill Guyton <guyton[AT]bguyton.com>
+
+
+
+                                  2024-09-30                       MERGECAP(1)
+
+RANDPKT(1)                                                          RANDPKT(1)
+
+
+
+NAME
+       randpkt - Random packet generator
+
+SYNOPSIS
+       randpkt [ -b <maxbytes> ] [ -c <count> ] [ -t <type> ] <filename>
+
+DESCRIPTION
+       randpkt is a small utility that creates a pcap trace file full of
+       random packets.
+
+       By creating many randomized packets of a certain type, you can test
+       packet sniffers to see how well they handle malformed packets. The
+       sniffer can never trust the data that it sees in the packet because you
+       can always sniff a very bad packet that conforms to no standard.
+       randpkt produces very bad packets.
+
+       When creating packets of a certain type, randpkt uses a sample packet
+       that is stored internally to randpkt. It uses this as the starting
+       point for your random packets, and then adds extra random bytes to the
+       end of this sample packet.
+
+       For example, if you choose to create random ARP packets, randpkt will
+       create a packet which contains a predetermined Ethernet II header, with
+       the Type field set to ARP. After the Ethernet II header, it will put a
+       random number of bytes with random values.
+
+OPTIONS
+       -b <maxbytes>
+
+           Default 5000.
+
+           Defines the maximum number of bytes added to the sample packet. If
+           you choose a maxbytes value that is less than the size of the
+           sample packet, then your packets would contain only the sample
+           packet... not much variance there! randpkt exits on that condition.
+
+       -c <count>
+
+           Default 1000.
+
+           Defines the number of packets to generate.
+
+       -t <type>
+
+           Default Ethernet II frame.
+
+           Defines the type of packet to generate:
+
+               arp             Address Resolution Protocol
+               bgp             Border Gateway Protocol
+               bvlc            BACnet Virtual Link Control
+               dns             Domain Name Service
+               eth             Ethernet
+               fddi            Fiber Distributed Data Interface
+               giop            General Inter-ORB Protocol
+               icmp            Internet Control Message Protocol
+               ip              Internet Protocol
+               ipv6            Internet Protocol Version 6
+               llc             Logical Link Control
+               m2m             WiMAX M2M Encapsulation Protocol
+               megaco          MEGACO
+               nbns            NetBIOS-over-TCP Name Service
+               ncp2222         NetWare Core Protocol
+               sctp            Stream Control Transmission Protocol
+               syslog          Syslog message
+               tds             TDS NetLib
+               tcp             Transmission Control Protocol
+               tr              Token-Ring
+               udp             User Datagram Protocol
+               usb             Universal Serial Bus
+               usb-linux       Universal Serial Bus with Linux specific header
+
+DIAGNOSTIC OPTIONS
+       --log-level <level>
+           Set the active log level. Supported levels in lowest to highest
+           order are "noisy", "debug", "info", "message", "warning",
+           "critical", and "error". Messages at each level and higher will be
+           printed, for example "warning" prints "warning", "critical", and
+           "error" messages and "noisy" prints all messages. Levels are case
+           insensitive.
+
+       --log-fatal <level>
+           Abort the program if any messages are logged at the specified level
+           or higher. For example, "warning" aborts on any "warning",
+           "critical", or "error" messages.
+
+       --log-domains <list>
+           Only print messages for the specified log domains, e.g.
+           "GUI,Epan,sshdump". List of domains must be comma-separated.
+
+       --log-debug <list>
+           Force the specified domains to log at the "debug" level. List of
+           domains must be comma-separated.
+
+       --log-noisy <list>
+           Force the specified domains to log at the "noisy" level. List of
+           domains must be comma-separated.
+
+       --log-file <path>
+           Write log messages and stderr output to the specified file.
+
+EXAMPLES
+       To see a description of the randpkt options use:
+
+           randpkt
+
+       To generate a capture file with 1000 DNS packets use:
+
+           randpkt -b 500 -t dns rand_dns.pcap
+
+       To generate a small capture file with just a single LLC frame use:
+
+           randpkt -b 100 -c 1 -t llc single_llc.pcap
+
+SEE ALSO
+       pcap(3), editcap(1)
+
+
+
+                                  2024-09-30                        RANDPKT(1)
+
+CAPTYPE(1)                                                          CAPTYPE(1)
+
+
+
+NAME
+       captype - Prints the types of capture files
+
+SYNOPSIS
+       captype [ -h ] [ -v ] <infile> ...
+
+DESCRIPTION
+       Captype is a program that opens one or more capture files and prints
+       the capture file type of each <infile>.
+
+       Captype is able to detect and read the same capture files that are
+       supported by Wireshark. The input files don’t need a specific filename
+       extension; the file format and an optional gzip, zstd or lz4
+       compression will be automatically detected. Near the beginning of the
+       DESCRIPTION section of wireshark(1) or
+       https://www.wireshark.org/docs/man-pages/wireshark.html is a detailed
+       description of the way Wireshark handles this, which is the same way
+       Captype handles this.
+
+OPTIONS
+       -h|--help
+
+           Print the version number and options and exit.
+
+       -v|--version
+
+           Print the full version information and exit.
+
+DIAGNOSTIC OPTIONS
+       --log-level <level>
+           Set the active log level. Supported levels in lowest to highest
+           order are "noisy", "debug", "info", "message", "warning",
+           "critical", and "error". Messages at each level and higher will be
+           printed, for example "warning" prints "warning", "critical", and
+           "error" messages and "noisy" prints all messages. Levels are case
+           insensitive.
+
+       --log-fatal <level>
+           Abort the program if any messages are logged at the specified level
+           or higher. For example, "warning" aborts on any "warning",
+           "critical", or "error" messages.
+
+       --log-domains <list>
+           Only print messages for the specified log domains, e.g.
+           "GUI,Epan,sshdump". List of domains must be comma-separated.
+
+       --log-debug <list>
+           Force the specified domains to log at the "debug" level. List of
+           domains must be comma-separated.
+
+       --log-noisy <list>
+           Force the specified domains to log at the "noisy" level. List of
+           domains must be comma-separated.
+
+       --log-file <path>
+           Write log messages and stderr output to the specified file.
+
+SEE ALSO
+       pcap(3), wireshark(1), mergecap(1), editcap(1), tshark(1), dumpcap(1),
+       capinfos(1), pcap-filter(7) or tcpdump(8)
+
+NOTES
+       Captype is part of the Wireshark distribution. The latest version of
+       Wireshark can be found at https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Ian Schorr <ian[AT]ianschorr.com>
+
+       Contributors
+       Gerald Combs <gerald[AT]wireshark.org>
+       Jim Young <jyoung[AT]gsu.edu>
+
+
+
+                                  2024-09-30                        CAPTYPE(1)
+
+REORDERCAP(1)                                                    REORDERCAP(1)
+
+
+
+NAME
+       reordercap - Reorder input file by timestamp into output file
+
+SYNOPSIS
+       reordercap [ -n ] [ -v ] <infile> <outfile>
+
+DESCRIPTION
+       Reordercap is a program that reads an input capture file and rewrites
+       the frames to an output capture file, but with the frames sorted by
+       increasing timestamp.
+
+       This functionality may be useful when capture files have been created
+       by combining frames from more than one well-synchronised source, but
+       the frames have not been combined in strict time order.
+
+       Reordercap writes the output capture file in the same format as the
+       input capture file.
+
+       Reordercap is able to detect, read and write the same capture files
+       that are supported by Wireshark. The input file doesn’t need a specific
+       filename extension; the file format and an optional gzip, zstd or lz4
+       compression will be automatically detected. Near the beginning of the
+       DESCRIPTION section of wireshark(1) or
+       https://www.wireshark.org/docs/man-pages/wireshark.html is a detailed
+       description of the way Wireshark handles this, which is the same way
+       reordercap handles this.
+
+OPTIONS
+       -n
+
+           When the -n option is used, reordercap will not write out the
+           output file if it finds that the input file is already in order.
+
+       -v
+
+           Print the version and exit.
+
+DIAGNOSTIC OPTIONS
+       --log-level <level>
+           Set the active log level. Supported levels in lowest to highest
+           order are "noisy", "debug", "info", "message", "warning",
+           "critical", and "error". Messages at each level and higher will be
+           printed, for example "warning" prints "warning", "critical", and
+           "error" messages and "noisy" prints all messages. Levels are case
+           insensitive.
+
+       --log-fatal <level>
+           Abort the program if any messages are logged at the specified level
+           or higher. For example, "warning" aborts on any "warning",
+           "critical", or "error" messages.
+
+       --log-domains <list>
+           Only print messages for the specified log domains, e.g.
+           "GUI,Epan,sshdump". List of domains must be comma-separated.
+
+       --log-debug <list>
+           Force the specified domains to log at the "debug" level. List of
+           domains must be comma-separated.
+
+       --log-noisy <list>
+           Force the specified domains to log at the "noisy" level. List of
+           domains must be comma-separated.
+
+       --log-file <path>
+           Write log messages and stderr output to the specified file.
+
+SEE ALSO
+       pcap(3), wireshark(1), tshark(1), dumpcap(1), editcap(1), mergecap(1),
+       text2pcap(1), pcap-filter(7) or tcpdump(8)
+
+NOTES
+       This is the manual page for Reordercap 4.0.17. Reordercap is part of
+       the Wireshark distribution. The latest version of Wireshark can be
+       found at https://www.wireshark.org.
+
+       It may make sense to move this functionality into editcap, or perhaps
+       mergecap, in which case reordercap could be retired.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Martin Mathieson <martin.r.mathieson[AT]googlemail.com>
+
+
+
+                                  2024-09-30                     REORDERCAP(1)
+
+MMDBRESOLVE(1)                                                  MMDBRESOLVE(1)
+
+
+
+NAME
+       mmdbresolve - Read IPv4 and IPv6 addresses and print their IP
+       geolocation information.
+
+SYNOPSIS
+       mmdbresolve -f <dbfile> [ -f <dbfile> ] ...
+
+DESCRIPTION
+       mmdbresolve reads IPv4 and IPv6 addresses on stdin and prints their IP
+       geolocation information on stdout. Each input line must contain exactly
+       one address. Output is in INI format, with a section delimiter named
+       after the query address followed by a set of "key: value" pairs. A
+       comment beginning with "# End" is appended to each section.
+
+       At startup an "[init]" section is printed that shows the status of each
+       datbase and of mmdbresolve itself.
+
+OPTIONS
+       -f
+
+           Path to a MaxMind Database file. Multiple databases may be
+           specified.
+
+EXAMPLES
+       To resolve a single address:
+
+           echo 4.4.4.4 | mmdbresolve -f /usr/share/GeoIP/GeoLite2-City.mmdb
+
+       Example output
+
+           [init]
+           db.0.path: /usr/share/GeoIP/GeoLite2-City.mmdb
+           db.0.status: OK
+           mmdbresolve.status: true
+           # End init
+           [4.4.4.4]
+           # GeoLite2-City
+           country.iso_code: US
+           country.names.en: United States
+           location.latitude: 37.751000
+           location.longitude: -97.822000
+           # End 4.4.4.4
+
+SEE ALSO
+       wireshark(1), tshark(1)
+
+NOTES
+       mmdbresolve is part of the Wireshark distribution. The latest version
+       of Wireshark can be found at https://www.wireshark.org.
+
+       HTML versions of the Wireshark project man pages are available at
+       https://www.wireshark.org/docs/man-pages.
+
+AUTHORS
+       Original Author
+       Gerald Combs <gerald[AT]wireshark.org>
+
+
+
+                                  2024-09-30                    MMDBRESOLVE(1)
+
+DFTEST(1)                                                            DFTEST(1)
+
+
+
+NAME
+       dftest - Shows display filter byte-code, for debugging dfilter
+       routines.
+
+SYNOPSIS
+       dftest [ <filter> ]
+
+DESCRIPTION
+       dftest is a simple tool which compiles a display filter and shows its
+       bytecode. Please refer to doc/README.display_filter for a description
+       of the DFVM (Display Filter Virtual Machine) Byte Codes.
+
+OPTIONS
+       filter
+
+           The display filter expression. If needed it has to be quoted.
+
+DIAGNOSTIC OPTIONS
+       --log-level <level>
+           Set the active log level. Supported levels in lowest to highest
+           order are "noisy", "debug", "info", "message", "warning",
+           "critical", and "error". Messages at each level and higher will be
+           printed, for example "warning" prints "warning", "critical", and
+           "error" messages and "noisy" prints all messages. Levels are case
+           insensitive.
+
+       --log-fatal <level>
+           Abort the program if any messages are logged at the specified level
+           or higher. For example, "warning" aborts on any "warning",
+           "critical", or "error" messages.
+
+       --log-domains <list>
+           Only print messages for the specified log domains, e.g.
+           "GUI,Epan,sshdump". List of domains must be comma-separated.
+
+       --log-debug <list>
+           Force the specified domains to log at the "debug" level. List of
+           domains must be comma-separated.
+
+       --log-noisy <list>
+           Force the specified domains to log at the "noisy" level. List of
+           domains must be comma-separated.
+
+       --log-file <path>
+           Write log messages and stderr output to the specified file.
+
+EXAMPLES
+       Show how the IP protocol is filtered:
+
+           dftest ip
+
+       Shows how frame 150 is filtered:
+
+           dftest "frame.number == 150"
+
+SEE ALSO
+       wireshark-filter(4)
+
+AUTHORS
+       Original Author
+       Jan Å afrÃ¡nek
+
+       Contributors
+       Jaap Keuter
+
+
+
+                                  2024-09-30                         DFTEST(1)

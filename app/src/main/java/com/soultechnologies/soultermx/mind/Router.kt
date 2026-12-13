@@ -1,5 +1,6 @@
 package com.soultechnologies.soultermx.mind
 
+import com.soultechnologies.soultermx.tools.ToolManifest
 import com.soultechnologies.soultermx.tools.Tools
 import org.json.JSONObject
 
@@ -25,7 +26,29 @@ object Router {
     private val imperatives = listOf("امسح","نفذ","نفّذ","شغل","هات","وريني","اعرض","اقرا","اقرأ","افتح","احفظ","ضيف","راقب","صدّر","قارن","قولي","دور","خلي بالك","اعمل","فسر","جيب","بص")
     private val talkCues = listOf("ليه","لماذا","ازاي","ازاى","ايه رأيك","رأيك","هو ده","هل ","مش فاهم","نصيحة","بتشتغل","بتفهم","انت مين","ممكن تشرح","الفرق بين","يعني ايه","ايه معنى","ولا","اسرع","افضل","احسن","ولو","طب ولو","تنصحني","باي","ضعيف","بيسخن","بتسخن","سخن","بطيء","بطيئه","بيأثر","بيقطع","كل شويه","بيشوف","انصحك","انصحني","وحشه","سيئه","سيء","مش شغال","بيفصل","بيهنج","زفت","تعبان","اعمل ايه","اعمل إيه","واقع","واقف","فاصل","مقطوع","مش راضي","بيعلق","بتقطع","بتفصل","بتعلق","مش موجود","مش لاقي","مش متاح","بيسخن","بتسخن","ايه يعني","ينفع","تقيل","نصيح")
 
+    /**
+     * English, with no model: the cues come from ToolManifest, so a tool's English words live
+     * next to the tool and the command library's trigger phrases are checked against the same
+     * list. The longest matching cue wins, which keeps "scan the wifi" (radio_scan) apart from
+     * "nmap" (debian_run) when a sentence contains both ideas.
+     */
+    fun enFast(raw: String): Call? {
+        val t = raw.lowercase()
+        var best: Pair<String, Int>? = null
+        for (tool in ToolManifest.all) {
+            for (cue in tool.enCues) {
+                if (cue.isBlank() || !t.contains(cue.lowercase())) continue
+                if (best == null || cue.length > best!!.second) best = tool.name to cue.length
+            }
+        }
+        return best?.let { Call(it.first, JSONObject()) }
+    }
+
     private fun startsWord(t: String, w: String) = Regex("(?:^|[\\s،.؟!])" + Regex.escape(w)).containsMatchIn(t)
+
+    /** The cue has to be a whole word: "الاندرويد" starts with "الان" and is not the word "الان". */
+    private fun wholeWord(t: String, w: String) =
+        Regex("(?:^|[\\s،.؟!])" + Regex.escape(w) + "(?=$|[\\s،.؟!])").containsMatchIn(t)
 
     /**
      * A question, an opinion, a complaint or a request for advice about the radio is talk,
@@ -154,11 +177,64 @@ object Router {
             return call("repo_onboard", "url" to url)
         }
 
+        // The quick tools, in Arabic. Matcher-only: they never reach the model's catalogue.
+        if (t.contains("whois") || t.contains("صاحب الدومين") || t.contains("تسجيل الدومين")) {
+            val q = Regex("([a-z0-9][a-z0-9.-]+\\.[a-z]{2,})").find(raw)?.value
+            if (q != null) return call("whois_lookup", "query" to q)
+        }
+        if (startsWord(t, "احسب") || t.contains("كام يساوي")) {
+            val expr = raw.substringAfter("احسب", raw).trim().ifBlank { raw }
+            if (expr.any { it.isDigit() }) return call("calc", "expr" to expr)
+        }
+        if (t.contains("بصمه") || t.contains("بصمة") || t.contains("هاش")) {
+            val alg = when {
+                t.contains("sha256") || t.contains("شا٢٥٦") -> "sha256"
+                t.contains("sha1") -> "sha1"
+                t.contains("md5") -> "md5"
+                else -> "sha256"
+            }
+            val text = raw.substringAfter("للنص", "").substringAfter("لـ", "").trim().ifBlank { raw }
+            return call("hash_text", "text" to text, "alg" to alg)
+        }
+        // Narrow on purpose: only when he asks for dns or a ping by name, never on the bare word
+        // "port" or "scan", which belong to the nmap commands in the library.
+        val wantsProbe = startsWord(t, "dns") || t.contains("بينج") || startsWord(t, "ping") || t.contains("اعمل dns")
+        if (wantsProbe) {
+            val host = Regex("([a-z0-9][a-z0-9.-]+\\.[a-z]{2,}|\\d{1,3}(\\.\\d{1,3}){3})").find(raw)?.value
+            if (host != null) {
+                val mode = if (t.contains("بينج") || startsWord(t, "ping") || t.contains("tcp")) "tcp" else "dns"
+                return call("net_probe", "host" to host, "mode" to mode)
+            }
+        }
+
         // An explicit shell line wins over everything: "$ ls -la"
         if (raw.startsWith("$")) return call("shell_run", "command" to raw.drop(1).trim())
 
+        // English goes to the English cues and never walks the Arabic chain, which is tuned for
+        // Arabic wording and has a few Latin words in it (scan, debian, csv) that would otherwise
+        // catch an English sentence on the way past.
+        if (raw.none { it in '\u0600'..'\u06FF' }) return enFast(raw)
+
         // Saving a skill is a command about a command: it must never run the inner call.
         skillSave(text)?.let { return it }
+
+        // Asking about a job he already started is remote_result, never a fresh dispatch: "اتأكد من
+        // شغل الـdocker اللي بدأته" is a question about a running job, not a new build.
+        // t is normalized (أ becomes ا, ة becomes ه), so the cues have to be normalized too or the
+        // comparison silently never matches.
+        val asksAboutAResult = listOf("اتأكد", "النتيجة", "بدأته", "لسه شغال")
+            .any { t.contains(Arabic.normalize(it)) }
+        if (asksAboutAResult && (t.contains("docker") || t.contains("دوكر") || t.contains("runner") || t.contains("رانر"))) {
+            return call("remote_result")
+        }
+
+        // He named the off-phone runner or Docker: that is the target even when the sentence opens
+        // with the same verb as a phone shell command. Without this, "شغّل docker build على
+        // الـrunner" fell through to shell_run and tried to build the image on the phone.
+        if (t.contains("runner") || t.contains("رانر") || t.contains("docker") || t.contains("دوكر")) {
+            val cmd = asciiCommand(raw)
+            return call("remote_run", "command" to cmd.ifBlank { "uname -a" })
+        }
 
         when {
             t.contains("csv") || t.contains("wigle") || t.contains("صدّر") || t.contains("تصدير") ->
@@ -217,7 +293,13 @@ object Router {
             t.contains("الاجهزه") || t.contains("اجهزه") || t.contains("الموبايلات") || t.contains("موبايلات") || t.contains("مين حواليا") ->
                 return call("radio_devices", "limit" to (numOf(t) ?: 20))
             t.contains("في الجو") || t.contains("في الهوا") -> return call("radio_now")
-            t.contains("اللي شايفه") || t.contains("شايف") || t.contains("حواليا دلوقتي") || t.contains("دلوقتي حواليا") || t.contains("المتاحه") || t.contains("حالا") || t.contains("حاليا") || t.contains("موجوده") || t.contains("حواليك") || t.contains("المتوفره") || t.contains("الآن") || t.contains("الان") ->
+            // The short time words match at a word start only: "الاندرويد" is not "الان", and
+            // reading "شل الأندرويد" as "what do you see right now" is exactly the kind of
+            // misroute the tools manifest test exists to catch.
+            t.contains("اللي شايفه") || t.contains("شايف") || t.contains("حواليا دلوقتي") || t.contains("دلوقتي حواليا") ||
+                t.contains("المتاحه") || wholeWord(t, "حالا") || wholeWord(t, "حاليا") ||
+                wholeWord(t, "الآن") || wholeWord(t, "الان") ||
+                t.contains("موجوده") || t.contains("حواليك") || t.contains("المتوفره") ->
                 return call("radio_now")
             // "شغل ..." is a shell command, but only after the radio words had their say:
             // "اعمل مسح للشبكات" is a scan, not a shell line.
@@ -245,7 +327,7 @@ object Router {
                 return call("skills_list")
             t.contains("السجل") || t.contains("سجل الافعال") || t.contains("عملت ايه") ->
                 return call("log_recent", "limit" to (numOf(t) ?: 15))
-            else -> return null
+            else -> return enFast(raw)
         }
     }
 

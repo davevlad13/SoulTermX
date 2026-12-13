@@ -1,0 +1,65 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <link rel="stylesheet" href="xterm.css">
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; background: #0B1020; overflow: hidden; }
+    #t { position: absolute; inset: 0; padding: 4px 2px; }
+    .xterm .xterm-viewport { background: #0B1020 !important; }
+  </style>
+</head>
+<body>
+<div id="t"></div>
+<script src="xterm.js"></script>
+<script src="addon-fit.js"></script>
+<script>
+  var term = new Terminal({
+    fontFamily: 'monospace',
+    fontSize: 12,
+    cursorBlink: true,
+    scrollback: 3000,
+    theme: { background: '#0B1020', foreground: '#DCE4F7', cursor: '#38E1B0',
+             selectionBackground: '#7C8BFF55' }
+  });
+  var fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open(document.getElementById('t'));
+
+  function b64ToBytes(b64) {
+    var bin = atob(b64);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function bytesToB64(str) {
+    return btoa(unescape(encodeURIComponent(str)));
+  }
+
+  function doFit() {
+    try { fit.fit(); } catch (e) {}
+    if (window.AndroidTerm) window.AndroidTerm.resize(term.rows, term.cols);
+  }
+
+  window.addEventListener('resize', doFit);
+  setTimeout(doFit, 80);
+  setTimeout(doFit, 400);
+
+  term.onData(function (d) {
+    if (window.AndroidTerm) window.AndroidTerm.input(bytesToB64(d));
+  });
+
+  window.Term = {
+    write: function (b64) {
+      term.write(new TextDecoder().decode(b64ToBytes(b64)));
+    },
+    clear: function () { term.reset(); },
+    focus: function () { term.focus(); },
+    fit: doFit
+  };
+
+  term.focus();
+</script>
+</body>
+</html>

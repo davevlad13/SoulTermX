@@ -48,7 +48,7 @@ object Mt7612uLoader {
 
     fun upload(ctx: Context, device: UsbDevice, onStatus: (String) -> Unit): Boolean {
         val mgr = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
-        val conn = mgr.openDevice(device) ?: run { onStatus("MT7612U: couldn't open adapter"); return false }
+        val conn = mgr.openDevice(device) ?: run { onStatus("MT7612U: مقدرتش أفتح الكارت"); return false }
         var epOut: UsbEndpoint? = null
         return try {
 
@@ -60,7 +60,7 @@ object Mt7612uLoader {
                     epOut = ep; break
                 }
             }
-            val out = epOut ?: run { BeastDiag.log("MT7612U: no bulk-out endpoint"); onStatus("MT7612U: no bulk endpoint"); return false }
+            val out = epOut ?: run { BeastDiag.log("MT7612U: no bulk-out endpoint"); onStatus("MT7612U: مفيش bulk endpoint"); return false }
             BeastDiag.log("=== MT7612U firmware load (mt76x2u) ===")
             BeastDiag.log("MT7612U: iface claimed, bulk-out EP=0x%02x".format(out.address))
 
@@ -72,18 +72,18 @@ object Mt7612uLoader {
             val patch = ctx.assets.open("mt7662_rom_patch.bin").use { it.readBytes() }
             val fw = ctx.assets.open("mt7662.bin").use { it.readBytes() }
             if (patch.size <= PATCH_HDR_LEN || fw.size <= FW_HDR_LEN) {
-                onStatus("MT7612U: firmware assets missing/short"); return false
+                onStatus("MT7612U: ملفات الفيرموير ناقصة"); return false
             }
 
             if (!loadRomPatch(conn, out, patch, e3, onStatus)) return false
             if (!loadFirmware(conn, out, fw, e3, onStatus)) return false
 
             BeastDiag.log("MT7612U: firmware RUNNING ✓ (Phase 1 complete)")
-            onStatus("MT7612U: firmware running · monitor init next")
+            onStatus("MT7612U: الفيرموير شغال · وبعده تشغيل المراقبة")
             true
         } catch (e: Exception) {
             BeastDiag.log("MT7612U: load error — ${e.message}")
-            onStatus("MT7612U: load error · ${e.message}")
+            onStatus("MT7612U: خطأ في التحميل · ${e.message}")
             false
         } finally {
             runCatching { conn.close() }
@@ -95,14 +95,14 @@ object Mt7612uLoader {
     ): Boolean {
 
         BeastDiag.log("MT7612U: ROM patch build='${asciiz(patch, 0, 16)}' size=${patch.size - PATCH_HDR_LEN} B")
-        onStatus("MT7612U: uploading ROM patch…")
+        onStatus("MT7612U: برفع ROM patch…")
 
         regWrCfg(conn, USB_U3DMA_CFG, USB_DMA_CFG_VAL)
         fwReset(conn); sleep(8)
         configureFce(conn)
 
         if (!fwSendData(conn, out, patch, PATCH_HDR_LEN, patch.size - PATCH_HDR_LEN, ROM_PATCH_MAX_PAYLOAD, ROM_PATCH_OFFSET)) {
-            BeastDiag.log("MT7612U: ROM patch upload FAILED"); onStatus("MT7612U: ROM patch upload failed"); return false
+            BeastDiag.log("MT7612U: ROM patch upload FAILED"); onStatus("MT7612U: رفع ROM patch فشل"); return false
         }
         enablePatch(conn)
         resetWmt(conn)
@@ -124,7 +124,7 @@ object Mt7612uLoader {
         val fwVer = le16(fw, 10)
         if (FW_HDR_LEN + ilmLen + dlmLen != fw.size) {
             BeastDiag.log("MT7612U: fw size mismatch (hdr+ilm+dlm=${FW_HDR_LEN + ilmLen + dlmLen}, file=${fw.size})")
-            onStatus("MT7612U: bad firmware file"); return false
+            onStatus("MT7612U: ملف الفيرموير وحش"); return false
         }
         BeastDiag.log("MT7612U: firmware v%d.%d.%02d build='%s' ILM=%d B DLM=%d B".format(
             (fwVer shr 12) and 0xf, (fwVer shr 8) and 0xf, fwVer and 0xf, asciiz(fw, 16, 16), ilmLen, dlmLen))
@@ -133,20 +133,20 @@ object Mt7612uLoader {
         regWrCfg(conn, USB_U3DMA_CFG, USB_DMA_CFG_VAL)
         configureFce(conn)
 
-        onStatus("MT7612U: uploading firmware ILM…")
+        onStatus("MT7612U: برفع الفيرموير ILM…")
         if (!fwSendData(conn, out, fw, FW_HDR_LEN, ilmLen, FW_URB_MAX_PAYLOAD, ILM_OFFSET)) {
-            BeastDiag.log("MT7612U: ILM upload FAILED"); onStatus("MT7612U: ILM upload failed"); return false
+            BeastDiag.log("MT7612U: ILM upload FAILED"); onStatus("MT7612U: رفع ILM فشل"); return false
         }
         val dlmOffset = if (e3) DLM_OFFSET + 0x800 else DLM_OFFSET
-        onStatus("MT7612U: uploading firmware DLM…")
+        onStatus("MT7612U: برفع الفيرموير DLM…")
         if (!fwSendData(conn, out, fw, FW_HDR_LEN + ilmLen, dlmLen, FW_URB_MAX_PAYLOAD, dlmOffset)) {
-            BeastDiag.log("MT7612U: DLM upload FAILED"); onStatus("MT7612U: DLM upload failed"); return false
+            BeastDiag.log("MT7612U: DLM upload FAILED"); onStatus("MT7612U: رفع DLM فشل"); return false
         }
 
         loadIvb(conn)
         if (!poll(conn, MCU_COM_REG0, 0x1, 0x1, 100)) {
-            BeastDiag.log("MT7612U: firmware failed to start (COM_REG0 bit0 low) ✗")
-            onStatus("MT7612U: firmware failed to start"); return false
+            BeastDiag.log("MT7612U: الفيرموير مشتغلش (COM_REG0 bit0 low) ✗")
+            onStatus("MT7612U: الفيرموير مشتغلش"); return false
         }
         regSet(conn, MCU_COM_REG0, 0x2)
         regWr(conn, FCE_PSE_CTRL, 0x1)

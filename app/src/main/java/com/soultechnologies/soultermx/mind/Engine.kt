@@ -1,5 +1,7 @@
 package com.soultechnologies.soultermx.mind
 
+import com.soultechnologies.soultermx.radio.wardrive.Wardrive
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,6 +29,90 @@ object Engine {
     var lastLatencyMs by mutableStateOf(0L)
         private set
 
+    /**
+     * What the last call actually paid for, straight from the native side: prompt prefill, answer
+     * generation, and how many prompt tokens came from the KV cache instead of being decoded.
+     */
+    data class Stats(
+        val prefillMs: Long = 0,
+        val genMs: Long = 0,
+        val genTokens: Int = 0,
+        val reused: Int = 0,
+        val decoded: Int = 0,
+    ) {
+        val tokensPerSec: Double get() = if (genMs <= 0) 0.0 else genTokens * 1000.0 / genMs
+
+        /** The one line the answer card shows. English, like the answers. */
+        fun line(): String {
+            if (genTokens <= 0 && prefillMs <= 0) return ""
+            val sb = StringBuilder()
+            // The one request that pays for the prefix is a cold start, not a per-command tax.
+            if (reused == 0 && prefillMs > 500) sb.append("cold start · ")
+            sb.append("prefill ").append(prefillMs).append(" ms")
+            sb.append(" · gen ").append(String.format(java.util.Locale.US, "%.1f", genMs / 1000.0)).append(" s")
+            if (genTokens > 0) {
+                sb.append(" · ").append(String.format(java.util.Locale.US, "%.1f", tokensPerSec)).append(" tok/s")
+                sb.append(" · ").append(genTokens).append(" tok")
+            }
+            if (reused > 0) sb.append(" · cached ").append(reused)
+            // Whether the card was capturing while the model ran. The same question asked with the
+            // radio stopped and with it running is the measurement that says whether the slowness
+            // is the prompt or the contention, and this line is where it is recorded.
+            runCatching { if (Wardrive.running) sb.append(" · radio on") }
+            return sb.toString()
+        }
+
+        companion object {
+            /** The native line: "reused=704 decoded=12 prefix=704 talk=own prefill_ms=820 gen_ms=1400 gen_tokens=42" */
+            fun parse(raw: String): Stats? {
+                if (raw.isBlank()) return null
+                val map = HashMap<String, String>()
+                for (part in raw.trim().split(" ")) {
+                    val i = part.indexOf('=')
+                    if (i > 0) map[part.substring(0, i)] = part.substring(i + 1)
+                }
+                fun num(k: String): Double = map[k]?.toDoubleOrNull() ?: 0.0
+                val st = Stats(
+                    prefillMs = num("prefill_ms").toLong(),
+                    genMs = num("gen_ms").toLong(),
+                    genTokens = num("gen_tokens").toInt(),
+                    reused = num("reused").toInt(),
+                    decoded = num("decoded").toInt(),
+                )
+                return if (st.prefillMs == 0L && st.genMs == 0L && st.genTokens == 0) null else st
+            }
+        }
+    }
+
+    var lastStats by mutableStateOf<Stats?>(null)
+        private set
+
+    private var turnPrefill = 0L
+    private var turnGen = 0L
+    private var turnTokens = 0
+    private var turnReused = 0
+    private var turnDecoded = 0
+
+    /** One request: the router call and the answer call both count towards it. */
+    fun beginTurn() {
+        turnPrefill = 0; turnGen = 0; turnTokens = 0; turnReused = 0; turnDecoded = 0
+    }
+
+    fun turnStats(): Stats =
+        Stats(turnPrefill, turnGen, turnTokens, turnReused, turnDecoded)
+
+    private fun record() {
+        if (!ready || handle == 0L) return
+        val raw = runCatching { LlamaCpp.nativeStats(handle) }.getOrDefault("")
+        val stats = Stats.parse(raw) ?: return
+        lastStats = stats
+        turnPrefill += stats.prefillMs
+        turnGen += stats.genMs
+        turnTokens += stats.genTokens
+        turnReused = maxOf(turnReused, stats.reused)
+        turnDecoded += stats.decoded
+    }
+
     private var handle = 0L
     private var ctx = 2048
     private val lock = ReentrantLock()
@@ -48,7 +134,7 @@ object Engine {
 
     fun threads(): Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
 
-    fun load(file: File, nCtx: Int = 2048): Boolean = lock.withLock {
+    fun load(file: File, nCtx: Int = 4096): Boolean = lock.withLock {
         if (ready && loadedFile == file.path) return true
         unloadLocked()
         state = "بحمّل الموديل… (${file.length() / 1048576} ميجا)"
@@ -111,6 +197,7 @@ object Engine {
         lastLatencyMs = ms
         val approx = (out.length / 3).coerceAtLeast(1)
         if (ms > 200) tokensPerSec = (approx * 1000.0 / ms.toDouble())
+        record()
         out
     }
 
@@ -141,6 +228,7 @@ object Engine {
         lastLatencyMs = ms
         val approx = (out.length / 3).coerceAtLeast(1)
         if (ms > 200) tokensPerSec = (approx * 1000.0 / ms.toDouble())
+        record()
         out
     }
 

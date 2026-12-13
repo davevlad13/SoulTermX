@@ -86,6 +86,10 @@ object Rt3070Monitor {
     private var freqOffset = 0
     private var lnaGain = 0
     private var rssiOff0 = 0
+    // The range the signal fields actually take, reset on every status line. The one field that
+    // tells him near from far is the one that was lying, so what it really carries is logged.
+    private var sigRawMin = 999; private var sigRawMax = -999
+    private var sigDbmMin = 999; private var sigDbmMax = -999; private var sigFrames = 0
     // From the EEPROM through the kernel's rt2800_validate_eeprom defaults (see readEeprom).
     private var rxChain = 1
     private var txChain = 1
@@ -124,7 +128,7 @@ object Rt3070Monitor {
             }
         }.also { it.start() }
         CrashGuard.checkpoint("monitor: before openDevice")
-        val conn = mgr.openDevice(device) ?: run { onStatus("RT3070: couldn't reopen adapter"); running = false; return }
+        val conn = mgr.openDevice(device) ?: run { onStatus("RT3070: مقدرتش أفتح الكارت تاني"); running = false; return }
         CrashGuard.checkpoint("monitor: device opened")
         try {
             CrashGuard.checkpoint("monitor: before claimInterface")
@@ -173,7 +177,7 @@ object Rt3070Monitor {
                     val e = intf.getEndpoint(i)
                     if (e.type == UsbConstants.USB_ENDPOINT_XFER_BULK && e.direction == UsbConstants.USB_DIR_IN) { found = e; break }
                 }
-                if (found == null) { BeastDiag.log("RT3070: no bulk-IN endpoint"); onStatus("RT3070: no RX endpoint"); return }
+                if (found == null) { BeastDiag.log("RT3070: no bulk-IN endpoint"); onStatus("RT3070: مفيش RX endpoint"); return }
                 rx = found
             }
             BeastDiag.log("RT3070: RX EP=0x%02x".format(rx.address))
@@ -234,14 +238,14 @@ object Rt3070Monitor {
             if (is5390) runCatching { rxDiag(conn) }.onFailure { CrashGuard.record("rxDiag", it) }
             if (is5390) runCatching { secondBootProbe(conn) }.onFailure { CrashGuard.record("secondBoot", it) }
             if (is5390) runCatching { energyProbe(conn) }.onFailure { CrashGuard.record("energyProbe", it) }
-            onStatus("RT3070 · live · 2.4 GHz monitor")
+            onStatus("RT3070 · شغال · مراقبة 2.4 جيجا")
 
             CrashGuard.checkpoint("monitor: before rxLoop")
             if (is5390) rxLoopBlocking(conn, rx, onFrame, onStatus) else rxLoop(conn, rx, onFrame, onStatus)
         } catch (e: Throwable) {
             CrashGuard.record("monitor", e)
             BeastDiag.log("RT3070: bring-up error — ${e.message}")
-            onStatus("RT3070: error · ${e.message}")
+            onStatus("RT3070: خطأ · ${e.message}")
         } finally {
             runCatching { conn.close() }
             running = false
@@ -653,7 +657,8 @@ object Rt3070Monitor {
             // receiver is hearing energy even when nothing decodes.
             val r0 = runCatching { regRd(conn, RX_STA_CNT0) }.getOrDefault(0)
             val r1 = runCatching { regRd(conn, RX_STA_CNT1) }.getOrDefault(0)
-            BeastDiag.log("RT3070: RX ${st.bufs} bufs / ${st.total} B ch ${HOP[st.hopIdx]} | ${shown.size} live ($aps AP · ${shown.size - aps} client, ${sightings.size} tracked) | empty=${st.negs} | crc=${r0 and 0xffff} phy=${(r0 ushr 16) and 0xffff} falsecca=${r1 and 0xffff} plcp=${(r1 ushr 16) and 0xffff} | ${PmkidCapture.diag()}")
+            BeastDiag.log("RT3070: RX ${st.bufs} bufs / ${st.total} B ch ${HOP[st.hopIdx]} | ${shown.size} live ($aps AP · ${shown.size - aps} client, ${sightings.size} tracked) | empty=${st.negs} | crc=${r0 and 0xffff} phy=${(r0 ushr 16) and 0xffff} falsecca=${r1 and 0xffff} plcp=${(r1 ushr 16) and 0xffff} | sig frames=$sigFrames raw0=[$sigRawMin..$sigRawMax] dbm=[$sigDbmMin..$sigDbmMax] | ${PmkidCapture.diag()}")
+            sigRawMin = 999; sigRawMax = -999; sigDbmMin = 999; sigDbmMax = -999; sigFrames = 0
             st.lastLog = now
         }
         if (now - st.lastEmit > 2000) { emitSightings(onFrame); st.lastEmit = now }
@@ -957,7 +962,11 @@ object Rt3070Monitor {
         val rxPktLen = le32(b, 0) and 0xffff
         val rxwi = 4
         val mpduLen = (le32(b, rxwi) ushr 16) and 0xfff
-        val rssiRaw = b[rxwi + 8].toInt()
+        // The RXWI carries one AGC value per receive chain in word 2 (bytes 8, 9, 10). Reading only
+        // the first one, and clamping the result, is what made every row show the same -20 dBm.
+        val raw0 = b[rxwi + 8].toInt()
+        val raw1 = b[rxwi + 9].toInt()
+        val raw2 = b[rxwi + 10].toInt()
         val d = rxwi + 16
         val end = minOf(n, d + mpduLen)
         if (mpduLen < 24 || d + 24 > end) return
@@ -967,7 +976,18 @@ object Rt3070Monitor {
 
         val pad = if (rxd and 0x4000 != 0) 2 else 0
         val good = !crc
-        val rssi = if (rssiRaw != 0) -12 - rssiOff0 - lnaGain - rssiRaw else -128
+        val rssi = RxSignal.best(
+            RxSignal.chain(raw0, rssiOff0, lnaGain),
+            RxSignal.chain(raw1, rssiOff0, lnaGain),
+            RxSignal.chain(raw2, rssiOff0, lnaGain),
+        )
+        if (RxSignal.known(rssi)) {
+            sigFrames++
+            if (raw0 < sigRawMin) sigRawMin = raw0
+            if (raw0 > sigRawMax) sigRawMax = raw0
+            if (rssi < sigDbmMin) sigDbmMin = rssi
+            if (rssi > sigDbmMax) sigDbmMax = rssi
+        }
 
         fun mac(at: Int) = (at until at + 6).joinToString(":") { "%02x".format(u8(it)) }
         fun isReal(m: String) = m != "ff:ff:ff:ff:ff:ff" && m != "00:00:00:00:00:00" &&
@@ -982,6 +1002,18 @@ object Rt3070Monitor {
             }
             return null
         }
+        // Tag 3, the DS parameter set: one byte, the channel the network is really on. The hop
+        // channel is only where the card happened to be listening when the beacon arrived.
+        fun readDsChannel(from: Int): Int? {
+            var i = from
+            while (i + 2 <= end) {
+                val tag = u8(i); val tl = u8(i + 1)
+                if (i + 2 + tl > end) break
+                if (tag == 3 && tl >= 1) return Channels.legal(u8(i + 2))
+                i += 2 + tl
+            }
+            return null
+        }
         fun touch(m: String, ap: Boolean, goodFrame: Boolean): Sighting? {
             if (!isReal(m)) return null
             val s = sightings.getOrPut(m) { Sighting(m, ap) }
@@ -991,6 +1023,8 @@ object Rt3070Monitor {
             return s
         }
 
+        // Every frame the card hands over, not only the data frames the PMKID scanner wants.
+        if (PcapSink.running) PcapSink.feed(b, d, end - d, ch, rssi)
         val fc = u8(d); val ftype = (fc shr 2) and 3; val sub = (fc shr 4) and 0xF
         val fc1 = u8(d + 1); val toDs = fc1 and 0x01; val fromDs = (fc1 shr 1) and 0x01
         val a1 = d + 4; val a2 = d + 10; val a3 = d + 16
@@ -998,20 +1032,28 @@ object Rt3070Monitor {
             0 -> when (sub) {
                 8, 5 -> {
                     val ssid = readSsid(d + 36)
+                    val dsCh = readDsChannel(d + 36)
                     if (good || cleanSsid(ssid)) touch(mac(a3), ap = true, goodFrame = good)?.let {
                         if (ssid != null && it.ssid == null) it.ssid = ssid
+                        if (dsCh != null) it.channel = dsCh
                     }
                 }
                 4 -> {
 
-                    if (good && NotableDevices.isFlockWildcardProbe(mac(a2), readSsid(d + 24)))
+                    // A probe request carries the name the device is looking for. That is the only
+                    // name a passive receiver ever gets for a client, so it is kept: without this
+                    // every device row was a MAC and nothing else.
+                    val probed = readSsid(d + 24)
+                    if (good && NotableDevices.isFlockWildcardProbe(mac(a2), probed))
                         touch(mac(a2), ap = true, goodFrame = true)?.let { it.flock = true }
-                    if (good && captureClients) touch(mac(a2), ap = false, goodFrame = true)
+                    if (good && captureClients) touch(mac(a2), ap = false, goodFrame = true)?.let { s ->
+                        if (s.ssid == null && cleanSsid(probed)) s.ssid = probed
+                    }
                 }
                 0, 1, 2, 3, 10, 11, 12 -> if (good && captureClients) touch(mac(a2), ap = false, goodFrame = true)?.let { it.bssid = mac(a3) }
             }
             2 -> {
-                if (good) PmkidCapture.scan(b, d, end, pad, ch, rssi) { m -> sightings[m]?.ssid }
+                if (good) PmkidCapture.scan(b, d, end, pad, ch, if (RxSignal.known(rssi)) rssi else -128) { m -> sightings[m]?.ssid }
                 if (good && captureClients) when {
                     toDs == 1 && fromDs == 0 -> touch(mac(a2), ap = false, goodFrame = true)?.let { it.bssid = mac(a1) }
                     toDs == 0 && fromDs == 1 -> touch(mac(a1), ap = false, goodFrame = true)?.let { it.bssid = mac(a2) }
@@ -1033,16 +1075,18 @@ object Rt3070Monitor {
         UsbBeast.seenWindowMs = FRESH_MS
         UsbBeast.defaultDwellMs = DWELL_MS.toInt()
         val batch = sightings.values.filter { it.trusted() && now - it.lastSeen < FRESH_MS }.map { s ->
+            val ch = Channels.legal(s.channel)
             RawObservation(
                 key = s.mac,
                 type = SignalType.WIFI,
                 name = s.ssid,
-                rssi = s.rssi.coerceIn(-120, -20),
-                channel = if (s.channel > 0) s.channel else null,
-                frequency = if (s.channel > 0) freqOf(s.channel) else null,
+                rssi = if (s.rssi <= -128) RxSignal.UNKNOWN else s.rssi,
+                channel = ch,
+                frequency = ch?.let { freqOf(it) },
                 viaMonitor = true,
                 wifiClient = !s.isAp,
-                flockProbe = s.flock
+                flockProbe = s.flock,
+                bssid = s.bssid
             )
         }
         sightings.entries.removeAll { now - it.value.lastSeen > PRUNE_MS }

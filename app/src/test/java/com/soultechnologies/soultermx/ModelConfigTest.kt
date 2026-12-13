@@ -1,6 +1,7 @@
 package com.soultechnologies.soultermx
 
 import com.soultechnologies.soultermx.mind.ModelConfigs
+import com.soultechnologies.soultermx.mind.Prompt
 import com.soultechnologies.soultermx.mind.Templates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -53,7 +54,13 @@ class ModelConfigTest {
         for (c in ModelConfigs.catalog) {
             assertTrue("${c.id}: file name", c.fileName.endsWith(".gguf"))
             if (c.assetName.isBlank()) {
-                assertTrue("${c.id}: https url", c.url.startsWith("https://"))
+                // Nothing travels inside the APK, so it has to be fetchable: either a public url or
+                // our own private release, named field by field. Never both.
+                val private = c.ghOwner.isNotBlank() && c.ghRepo.isNotBlank() &&
+                    c.ghTag.isNotBlank() && c.ghAsset.endsWith(".gguf")
+                val public = c.url.startsWith("https://")
+                assertTrue("${c.id}: a url or a private release", private || public)
+                assertTrue("${c.id}: one source, not two", private != public)
             } else {
                 assertEquals("${c.id}: asset name is the file name", c.fileName, c.assetName)
                 assertTrue("${c.id}: a bundled base downloads nothing", c.url.isEmpty())
@@ -67,16 +74,50 @@ class ModelConfigTest {
     }
 
     @Test
-    fun `the shipped default is the bundled mind`() {
+    fun `the shipped default is the trained mind, fetched once`() {
         val d = ModelConfigs.DEFAULT
         assertEquals("mind_q4", d.id)
-        assertEquals("mind-Q4_K_M.gguf", d.assetName)
         assertEquals("mind-Q4_K_M.gguf", d.fileName)
-        assertEquals(396_704_608L, d.bytes)
-        assertEquals("c25715e2551e37c3b2283cefc9d5f1c5c292f3672228a1b00cc2d16dcc946df1", d.sha256)
+        // Nothing travels inside the APK any more: the package has to stay small enough to install
+        // on his phone, so the weights come from our own private release on the first run.
+        assertEquals("", d.assetName)
+        assertEquals("soul-technologies", d.ghOwner)
+        assertEquals("SoulTermX", d.ghRepo)
+        assertEquals("mind-v2-final-Q4_K_M.gguf", d.ghAsset)
+        assertTrue("the release the weights live on", d.ghTag.isNotBlank())
+        // The size and the hash are the trained mind's, and the trained mind is swapped by CI: a
+        // build with mind_url rewrites this entry before the tests run. Pinning the numbers here
+        // would fail every swap instead of checking it, so the shape is what is checked. The real
+        // check on the bytes is the downloader, which refuses anything but exactly these two.
+        assertTrue("the trained mind is a real quantised file", d.bytes > 100_000_000L)
+        assertTrue("the trained mind carries a hash", Regex("^[0-9a-f]{64}$").matches(d.sha256))
         assertEquals("chatml", d.templateId)
-        assertTrue("the merged mind is a Qwen3 base, so the think block is closed for it", d.noThink)
-        // Nothing may download on first run: the default must not have a URL at all.
+        assertTrue("the trained mind has no think block, so the head is a single newline", d.noThink)
+        // Never a public url: the weights are ours and they stay on the private release.
         assertTrue(d.url.isEmpty())
+    }
+
+    @Test
+    fun `the assistant head is one newline and then the brace`() {
+        // What the training harness wrote, byte for byte: `<|im_start|>assistant\n{`.
+        // Four newlines here instead of one is a different prefix from the one the model was
+        // trained and scored on, which costs rows quietly, so the bytes are pinned.
+        assertEquals(
+            "<|im_start|>assistant\n",
+            Prompt.assistantPrefix(templateId = "chatml", noThink = true),
+        )
+        // A base that does think gets a closed think block prefilled instead.
+        assertEquals(
+            "<|im_start|>assistant\n\n\n\n\n",
+            Prompt.assistantPrefix(templateId = "chatml", noThink = false),
+        )
+        // And the shipped base is the first of those two.
+        assertEquals(
+            "<|im_start|>assistant\n",
+            Prompt.assistantPrefix(
+                templateId = ModelConfigs.DEFAULT.templateId,
+                noThink = ModelConfigs.DEFAULT.noThink,
+            ),
+        )
     }
 }

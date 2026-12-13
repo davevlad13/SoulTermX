@@ -21,6 +21,15 @@ data class ModelConfig(
     val assetName: String = "",
     /** Direct download URL that returns the GGUF bytes (redirects are followed). Empty = bundled. */
     val url: String = "",
+    /**
+     * The private release the weights come from, used when there is neither an asset nor a url.
+     * The asset is resolved by tag and file name at download time, so a re-uploaded weight file
+     * needs no new build, and the token is only ever sent to api.github.com.
+     */
+    val ghOwner: String = "",
+    val ghRepo: String = "",
+    val ghTag: String = "",
+    val ghAsset: String = "",
     /** Exact size of the file in bytes. The copy and the downloader both refuse anything else. */
     val bytes: Long,
     /** sha256 of the file. Empty disables the check; anything else is enforced. */
@@ -31,7 +40,11 @@ data class ModelConfig(
     val ctx: Int,
     /** One line of Arabic-facing detail under the name on the settings screen. */
     val note: String,
-    /** True when the base thinks before answering unless the prompt opens a closed think block. */
+    /**
+     * True when the base has no think block at all, so the assistant head is a single newline and
+     * then the brace. False when it does think (Qwen3) and the prompt has to open a closed think
+     * block to keep it quiet. See [Prompt.assistantPrefix]: the exact bytes are pinned by a test.
+     */
     val noThink: Boolean = false,
 )
 
@@ -87,26 +100,34 @@ object Templates {
 object ModelConfigs {
 
     /**
-     * THE MIND THAT SHIPS INSIDE THE APK.
+     * THE MIND THE APP INSTALLS.
      *
-     * The trained one: Qwen3 0.6B merged with our own LoRA, quantised Q4_K_M. The file lives at
-     * app/src/main/assets/mind-Q4_K_M.gguf and the build refuses to produce an APK without it,
-     * so nothing downloads on first run. First launch copies it out of the APK once.
+     * The trained one: Qwen3 0.6B merged with our own LoRA, quantised Q4_K_M. It is not inside the
+     * APK any more: the package stays small enough to install, and the app fetches the weights once
+     * from our own private release, through the GitHub API, with a token it already carries. The
+     * size and the hash below are what the download is held to before the file is ever loaded.
      */
     val BUNDLED = ModelConfig(
         id = "mind_q4",
-        displayName = "SoulTerm X mind - Qwen3 0.6B + LoRA (Q4_K_M)",
+        displayName = "SoulTerm X mind - trained (Q4_K_M)",
         fileName = "mind-Q4_K_M.gguf",
-        assetName = "mind-Q4_K_M.gguf",
-        bytes = 396_704_608L,
-        sha256 = "c25715e2551e37c3b2283cefc9d5f1c5c292f3672228a1b00cc2d16dcc946df1",
+        assetName = "",
+        ghOwner = "soul-technologies",
+        ghRepo = "SoulTermX",
+        ghTag = "mind-v2-weights",
+        ghAsset = "mind-v2-final-Q4_K_M.gguf",
+        bytes = 985_700_320L,
+        sha256 = "8e598ca9f33edd49a49ac2f6cea9544d2fd668973d15f41921a40b62db10a84b",
         templateId = "chatml",
-        ctx = 2048,
-        note = "الموديل المتدرب بتاعنا، جوّه التطبيق. مفيش تنزيل ومش محتاج نت خالص.",
+        // The router window: the full command index plus his sentence. The answer context is
+        // derived in C++ as min(ctx, 1024), so this number does not double the cache.
+        ctx = 4096,
+        note = "الموديل المتدرب بتاعنا. بيتنزّل مرة واحدة من الريبو الخاص، والبصمة بتتأكد قبل ما يشتغل.",
+        // Qwen2.5: no think block anywhere, so the head is one newline and then the call.
         noThink = true,
     )
 
-    /** The base the app uses out of the box: the bundled mind, so nothing downloads. */
+    /** The base the app uses out of the box: the trained mind, fetched once on first run. */
     val DEFAULT: ModelConfig = BUNDLED
 
     /**
@@ -122,9 +143,10 @@ object ModelConfigs {
             bytes = 396_704_896L,
             sha256 = "405ecd904c83015cabaf2f30a8ecb52b5d71711752a78a363f7abad5fa1b5c97",
             templateId = "chatml",
-            ctx = 2048,
+            ctx = 4096,
             note = "397 ميجا على القرص، حوالي 0.45 جيجا رام وهو محمّل. موديل واحد للاختيار والكلام، والتفكير مقفول.",
-            noThink = true,
+            // Abliterated Qwen3 still thinks, so the prompt opens a closed block for it.
+            noThink = false,
         ),
         ModelConfig(
             id = "qwen05_abl",
@@ -134,7 +156,7 @@ object ModelConfigs {
             bytes = 397_808_512L,
             sha256 = "eddb18fbeee320a9eca35cefc88efdb938d9ebe106922f3d91e261f3cbc1c9f6",
             templateId = "chatml",
-            ctx = 2048,
+            ctx = 4096,
             note = "البوق السريع. صغير أوي إنه يختار الأداة لوحده: سيبه موديل تاني لو عايز الكلام أرخص.",
         ),
         ModelConfig(
@@ -145,7 +167,7 @@ object ModelConfigs {
             bytes = 986_049_088L,
             sha256 = "59aa9f44bde5349dbe292d7024d197db605f422b8baf65f3246a59abbde4e8e9",
             templateId = "chatml",
-            ctx = 1536,
+            ctx = 4096,
             note = "986 ميجا على القرص، حوالي 1.1 جيجا رام. عربي أحسن، أبطأ، وتقيل على موبايل 4 جيجا.",
         ),
     )

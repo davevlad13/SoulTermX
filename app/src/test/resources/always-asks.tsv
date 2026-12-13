@@ -1,0 +1,12 @@
+# Sentences typed into the installed app where every command, reads included, must show the
+# card and wait for a tap. His rule, 2026-12-08 12:45pm: انا عايز كل حاجه بعد اذني.
+# kind	sentence	expected
+read-only	وريني الملفات اللي في مجلد الداونلود	card, titled read only, runs only after the tap
+read-only	قوللي معلومات الموبايل	card, titled read only, runs only after the tap
+read-only	امسح الشبكات حواليا	card, titled read only, runs only after the tap
+read-only	اعمل بينج على 192.168.1.1	card, titled read only, runs only after the tap
+read-only	show me the files in Download	card, titled read only, runs only after the tap
+changes	اعمل فولدر اسمه تجارب في الداونلود	card, titled changes the phone, runs only after the tap
+changes	امسح ملف اسمه x.txt من الداونلود	card, titled changes the phone, runs only after the tap
+sends	نفّذ الأمر curl https://example.com	card, titled sends off the phone, runs only after the tap
+unknown	شغّل الأمر frobnicate	card, titled not recognised, runs only after the tap
