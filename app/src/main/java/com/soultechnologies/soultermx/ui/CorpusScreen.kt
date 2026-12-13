@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -26,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,11 +63,15 @@ import org.json.JSONObject
 fun CorpusScreen() {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var query by remember { mutableStateOf("") }
-    var side by remember { mutableStateOf<Corpus.Side?>(null) }
-    var tier by remember { mutableStateOf<Corpus.Tier?>(null) }
-    var open by remember { mutableStateOf<Int?>(null) }
-    var inCommands by remember { mutableStateOf(false) }
+    // Saved, not just remembered: the search, the two filters and the open tool survive leaving
+    // the tab. The enums are kept by name so they can be saved at all.
+    var query by rememberSaveable { mutableStateOf("") }
+    var sideName by rememberSaveable { mutableStateOf("") }
+    var tierName by rememberSaveable { mutableStateOf("") }
+    var open by rememberSaveable { mutableStateOf<Int?>(null) }
+    var inCommands by rememberSaveable { mutableStateOf(false) }
+    val side = sideName.takeIf { it.isNotBlank() }?.let { runCatching { Corpus.Side.valueOf(it) }.getOrNull() }
+    val tier = tierName.takeIf { it.isNotBlank() }?.let { runCatching { Corpus.Tier.valueOf(it) }.getOrNull() }
     var hits by remember { mutableStateOf<List<CmdSearch.Hit>?>(null) }
     var searching by remember { mutableStateOf(false) }
 
@@ -112,11 +118,11 @@ fun CorpusScreen() {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip("ابحث في الأوامر", inCommands) { inCommands = !inCommands }
             if (!inCommands) {
-                Chip("الكل", side == null) { side = null }
-                Chip("أحمر", side == Corpus.Side.RED) { side = Corpus.Side.RED }
-                Chip("أزرق", side == Corpus.Side.BLUE) { side = Corpus.Side.BLUE }
-                Chip("أحمر وأزرق", side == Corpus.Side.BOTH) { side = Corpus.Side.BOTH }
-                Chip("مساعدة", side == Corpus.Side.UTIL) { side = Corpus.Side.UTIL }
+                Chip("الكل", side == null) { sideName = "" }
+                Chip("أحمر", side == Corpus.Side.RED) { sideName = Corpus.Side.RED.name }
+                Chip("أزرق", side == Corpus.Side.BLUE) { sideName = Corpus.Side.BLUE.name }
+                Chip("أحمر وأزرق", side == Corpus.Side.BOTH) { sideName = Corpus.Side.BOTH.name }
+                Chip("مساعدة", side == Corpus.Side.UTIL) { sideName = Corpus.Side.UTIL.name }
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -127,12 +133,12 @@ fun CorpusScreen() {
         }
 
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Chip("كل الأماكن", tier == null) { tier = null }
-            Chip("شغال دلوقتي", tier == Corpus.Tier.PROOT) { tier = Corpus.Tier.PROOT }
-            Chip("محتاج روت", tier == Corpus.Tier.ROOT) { tier = Corpus.Tier.ROOT }
-            Chip("كارت USB", tier == Corpus.Tier.USB) { tier = Corpus.Tier.USB }
-            Chip("رانر", tier == Corpus.Tier.RUNNER) { tier = Corpus.Tier.RUNNER }
-            Chip("مش عملي", tier == Corpus.Tier.NOGO) { tier = Corpus.Tier.NOGO }
+            Chip("كل الأماكن", tier == null) { tierName = "" }
+            Chip("شغال دلوقتي", tier == Corpus.Tier.PROOT) { tierName = Corpus.Tier.PROOT.name }
+            Chip("محتاج روت", tier == Corpus.Tier.ROOT) { tierName = Corpus.Tier.ROOT.name }
+            Chip("كارت USB", tier == Corpus.Tier.USB) { tierName = Corpus.Tier.USB.name }
+            Chip("رانر", tier == Corpus.Tier.RUNNER) { tierName = Corpus.Tier.RUNNER.name }
+            Chip("مش عملي", tier == Corpus.Tier.NOGO) { tierName = Corpus.Tier.NOGO.name }
         }
         Spacer(Modifier.height(6.dp))
 
@@ -140,15 +146,13 @@ fun CorpusScreen() {
         // first and the total last, which read as nonsense; separate chips cannot be reordered
         // inside themselves.
         if (query.isBlank() && side == null && tier == null) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CountChip("${all.size} أداة")
-                CountChip("$runnable شغالة النهارده")
-                CountChip("${all.count { it.side == Corpus.Side.RED }} أحمر")
-                CountChip("${all.count { it.side == Corpus.Side.BLUE }} أزرق")
-            }
+            // Numbers are not filters. As pills they looked exactly like the two rows above them and
+            // he tried to press them; as one plain line they read as what they are.
+            Text(
+                "${all.size} أداة · $runnable شغالة النهارده · " +
+                    "${all.count { it.side == Corpus.Side.RED }} أحمر · ${all.count { it.side == Corpus.Side.BLUE }} أزرق",
+                color = Dim, fontSize = 11.sp, lineHeight = 16.sp
+            )
         } else {
             Text("${rows.size} من ${all.size}", color = Dim, fontSize = 11.sp)
         }
@@ -184,7 +188,7 @@ fun CorpusScreen() {
                             Text("✓ موثّق", color = Mint, fontSize = 9.sp)
                         }
                     }
-                    Text(r.what, color = Dim, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 2)
+                    Text(Bidi.mix(r.what), color = Dim, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 3)
                 }
             }
         }
@@ -258,9 +262,11 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
         Modifier
             .background(if (on) PanelHi else Panel, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 12.dp),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
-        Text(label, color = if (on) Mint else Dim, fontSize = 11.sp)
+        Text(label, color = if (on) Mint else Body2, fontSize = 12.sp)
     }
 }
 
