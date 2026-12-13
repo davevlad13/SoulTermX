@@ -20,9 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,7 +42,8 @@ import com.soultechnologies.soultermx.tools.ToolManifest
  */
 @Composable
 fun ToolsScreen() {
-    var sub by remember { mutableStateOf(0) }
+    // The subtab survives leaving the tab and coming back, and a rotation.
+    var sub by rememberSaveable { mutableStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = sub, containerColor = Panel, contentColor = Mint) {
             Tab(selected = sub == 0, onClick = { sub = 0 }, text = { Text("الأدوات", fontSize = 12.sp) })
@@ -59,7 +62,7 @@ fun ToolsScreen() {
 
 @Composable
 private fun ToolsTab() {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(query) { ToolManifest.grouped(query) }
     val shown = groups.sumOf { it.second.size }
 
@@ -92,11 +95,12 @@ private fun ToolsTab() {
             groups.forEach { (category, tools) ->
                 item(key = "h-${category.name}") {
                     Column(Modifier.padding(top = 6.dp, bottom = 2.dp)) {
+                        // One heading, not two: the category was printed twice and pushed the first
+                        // tool down the screen for nothing.
                         Text(
-                            "${category.ar} · ${tools.size}",
-                            color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                            "${category.ar} · ${tools.size} أداة",
+                            color = Violet, fontSize = 12.sp, fontWeight = FontWeight.Bold
                         )
-                        Text(category.ar, color = Dim, fontSize = 9.sp)
                     }
                 }
                 items(tools, key = { it.name }) { t -> ToolCard(t, Lang.current) }
@@ -131,27 +135,42 @@ private fun ToolCard(t: ToolDef, lang: Lang) {
         } else {
             Text("الوسائط:", color = Dim, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
             t.params.forEach { p ->
-                val flags = buildString {
-                    append(p.type)
-                    append(if (p.required) " · مطلوب" else " · اختياري")
-                    if (p.default.isNotBlank()) append(" · الافتراضي: ${p.default}")
+                Row(verticalAlignment = androidx.compose.ui.Alignment.Top) {
+                    Text("• ", color = Body3, fontSize = 11.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text(p.ar, color = Body3, fontSize = 11.sp, lineHeight = 16.sp)
+                        // One isolated run for the whole Latin part: splitting it into two Texts let
+                        // the row's own direction decide which half came first.
+                        Text(
+                            Bidi.isolate(
+                                p.name + " · " + p.type +
+                                    (if (p.required) " · required" else " · optional") +
+                                    (if (p.default.isNotBlank()) " · default: ${p.default}" else "")
+                            ),
+                            color = Dim, fontSize = 10.sp, lineHeight = 14.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                 }
-                Text(
-                    "• ${p.name} — ${p.ar}  ($flags)",
-                    color = Body3, fontSize = 10.sp, lineHeight = 15.sp
-                )
             }
         }
         Text(
             "يرجّع: ${t.returnsAr}",
-            color = Dim, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 4.dp)
+            color = Dim, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 4.dp)
         )
         Text(
             "مثال: «${t.exampleAr}»",
-            color = Amber, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 3.dp)
+            color = Amber, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 3.dp)
         )
         if (t.exampleArgs != "{}") {
-            Text(t.exampleArgs, color = Dim, fontSize = 9.sp)
+            // The JSON was drawn raw inside the Arabic paragraph, so the braces and the colon were
+            // reordered and the example looked broken. It is its own line now, isolated and monospaced.
+            Text(
+                "الوسائط: " + Bidi.isolate(t.exampleArgs),
+                color = Dim, fontSize = 10.sp, lineHeight = 15.sp,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
         val notes = buildList {
             if (t.writes) add("بيكتب على الجهاز")
