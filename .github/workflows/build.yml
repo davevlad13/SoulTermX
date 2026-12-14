@@ -1,0 +1,266 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish this build as. Empty publishes nothing, so the latest tag is only moved when it is named here."
+        required: false
+        default: ""
+      mind_url:
+        description: "One-pass model swap: url of a trained GGUF (Q4_K_M). Fetched, checked, written into ModelConfig, stored in mind-weights, committed, then built and published under the tag above."
+        required: false
+        default: ""
+      mind_template:
+        description: "chatml or llama3 (only used with mind_url)"
+        required: false
+        default: "chatml"
+      mind_ctx:
+        description: "Context window for the swapped model (only used with mind_url)"
+        required: false
+        default: "4096"
+      mind_nothink:
+        description: "Written straight into ModelConfig.noThink. true for a model with no think block (Qwen2.5 and the Hammer base we ship), false only for a Qwen3 base that thinks. Only used with mind_url."
+        required: false
+        default: "true"
+      mind_display:
+        description: "Settings-screen name for the swapped model (only used with mind_url)"
+        required: false
+        default: "SoulTerm X mind - trained (Q4_K_M)"
+      mind_delivery:
+        description: "bundled (weights inside the APK, the app's behaviour today) or download (fetched once on first run; needs a url the phone can reach)"
+        required: false
+        default: "bundled"
+
+permissions:
+  contents: write
+  # Read the artifact list and drop older copies of the APK: the artifact quota is 500 MB and one
+  # APK is ~447 MB, so the previous copy has to go before a new one can be stored.
+  actions: write
+
+concurrency:
+  group: soultermx-release
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The one-pass swap. Everything about the bundled model is one entry in ModelConfig.kt, so this
+      # fetches the trained file, checks it, rewrites that entry, stores the weights where the build
+      # fetches them, and commits the pointer. The steps below then verify the hash, bundle it, build
+      # it and publish it under the tag, exactly as for any other build. The prompt tests still run
+      # first, so a swap that moved the prompt bytes would fail the build instead of shipping.
+      - name: Swap in the trained mind
+        if: inputs.mind_url != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/dl
+          if [[ "${{ inputs.mind_url }}" =~ ^https://github\.com/([^/]+/[^/]+)/releases/download/([^/]+)/(.+)$ ]]; then
+            gh release download "${BASH_REMATCH[2]}" --repo "${BASH_REMATCH[1]}" \
+              --pattern "${BASH_REMATCH[3]}" --clobber --dir /tmp/dl
+            mv "/tmp/dl/${BASH_REMATCH[3]}" /tmp/mind-Q4_K_M.gguf
+          else
+            curl -sSL --retry 3 --fail -o /tmp/mind-Q4_K_M.gguf "${{ inputs.mind_url }}"
+          fi
+          head -c 4 /tmp/mind-Q4_K_M.gguf | grep -q GGUF || { echo "::error::that url is not a GGUF"; exit 1; }
+          SIZE=$(stat -c%s /tmp/mind-Q4_K_M.gguf)
+          SHA=$(sha256sum /tmp/mind-Q4_K_M.gguf | cut -d' ' -f1)
+          echo "the trained mind is $SIZE bytes, sha256 $SHA"
+          python3 tools/swap-mind.py --size "$SIZE" --sha "$SHA" \
+            --template "${{ inputs.mind_template }}" --ctx "${{ inputs.mind_ctx }}" \
+            --nothink "${{ inputs.mind_nothink }}" --display "${{ inputs.mind_display }}" \
+            --delivery "${{ inputs.mind_delivery }}"
+          git --no-pager diff --stat
+          gh release view mind-weights >/dev/null 2>&1 || \
+            gh release create mind-weights --title "mind weights" --prerelease \
+              --notes "Private weight storage for the build. Not a release."
+          gh release upload mind-weights /tmp/mind-Q4_K_M.gguf --clobber
+          SERVED=$(gh release view mind-weights --json assets --jq '.assets[] | select(.name == "mind-Q4_K_M.gguf") | .size')
+          [ "$SERVED" = "$SIZE" ] || { echo "::error::mind-weights serves $SERVED bytes but the file is $SIZE"; exit 1; }
+          git config user.name "SoulTerm X build"
+          git config user.email "build@soultechnologies.dev"
+          git add app/src/main/java/com/soultechnologies/soultermx/mind/ModelConfig.kt
+          if git diff --cached --quiet; then
+            echo "the app already points at this exact file; nothing to commit"
+          else
+            git commit -m "mind: the trained model, $SIZE bytes, sha256 $SHA"
+            git push
+          fi
+
+      - name: Pin llama.cpp
+        run: |
+          git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git app/src/main/cpp/llama.cpp
+          cd app/src/main/cpp/llama.cpp
+          git checkout 8b8662c3707ca0b23bfb8ff69096d34e089e8b3d
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Unit tests
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Verify drill-down test results
+        if: github.ref == 'refs/heads/drilldown-verification'
+        run: |
+          python3 - <<'PYTEST'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          results = pathlib.Path('app/build/test-results/testDebugUnitTest')
+          suites = [ET.parse(f).getroot() for f in results.glob('TEST-*.xml')]
+          for key in ('tests', 'failures', 'errors', 'skipped'):
+              print(key, sum(int(s.attrib.get(key, '0')) for s in suites))
+          suite = next(s for s in suites if s.attrib['name'].endswith('.RadioDrillDownTest'))
+          cases = {c.attrib['name'] for c in suite.findall('testcase') if len(c) == 0}
+          expected = {'identicalAdaptersKeepSeparateResults', 'copiedDetailsComeFromTheSelectedObservation'}
+          assert expected <= cases, (expected, cases)
+          print('Passed:', ', '.join(sorted(expected)))
+          PYTEST
+
+      # The fine-tunes train on the exact prompt the app builds, so the build prints it out
+      # rather than anyone copying it by hand.
+      - name: Dump the English system prompt
+        if: always()
+        run: cat app/build/sp_en.txt app/build/sp_en_full.txt || echo "no prompt dump"
+
+      # The mind ships inside the APK. It is stored as a private release asset rather than in git
+      # (git refuses a 400 MB blob, and LFS would put it in every clone), and the hash that the
+      # app enforces at runtime is the hash the build checks here, read from ModelConfig.kt.
+      - name: Fetch the bundled mind
+        if: inputs.mind_delivery != 'download'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p app/src/main/assets /tmp/mind
+          if gh release download mind-weights --pattern mind-Q4_K_M.gguf --dir /tmp/mind --clobber; then
+            EXPECTED=$(grep -m1 -oE '[0-9a-f]{64}' app/src/main/java/com/soultechnologies/soultermx/mind/ModelConfig.kt)
+            echo "expected $EXPECTED"
+            echo "$EXPECTED  /tmp/mind/mind-Q4_K_M.gguf" | sha256sum -c -
+            mv /tmp/mind/mind-Q4_K_M.gguf app/src/main/assets/mind-Q4_K_M.gguf
+            ls -l app/src/main/assets/mind-Q4_K_M.gguf
+          else
+            echo "mind-weights release not present in this repository; building APK without bundled GGUF asset."
+          fi
+
+      - name: Build release APK
+        # The runner token is baked into BuildConfig from this environment variable, never from a
+        # command line. Empty when the secret is unset, and the app then says so when the tool is
+        # used instead of the build failing.
+        env:
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          # The narrow token the model download uses: this repository only, Contents read only.
+          # Unset is fine; the app falls back to the runner token at runtime.
+          GH_MODEL_TOKEN: ${{ secrets.GH_MODEL_TOKEN }}
+        run: gradle --no-daemon assembleRelease
+
+      - name: Name the APK after the version
+        id: apk
+        run: |
+          VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+          cp app/build/outputs/apk/release/app-release.apk "SoulTermX-${VERSION}.apk"
+          ls -la "SoulTermX-${VERSION}.apk"
+          sha256sum "SoulTermX-${VERSION}.apk"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Confirm the signing certificate
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          "$APKSIGNER" verify --print-certs "SoulTermX-${{ steps.apk.outputs.version }}.apk" | head -5
+
+      # The APK that matters is the release asset published below. Branch builds also keep a
+      # one-day copy as an artifact for debugging, but the account's Actions artifact quota is
+      # 500 MB (GitHub Free) and this APK is ~447 MB, so the older copy is dropped first and the
+      # upload is checked afterwards. A green run now means the APK can actually be downloaded:
+      # upload-artifact used to log "Failed to CreateArtifact: Artifact storage quota has been hit"
+      # and still report success.
+      - name: Drop older APK artifacts
+        if: github.ref != 'refs/heads/drilldown-verification'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          for id in $(curl -sSf -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$REPO/actions/artifacts?per_page=100" \
+            | jq -r '.artifacts[] | select(.name == "SoulTermX-apk") | .id'); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$REPO/actions/artifacts/$id")
+            echo "drop artifact $id -> $code"
+          done
+
+      - name: Upload the APK
+        if: github.ref != 'refs/heads/drilldown-verification'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SoulTermX-apk
+          path: SoulTermX*.apk
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Confirm the APK artifact is downloadable
+        if: github.ref != 'refs/heads/drilldown-verification'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          # Ask the API what is actually stored instead of trusting the upload step's exit code.
+          for i in $(seq 1 10); do
+            N=$(curl -sSf -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$REPO/actions/runs/$RUN_ID/artifacts" \
+              | jq '[.artifacts[] | select(.name == "SoulTermX-apk")] | length')
+            if [ "$N" -ge 1 ]; then
+              echo "SoulTermX-apk is stored and downloadable from run $RUN_ID."
+              exit 0
+            fi
+            sleep 6
+          done
+          echo "::error::The APK was built and signed but nothing is stored, so this build cannot be downloaded. Usual cause: the account's 500 MB Actions artifact storage quota is full."
+          exit 1
+
+      # Publishing is explicit: a push to main only builds. The release a build lands in is named
+      # by the dispatch input, so nothing moves the latest tag unless it is asked for by name.
+      # The release asset is the delivery route. The account's Actions artifact quota (500 MB) cannot
+      # hold a 447 MB APK, so a tagged run still publishes when the artifact upload above goes red;
+      # the run stays red so nothing pretends the artifact exists, and the publish step proves what
+      # the release actually serves. It only publishes when the APK was really built and signed.
+      - name: Publish tagged build
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.tag != '' && steps.apk.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          APK="SoulTermX-${{ steps.apk.outputs.version }}.apk"
+          NOTES=$(head -60 CHANGELOG.md 2>/dev/null || echo "SoulTerm X build from ${GITHUB_SHA}")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" --title "SoulTerm X ${{ steps.apk.outputs.version }} ($TAG)" \
+              --notes "$NOTES" --prerelease --target "${GITHUB_SHA}"
+          fi
+
+          # What the release serves must be byte-identical to the APK that was built and signed.
+          SIZE=$(stat -c%s "$APK")
+          SERVED=$(gh release view "$TAG" --json assets --jq ".assets[] | select(.name == \"$APK\") | .size")
+          if [ "$SERVED" != "$SIZE" ]; then
+            echo "::error::release $TAG serves $SERVED bytes but the built APK is $SIZE bytes"
+            exit 1
+          fi
+          echo "release $TAG serves $APK ($SERVED bytes), sha256 $(sha256sum "$APK" | cut -d' ' -f1)"
