@@ -88,6 +88,15 @@ android {
     }
 
     signingConfigs {
+        val studioDebugKeystore = file("${rootDir}/debug.keystore")
+        if (studioDebugKeystore.exists()) {
+            create("debugConfig") {
+                storeFile = studioDebugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         create("soul") {
             storeFile = file("soultermx.keystore")
             // The password comes from SOULTERMX_STORE_PASS (environment first, then a gradle
@@ -132,7 +141,10 @@ android {
     }
 
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("soul") }
+        debug {
+            signingConfig = signingConfigs.findByName("debugConfig")
+                ?: signingConfigs.getByName("soul")
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("soul")
@@ -153,6 +165,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     implementation("org.apache.commons:commons-compress:1.26.2")

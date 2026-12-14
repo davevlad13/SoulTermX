@@ -2,6 +2,7 @@ package com.soultechnologies.soultermx.radio
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -75,6 +76,9 @@ object Target {
         private set
     var watching by mutableStateOf(false)
         private set
+    var devicesRevision by mutableIntStateOf(0)
+        private set
+    fun refreshDevices() { devicesRevision++ }
     private val deviceNotes = mutableStateMapOf<String, String>()
     fun noteFor(d: Dev): String = deviceNotes[d.key].orEmpty()
 
@@ -87,6 +91,7 @@ object Target {
         if (activeDevice != null) return
         activeDevice = d
         watching = watch
+        devicesRevision++
         busySince = System.currentTimeMillis()
         deviceNotes[d.key] = "بمسح على ${d.ar}…"
         val app = ctx.applicationContext
@@ -137,7 +142,10 @@ object Target {
     }
 
     fun cancelScan(d: Dev) {
-        if (activeDevice == d) scanJob?.cancel()
+        if (activeDevice == d) {
+            scanJob?.cancel()
+            devicesRevision++
+        }
     }
 
     private val results = mutableStateMapOf<String, List<Obs>>()
@@ -180,6 +188,7 @@ object Target {
     fun put(d: Dev, items: List<Obs>) {
         results[d.key] = items
         scannedAt[d.key] = System.currentTimeMillis()
+        devicesRevision++
     }
 
     fun ageMs(d: Dev): Long = scannedAt[d.key]?.let { System.currentTimeMillis() - it } ?: -1L

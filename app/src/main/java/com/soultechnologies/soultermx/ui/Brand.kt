@@ -142,21 +142,34 @@ fun BrandSplash(onDone: () -> Unit) {
     }
 }
 
-/** Start-screen header: 60 dp tall, lockup at the reading edge, LTR inside. */
+/** Start-screen header: 56 dp tall, lockup at the reading edge, workspace switcher + theme toggle. */
 @Composable
 fun BrandHeader(modifier: Modifier = Modifier) {
+    var wsOpen by remember { mutableStateOf(false) }
+    val activeWs = com.soultechnologies.soultermx.mind.Workspaces.active
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(60.dp)
-            .padding(start = 16.dp, end = 16.dp),
+            .height(56.dp)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        BrandLockup(markHeight = 20.dp, gap = 9.dp, nameSize = 16.sp, tracking = (-0.35).sp)
+        BrandLockup(markHeight = 20.dp, gap = 8.dp, nameSize = 16.sp, tracking = (-0.35).sp)
         Spacer(Modifier.weight(1f))
-        // Day and night, on every screen, in the one strip that is always on screen. It is a
-        // word and not an icon because a sun and a moon at 10 sp are the same grey smudge.
+        Box(
+            Modifier
+                .background(PanelHi, RoundedCornerShape(50))
+                .clickable { wsOpen = true }
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+        ) {
+            Text(
+                "📁 ${activeWs.name}",
+                color = Violet,
+                fontSize = 10.sp,
+                maxLines = 1,
+            )
+        }
         Box(
             Modifier
                 .background(PanelHi, RoundedCornerShape(50))
@@ -169,4 +182,77 @@ fun BrandHeader(modifier: Modifier = Modifier) {
             )
         }
     }
+    if (wsOpen) {
+        WorkspaceDialog(onDismiss = { wsOpen = false })
+    }
+}
+
+@Composable
+private fun WorkspaceDialog(onDismiss: () -> Unit) {
+    var newName by remember { mutableStateOf("") }
+    var newNote by remember { mutableStateOf("") }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Text("مساحات العمل (المشاريع)", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("كل مساحة بتحتفظ بمحادثتها لوحدها.", color = Dim, fontSize = 11.sp)
+                com.soultechnologies.soultermx.mind.Workspaces.items.forEach { ws ->
+                    val on = ws.id == com.soultechnologies.soultermx.mind.Workspaces.activeId
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(if (on) PanelHi else Ink, RoundedCornerShape(8.dp))
+                            .clickable {
+                                com.soultechnologies.soultermx.mind.Workspaces.select(ws.id)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(ws.name, color = if (on) Mint else Body, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            if (ws.note.isNotBlank()) Text(ws.note, color = Dim, fontSize = 10.sp)
+                        }
+                        if (ws.id != "default") {
+                            androidx.compose.material3.TextButton(
+                                onClick = { com.soultechnologies.soultermx.mind.Workspaces.remove(ws.id) }
+                            ) { Text("حذف", color = Danger, fontSize = 10.sp) }
+                        }
+                    }
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("اسم مساحة جديدة", fontSize = 11.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = newNote,
+                    onValueChange = { newNote = it },
+                    label = { Text("وصف مختصر (اختياري)", fontSize = 11.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.Button(
+                onClick = {
+                    if (newName.isNotBlank()) {
+                        com.soultechnologies.soultermx.mind.Workspaces.create(newName, newNote)
+                        onDismiss()
+                    }
+                },
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Mint)
+            ) { Text("إنشاء وفتح", color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text("إغلاق", color = Dim, fontSize = 12.sp)
+            }
+        }
+    )
 }

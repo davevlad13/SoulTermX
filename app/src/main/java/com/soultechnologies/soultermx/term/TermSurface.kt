@@ -35,6 +35,8 @@ object TermSurface {
 
     @Volatile private var loaded = false
     @Volatile private var replay: String = ""
+    var fontSizePx by mutableStateOf(12)
+        private set
 
     /** Ctrl is armed from the key row and consumed by the next keystroke. Outlives the tab. */
     object Keys {
@@ -87,6 +89,9 @@ object TermSurface {
         webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 loaded = true
+                if (fontSizePx != 12) {
+                    view?.evaluateJavascript("Term.setFontSize($fontSizePx)", null)
+                }
             }
         }
         addJavascriptInterface(Bridge(), "AndroidTerm")
@@ -136,6 +141,24 @@ object TermSurface {
     fun clearPage() {
         val w = web ?: return
         w.post { runCatching { w.evaluateJavascript("Term.clear()", null) } }
+    }
+
+    fun clearAndWrite(text: String) {
+        synchronized(pending) { pending.setLength(0) }
+        val w = web ?: return
+        val b64 = Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        w.post {
+            runCatching {
+                w.evaluateJavascript("Term.clear(); Term.write('$b64');", null)
+            }
+        }
+    }
+
+    fun setFontSize(px: Int) {
+        val clamped = px.coerceIn(9, 22)
+        fontSizePx = clamped
+        val w = web ?: return
+        w.post { runCatching { w.evaluateJavascript("Term.setFontSize($clamped)", null) } }
     }
 
     fun fit() {

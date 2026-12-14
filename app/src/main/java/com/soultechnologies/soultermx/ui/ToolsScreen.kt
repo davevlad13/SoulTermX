@@ -1,67 +1,127 @@
 package com.soultechnologies.soultermx.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.soultechnologies.soultermx.mind.Lang
+import com.soultechnologies.soultermx.mind.Mind
 import com.soultechnologies.soultermx.tools.ToolDef
 import com.soultechnologies.soultermx.tools.ToolManifest
 
 /**
- * The tools reference: everything the mind can do, grouped by category, with the arguments and
- * one real example for each. It is drawn straight from ToolManifest, the same list that generates
- * the model's catalogue and the grammar, so this page cannot describe a tool the model was not given.
- *
- * English is the primary line because English is what the model reads now, and the Arabic sits
- * under it so nothing is lost for him.
+ * The tools hub: everything the mind can do, quick command recipes, the 342-tool corpus library,
+ * everyday phone utilities, activity/skills/logs, Debian GUI package manager, and the Security Lab.
  */
 @Composable
-fun ToolsScreen() {
-    // The subtab survives leaving the tab and coming back, and a rotation.
-    var sub by rememberSaveable { mutableStateOf(0) }
+fun ToolsScreen(
+    onOpenTerminal: () -> Unit = {},
+    onOpenChat: () -> Unit = {},
+) {
+    var sub by rememberSaveable { mutableIntStateOf(0) }
+    val subTabs = listOf(
+        "الأدوات",
+        "الأوامر",
+        "المكتبة",
+        "السريعة",
+        "النشاط",
+        "ديبيان",
+        "المختبر",
+    )
     Column(Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = sub, containerColor = Panel, contentColor = Mint) {
-            Tab(selected = sub == 0, onClick = { sub = 0 }, text = { Text("الأدوات", fontSize = 12.sp) })
-            Tab(selected = sub == 1, onClick = { sub = 1 }, text = { Text("الأوامر", fontSize = 12.sp) })
-            Tab(selected = sub == 2, onClick = { sub = 2 }, text = { Text("المكتبة", fontSize = 12.sp) })
-            Tab(selected = sub == 3, onClick = { sub = 3 }, text = { Text("السريعة", fontSize = 12.sp) })
+        ScrollableTabRow(
+            selectedTabIndex = sub,
+            containerColor = Panel,
+            contentColor = Mint,
+            edgePadding = 8.dp,
+        ) {
+            subTabs.forEachIndexed { idx, title ->
+                Tab(
+                    selected = sub == idx,
+                    onClick = { sub = idx },
+                    text = { Text(title, fontSize = 12.sp, fontWeight = if (sub == idx) FontWeight.Bold else FontWeight.Normal) },
+                    modifier = Modifier.testTag("tools_subtab_$idx"),
+                )
+            }
         }
         when (sub) {
-            0 -> ToolsTab()
+            0 -> ToolsTab(onOpenChat)
             1 -> CommandsScreen()
-            2 -> CorpusScreen()
-            else -> DailyToolsScreen()
+            2 -> CorpusScreen(onOpenTerminal = onOpenTerminal)
+            3 -> DailyToolsScreen()
+            4 -> ActivityHubScreen()
+            5 -> DebianManagerScreen(onOpenTerminal = onOpenTerminal)
+            else -> SecurityLabHub()
         }
     }
 }
 
 @Composable
-private fun ToolsTab() {
+private fun ActivityHubScreen() {
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().background(Panel).padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf("المهارات وكروت الصبح", "سجل الأفعال").forEachIndexed { idx, title ->
+                val selected = page == idx
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .background(if (selected) PanelHi else Ink, RoundedCornerShape(10.dp))
+                        .clickable { page = idx }
+                        .heightIn(min = 40.dp)
+                        .testTag("activity_toggle_$idx"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        title,
+                        color = if (selected) Mint else Body2,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (page == 0) SkillsScreen() else LogScreen()
+        }
+    }
+}
+
+@Composable
+private fun ToolsTab(onOpenChat: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(query) { ToolManifest.grouped(query) }
     val shown = groups.sumOf { it.second.size }
@@ -77,7 +137,7 @@ private fun ToolsTab() {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("tools_search_input"),
             placeholder = { Text("دوّر على أداة أو وسيط", color = Dim, fontSize = 12.sp) },
             singleLine = true
         )
@@ -95,24 +155,20 @@ private fun ToolsTab() {
             groups.forEach { (category, tools) ->
                 item(key = "h-${category.name}") {
                     Column(Modifier.padding(top = 6.dp, bottom = 2.dp)) {
-                        // One heading, not two: the category was printed twice and pushed the first
-                        // tool down the screen for nothing.
                         Text(
                             "${category.ar} · ${tools.size} أداة",
                             color = Violet, fontSize = 12.sp, fontWeight = FontWeight.Bold
                         )
                     }
                 }
-                items(tools, key = { it.name }) { t -> ToolCard(t, Lang.current) }
+                items(tools, key = { it.name }) { t -> ToolCard(t, Lang.current, onOpenChat) }
             }
         }
     }
 }
 
 @Composable
-private fun ToolCard(t: ToolDef, lang: Lang) {
-    // The interface is Arabic, so the Arabic side is the one shown. The mind's own English catalogue
-    // is generated from the same manifest and is untouched by anything on this screen.
+private fun ToolCard(t: ToolDef, lang: Lang, onOpenChat: () -> Unit) {
     val enFirst = false
     Column(
         Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(10.dp)
@@ -135,12 +191,10 @@ private fun ToolCard(t: ToolDef, lang: Lang) {
         } else {
             Text("الوسائط:", color = Dim, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
             t.params.forEach { p ->
-                Row(verticalAlignment = androidx.compose.ui.Alignment.Top) {
+                Row(verticalAlignment = Alignment.Top) {
                     Text("• ", color = Body3, fontSize = 11.sp)
                     Column(Modifier.weight(1f)) {
                         Text(p.ar, color = Body3, fontSize = 11.sp, lineHeight = 16.sp)
-                        // One isolated run for the whole Latin part: splitting it into two Texts let
-                        // the row's own direction decide which half came first.
                         Text(
                             Bidi.isolate(
                                 p.name + " · " + p.type +
@@ -158,13 +212,22 @@ private fun ToolCard(t: ToolDef, lang: Lang) {
             "يرجّع: ${t.returnsAr}",
             color = Dim, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 4.dp)
         )
-        Text(
-            "مثال: «${t.exampleAr}»",
-            color = Amber, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 3.dp)
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
+            Text(
+                "مثال: «${t.exampleAr}»",
+                color = Amber, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f)
+            )
+            if (t.exampleAr.isNotBlank()) {
+                TextButton(
+                    onClick = {
+                        Mind.ask(t.exampleAr)
+                        onOpenChat()
+                    },
+                    modifier = Modifier.testTag("tool_try_${t.name}"),
+                ) { Text("جرّب في الشات ←", color = Mint, fontSize = 10.sp) }
+            }
+        }
         if (t.exampleArgs != "{}") {
-            // The JSON was drawn raw inside the Arabic paragraph, so the braces and the colon were
-            // reordered and the example looked broken. It is its own line now, isolated and monospaced.
             Text(
                 "الوسائط: " + Bidi.isolate(t.exampleArgs),
                 color = Dim, fontSize = 10.sp, lineHeight = 15.sp,

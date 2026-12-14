@@ -16,9 +16,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.soultechnologies.soultermx.Env
+import com.soultechnologies.soultermx.R
 
 /**
  * The palette, and the one switch that flips it.
@@ -113,11 +118,25 @@ private val lightScheme = lightColorScheme(
     error = Color(0xFFB32636),
 )
 
+val SoulArabicFont: FontFamily = FontFamily(
+    Font(R.font.ibm_plex_arabic_semibold, FontWeight.Normal),
+    Font(R.font.ibm_plex_arabic_semibold, FontWeight.Medium),
+    Font(R.font.ibm_plex_arabic_semibold, FontWeight.SemiBold),
+    Font(R.font.ibm_plex_arabic_bold, FontWeight.Bold),
+)
+
 private val type = Typography(
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
-    titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 24.sp),
-    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp),
+    displayLarge = TextStyle(fontFamily = SoulArabicFont, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 40.sp),
+    headlineMedium = TextStyle(fontFamily = SoulArabicFont, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 30.sp),
+    titleLarge = TextStyle(fontFamily = SoulArabicFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 26.sp),
+    titleMedium = TextStyle(fontFamily = SoulArabicFont, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 23.sp),
+    titleSmall = TextStyle(fontFamily = SoulArabicFont, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
+    bodyLarge = TextStyle(fontFamily = SoulArabicFont, fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontFamily = SoulArabicFont, fontSize = 14.sp, lineHeight = 21.sp),
+    bodySmall = TextStyle(fontFamily = SoulArabicFont, fontSize = 12.sp, lineHeight = 18.sp),
+    labelLarge = TextStyle(fontFamily = SoulArabicFont, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp),
+    labelMedium = TextStyle(fontFamily = SoulArabicFont, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 15.sp),
+    labelSmall = TextStyle(fontFamily = SoulArabicFont, fontSize = 10.sp, lineHeight = 14.sp),
 )
 
 @Composable
@@ -135,6 +154,9 @@ fun SoulTheme(content: @Composable () -> Unit) {
         runCatching {
             w.statusBarColor = Palette.ink.toArgb()
             w.navigationBarColor = Palette.ink.toArgb()
+            val ctrl = WindowCompat.getInsetsController(w, view)
+            ctrl.isAppearanceLightStatusBars = !Palette.dark
+            ctrl.isAppearanceLightNavigationBars = !Palette.dark
         }
     }
     MaterialTheme(

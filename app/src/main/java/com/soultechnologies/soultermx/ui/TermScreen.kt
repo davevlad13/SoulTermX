@@ -11,10 +11,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,11 +34,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.soultechnologies.soultermx.mind.ShellExplainer
 import com.soultechnologies.soultermx.radio.Target
 import com.soultechnologies.soultermx.term.Session
 import com.soultechnologies.soultermx.term.TermSurface
@@ -40,37 +49,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * The terminal he asked for: one screen, one session, shared with the mind.
- *
- * The window itself is a real terminal widget (xterm.js, MIT, vendored in assets), fed from the
- * pty, so escape sequences, colours, cursor movement, Ctrl keys and full-screen programs work the
- * same way they do in any other terminal. What it is not: a text field pretending to be one.
- *
- * The widget does not belong to this screen any more. It lives in [TermSurface] for the life of the
- * process, because a WebView built inside a tab dies with that tab and takes the scrollback with
- * it: leaving the terminal and coming back used to hand him an empty window. This screen now only
- * attaches the one widget and lets go of it when he leaves; the session and the screen both survive.
- *
- * The strip above it is the part the widget cannot say: which shell, whether it is a real pty or the
- * piped fallback, who ran the last command and how it ended.
- */
 @Composable
 fun TermScreen() {
     var web by remember { mutableStateOf<WebView?>(null) }
+    var explainOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctrl = TermSurface.Keys.ctrl
 
     LaunchedEffect(Unit) {
         Session.defaultOnce()
-        // The shell starts when the tab opens, so the prompt is on screen before he types.
-        // Off the main thread: starting it touches the filesystem and the JNI pty.
         withContext(Dispatchers.IO) { Session.start() }
-        // A re-attached widget may be a different size than when it was built.
         TermSurface.fit()
     }
 
-    Column(Modifier.fillMaxSize().padding(8.dp)) {
+    Column(Modifier.fillMaxSize().padding(8.dp).imePadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("الطرفية", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Spacer(Modifier.width(6.dp))
@@ -85,12 +77,72 @@ fun TermScreen() {
                 Text(pinned, color = Violet, fontSize = 9.sp, maxLines = 1)
             }
             Spacer(Modifier.weight(1f))
+            TextButton(
+                onClick = { TermSurface.setFontSize(TermSurface.fontSizePx - 1) },
+                modifier = Modifier.testTag("term_font_dec"),
+            ) { Text("A-", color = Dim, fontSize = 11.sp) }
+            TextButton(
+                onClick = { TermSurface.setFontSize(TermSurface.fontSizePx + 1) },
+                modifier = Modifier.testTag("term_font_inc"),
+            ) { Text("A+", color = Dim, fontSize = 11.sp) }
+            TextButton(
+                onClick = { explainOpen = true },
+                modifier = Modifier.testTag("term_explain_btn"),
+            ) { Text("اشرحلي", color = Amber, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             TextButton(onClick = { Session.clear(); TermSurface.clearPage() }) {
                 Text("امسح", color = Dim, fontSize = 11.sp)
             }
         }
 
-        // Which side, and what ran last on it.
+        // Multi-tab session strip
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Session.tabs.forEach { t ->
+                val active = Session.activeTabId == t.id
+                Row(
+                    Modifier
+                        .background(if (active) PanelHi else Panel, RoundedCornerShape(8.dp))
+                        .clickable {
+                            Session.switchTab(t.id)
+                            scope.launch(Dispatchers.IO) { Session.start(t.shell) }
+                        }
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(t.title, color = if (active) Mint else Dim, fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                    if (t.id != "main") {
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "✕",
+                            color = Danger,
+                            fontSize = 10.sp,
+                            modifier = Modifier.clickable { Session.closeTab(t.id) }
+                        )
+                    }
+                }
+            }
+            Text(
+                "+ تبويب",
+                color = Violet,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .background(Panel, RoundedCornerShape(8.dp))
+                    .clickable {
+                        val t = Session.newTab(Session.shell)
+                        scope.launch(Dispatchers.IO) { Session.start(t.shell) }
+                    }
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                    .testTag("term_new_tab_btn"),
+            )
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             SysTools.Shell.values().forEach { s ->
                 val on = Session.shell == s
@@ -105,7 +157,6 @@ fun TermScreen() {
                             if (Session.shell != s) {
                                 Session.shell = s
                                 TermSurface.clearPage()
-                                // The other side gets its own session, and it starts now too.
                                 scope.launch(Dispatchers.IO) { Session.start(s) }
                             }
                         }
@@ -145,8 +196,6 @@ fun TermScreen() {
         ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
-                // The same widget every time: TermSurface keeps it, so coming back to this tab is
-                // a re-attach, not a new terminal.
                 factory = { c ->
                     runCatching { TermSurface.attach(c) }.getOrElse { e ->
                         android.widget.TextView(c).apply {
@@ -160,8 +209,6 @@ fun TermScreen() {
             )
         }
 
-        // Ctrl, Esc, Tab and the arrows, because a phone keyboard has none of them and nano needs
-        // Ctrl-O to save and Ctrl-X to leave.
         Row(
             Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -169,6 +216,10 @@ fun TermScreen() {
             Key("Ctrl", active = ctrl) { TermSurface.Keys.ctrl = !ctrl }
             Key("Esc") { Session.onInput(byteArrayOf(0x1b)) }
             Key("Tab") { Session.onInput(byteArrayOf(0x09)) }
+            Key("|") { Session.onInput("|".toByteArray()) }
+            Key("/") { Session.onInput("/".toByteArray()) }
+            Key("~") { Session.onInput("~".toByteArray()) }
+            Key("-") { Session.onInput("-".toByteArray()) }
             Key("^C") { Session.onInput(byteArrayOf(0x03)) }
             Key("^D") { Session.onInput(byteArrayOf(0x04)) }
             Key("^O") { Session.onInput(byteArrayOf(0x0f)) }
@@ -194,6 +245,84 @@ fun TermScreen() {
             }
         }
     }
+
+    if (explainOpen) {
+        TerminalExplainDialog(onDismiss = { explainOpen = false })
+    }
+}
+
+@Composable
+private fun TerminalExplainDialog(onDismiss: () -> Unit) {
+    var cmdDraft by remember { mutableStateOf(Session.history.lastOrNull()?.command ?: "") }
+    val outputSummary = remember {
+        ShellExplainer.summarizeOutput(Session.stripAnsi(Session.scrollback()))
+    }
+    val exp = remember(cmdDraft) { ShellExplainer.explain(cmdDraft) }
+    val scope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Text("مُعلّم الشل والملخص الفوري", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("ملخص آخر مخرج على الشاشة:", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    outputSummary,
+                    color = Body2,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(8.dp)).padding(8.dp),
+                )
+
+                Text("افحص أو اشرح أي أمر:", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = cmdDraft,
+                    onValueChange = { cmdDraft = it },
+                    placeholder = { Text("مثلاً: nmap -sV -p 80,443 192.168.1.1", fontSize = 11.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (cmdDraft.isNotBlank()) {
+                    Column(
+                        Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(8.dp)).padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(exp.riskLabel, color = if (exp.riskLevel >= 2) Danger else if (exp.riskLevel == 1) Amber else Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(exp.summary, color = Body, fontSize = 11.sp)
+                        exp.flags.forEach { (f, d) ->
+                            Text("• $f: $d", color = Dim, fontSize = 10.sp, lineHeight = 14.sp)
+                        }
+                        Text(exp.impactPreview, color = Body2, fontSize = 10.sp, lineHeight = 14.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        exp.dryRunCommand?.let { dry ->
+                            Button(
+                                onClick = {
+                                    scope.launch(Dispatchers.IO) { Session.runMine(dry) }
+                                    onDismiss()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Amber),
+                            ) { Text("معاينة آمنة", color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        }
+                        Button(
+                            onClick = {
+                                scope.launch(Dispatchers.IO) { Session.runMine(cmdDraft) }
+                                onDismiss()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Mint),
+                        ) { Text("نفّذ الأمر", color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("إغلاق", color = Mint, fontSize = 12.sp) }
+        },
+    )
 }
 
 @Composable
@@ -211,3 +340,4 @@ private fun Key(label: String, active: Boolean = false, onTap: () -> Unit) {
 
 private fun shellColor(s: SysTools.Shell): Color =
     if (s == SysTools.Shell.DEBIAN) Violet else Mint
+

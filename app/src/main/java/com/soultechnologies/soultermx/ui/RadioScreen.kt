@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,36 +66,54 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 
-/**
- * The radio, as three levels he can walk into.
- *
- * Level one is the devices the phone actually has. Level two is one device's own list, so the
- * phone's radio and the card never write into the same place again. Level three is one network,
- * with read-only details and copy. Selection lives in [Target], outside the composition,
- * so leaving the tab and coming back lands him where he was.
- */
+import androidx.compose.ui.platform.testTag
+
+private enum class RadioSubView { NONE, TOPOLOGY, BLE_GATT }
+
 @Composable
 fun RadioScreen(onOpenTerminal: () -> Unit = {}) {
-    BackHandler(enabled = Target.level != Target.Level.DEVICES) { Target.up() }
-    when (Target.level) {
-        Target.Level.DEVICES -> DevicesLevel()
-        Target.Level.DEVICE -> DeviceLevel()
-        Target.Level.NET -> NetLevel(onOpenTerminal)
+    var subView by remember { mutableStateOf(RadioSubView.NONE) }
+    BackHandler(enabled = subView == RadioSubView.NONE && Target.level != Target.Level.DEVICES) { Target.up() }
+    when (subView) {
+        RadioSubView.TOPOLOGY -> TopologyScreen(
+            onBack = { subView = RadioSubView.NONE },
+            onOpenTerminal = onOpenTerminal,
+        )
+        RadioSubView.BLE_GATT -> BleGattScreen(
+            onBack = { subView = RadioSubView.NONE },
+        )
+        RadioSubView.NONE -> when (Target.level) {
+            Target.Level.DEVICES -> DevicesLevel(onOpenTopology = { subView = RadioSubView.TOPOLOGY })
+            Target.Level.DEVICE -> DeviceLevel(
+                onOpenTopology = { subView = RadioSubView.TOPOLOGY },
+                onOpenGatt = { subView = RadioSubView.BLE_GATT },
+            )
+            Target.Level.NET -> NetLevel(onOpenTerminal)
+        }
     }
 }
 
 // ------------------------------------------------------------------ level 1: the devices
 
 @Composable
-private fun DevicesLevel() {
+private fun DevicesLevel(onOpenTopology: () -> Unit) {
     val ctx = LocalContext.current
-    var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { delay(1000); refresh++ } }
-    val devices = remember(refresh) { Target.devices(ctx) }
-    val port = remember(refresh) { UsbBeast.port(ctx) }
+    val rev = Target.devicesRevision
+    val devices = remember(rev) { Target.devices(ctx) }
+    val port = remember(rev) { UsbBeast.port(ctx) }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Text("الأجهزة", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("الأجهزة", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            TextButton(
+                onClick = onOpenTopology,
+                modifier = Modifier.testTag("radio_open_topology_btn"),
+            ) { Text("خريطة الشبكة", color = Violet, fontSize = 11.sp) }
+            TextButton(
+                onClick = { Target.refreshDevices() },
+                modifier = Modifier.testTag("radio_refresh_devices_btn"),
+            ) { Text("حدّث", color = Mint, fontSize = 11.sp) }
+        }
         Text(
             "كل راديو لوحده، وبقائمة لوحده. دوس على واحد تدخله وتشوف اللي هو شايفه بس.",
             color = Dim, fontSize = 11.sp, lineHeight = 16.sp,
@@ -149,7 +169,7 @@ private fun DeviceRow(d: Dev, onTap: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(9.dp).background(color, RoundedCornerShape(5.dp)))
                 Spacer(Modifier.width(8.dp))
-                Text(d.ar, color = Color(0xFFE8EDF9), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(d.ar, color = Body, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(6.dp))
                 Text(d.sub, color = Dim, fontSize = 10.sp)
                 Spacer(Modifier.weight(1f))
@@ -195,7 +215,10 @@ private fun GroupHeader(text: String, color: Color) {
 }
 
 @Composable
-private fun DeviceLevel() {
+private fun DeviceLevel(
+    onOpenTopology: () -> Unit,
+    onOpenGatt: () -> Unit,
+) {
     val ctx = LocalContext.current
     val d = Target.dev ?: return
     val active = Target.activeDevice
@@ -204,33 +227,31 @@ private fun DeviceLevel() {
     val items = Target.list(d)
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(d, scanning) {
-        while (scanning || d is Dev.Usb) {
+        while (scanning) {
             delay(1000)
             tick++
         }
     }
-    val now = remember(tick, items) { System.currentTimeMillis() }
-    // What is in range now, not everything heard since the card was plugged in. He was looking at
-    // 991 rows and could not read them; a row that stops being heard drops off after a minute, and
-    // the rest stays in the history.
-    val live = if (watching) items.filter { now - it.lastSeen <= LIVE_WINDOW_MS } else items
+    var quickFilter by remember { mutableIntStateOf(0) } // 0=الكل, 1=قوية >= -65, 2=ظاهرة بس, 3=آخر ساعة
+    val now = remember(tick, items, quickFilter) { System.currentTimeMillis() }
+    val baseLive = if (watching) items.filter { now - it.lastSeen <= LIVE_WINDOW_MS } else items
+    val live = remember(baseLive, quickFilter, now) {
+        when (quickFilter) {
+            1 -> baseLive.filter { RxSignal.known(it.rssi) && it.rssi >= -65 }
+            2 -> baseLive.filter { !it.ssid.isNullOrBlank() }
+            3 -> baseLive.filter { it.lastSeen <= 0 || now - it.lastSeen <= 3_600_000L }
+            else -> baseLive
+        }
+    }
     val aps = live.filter { it.isAp }.sortedByDescending { it.rssi }
     val devices = live.filter { !it.isAp }.sortedByDescending { it.rssi }
-    // A locally administered address is a phone hiding its own MAC. They are the hundreds of rows,
-    // they are not hundreds of phones, and they belong in one group with a count rather than in the
-    // list he has to scroll.
     val random = devices.filter { randomAddress(it.mac) }
-    // Which network a device is on comes from the frames: a client frame names the BSSID it is
-    // talking to, so the device belongs under that network. A device we only heard probing names
-    // no network, and it belongs in its own group rather than being guessed at.
     val apMacs = aps.map { it.mac.uppercase() }.toSet()
     val byAp = devices
-        .filter { d -> d.bssid?.uppercase()?.let { it in apMacs } == true }
+        .filter { dev -> dev.bssid?.uppercase()?.let { it in apMacs } == true }
         .groupBy { it.bssid!!.uppercase() }
-    val loose = devices.filter { d -> d.bssid?.uppercase()?.let { it in apMacs } != true }
+    val loose = devices.filter { dev -> dev.bssid?.uppercase()?.let { it in apMacs } != true }
     val real = loose.filter { !randomAddress(it.mac) }
-    // Bluetooth and cellular have no networks to nest under, so they get one list of their own
-    // instead of being forced through the card's three groups.
     val plain = (aps + devices).sortedByDescending { it.rssi }
     val wifiWords = d is Dev.Usb || d == Dev.Internal
     var showRandom by remember { mutableStateOf(false) }
@@ -263,7 +284,10 @@ private fun DeviceLevel() {
             )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Button(
                 onClick = { if (scanning) Target.cancelScan(d) else Target.scan(d, ctx, 12) },
                 enabled = active == null || scanning,
@@ -276,6 +300,38 @@ private fun DeviceLevel() {
                     enabled = active == null,
                     colors = ButtonDefaults.buttonColors(containerColor = PanelHi)
                 ) { Text("راقب", fontSize = 12.sp) }
+                Button(
+                    onClick = onOpenTopology,
+                    colors = ButtonDefaults.buttonColors(containerColor = PanelHi),
+                    modifier = Modifier.testTag("device_open_topology_btn"),
+                ) { Text("خريطة", color = Violet, fontSize = 12.sp) }
+            }
+            if (d == Dev.Bluetooth) {
+                Button(
+                    onClick = onOpenGatt,
+                    colors = ButtonDefaults.buttonColors(containerColor = PanelHi),
+                    modifier = Modifier.testTag("device_open_gatt_btn"),
+                ) { Text("فحص خدمات GATT", color = Violet, fontSize = 12.sp) }
+            }
+        }
+        // Quick filter bar
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf("الكل", "إشارة قوية ≥ -65", "ظاهرة بس", "آخر ساعة").forEachIndexed { idx, label ->
+                val on = quickFilter == idx
+                Box(
+                    Modifier
+                        .background(if (on) PanelHi else Panel, RoundedCornerShape(20.dp))
+                        .clickable { quickFilter = idx }
+                        .heightIn(min = 38.dp)
+                        .padding(horizontal = 11.dp)
+                        .testTag("radio_filter_$idx"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, color = if (on) Mint else Body2, fontSize = 11.sp)
+                }
             }
         }
         if (active != null && active != d) {
@@ -428,7 +484,7 @@ private fun NetRow(o: Obs, indent: Boolean = false, onTap: () -> Unit) {
             // No name is better than the same placeholder on every row: he asked for the probe
             // name when there is one and nothing when there is not.
             val name = o.ssid?.takeIf { it.isNotBlank() } ?: if (o.isAp) "شبكة مخفية" else null
-            if (name != null) Text(name, color = Color(0xFFE8EDF9), fontSize = 13.sp)
+            if (name != null) Text(name, color = Body, fontSize = 13.sp)
             // The whole line is isolated, not just the number: in the Arabic layout a MAC's last
             // octet was being torn off and moved to the end of the line, which is what "ch 11:34"
             // was - the 34 belonged to the address, never to the channel.

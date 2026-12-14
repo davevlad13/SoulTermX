@@ -1837,7 +1837,7 @@ fun ExtrasCard(ctx: Context) {
         bitmap?.let {
             androidx.compose.foundation.Image(
                 bitmap = it.asImageBitmap(),
-                contentDescription = null,
+                contentDescription = "رمز الاستجابة السريعة QR",
                 modifier = Modifier.fillMaxWidth().height(180.dp).padding(top = Space.xs),
             )
         }

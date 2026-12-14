@@ -8,6 +8,10 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.soultechnologies.soultermx.Env
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -16,26 +20,135 @@ import java.util.Collections
 /**
  * Item 100, the VPN half, and it is deliberately narrow: this tunnel carries DNS and nothing else.
  *
- * Every name the phone looks up is forwarded to a real resolver and recorded, and the rest of the
- * traffic never enters the tunnel, so nothing about his connection breaks. That is a real VPN with
- * a small, stated job, not a capture of everything with a proxy that cannot forward it yet.
+ * Every name the phone looks up is forwarded to a real resolver and recorded (or answered with NXDOMAIN
+ * when blocked by the user), and the rest of the traffic never enters the tunnel, so nothing about his
+ * connection breaks.
  */
 class DnsVpnService : VpnService() {
+
+    data class DnsEvent(
+        val domain: String,
+        val ts: Long = System.currentTimeMillis(),
+        val blocked: Boolean = false,
+        val suspicious: Boolean = false,
+    )
 
     companion object {
         const val CHANNEL = "soultermx_vpn"
         const val ACTION_START = "start"
         const val ACTION_STOP = "stop"
+        private const val PREFS = "soultermx.dns"
+        private const val KEY_BLOCKED = "blocked_domains"
+
         @Volatile var running = false
             private set
         @Volatile var names = 0L
             private set
         private val log = Collections.synchronizedList(ArrayList<String>())
+        private val events = Collections.synchronizedList(ArrayList<DnsEvent>())
+        private val _eventsFlow = MutableStateFlow<List<DnsEvent>>(emptyList())
+        val eventsFlow: StateFlow<List<DnsEvent>> = _eventsFlow.asStateFlow()
+
+        private val blockedDomains = Collections.synchronizedSet(HashSet<String>())
+        private val _blockedFlow = MutableStateFlow<Set<String>>(emptySet())
+        val blockedFlow: StateFlow<Set<String>> = _blockedFlow.asStateFlow()
+        @Volatile private var prefsLoaded = false
+
+        private fun ensureBlockedLoaded() {
+            if (prefsLoaded) return
+            prefsLoaded = true
+            runCatching {
+                val p = Env.app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val saved = p.getStringSet(KEY_BLOCKED, emptySet()) ?: emptySet()
+                synchronized(blockedDomains) {
+                    blockedDomains.clear()
+                    blockedDomains.addAll(saved.map { it.lowercase() })
+                    _blockedFlow.value = blockedDomains.toSet()
+                }
+            }
+        }
+
+        private fun saveBlocked() {
+            runCatching {
+                val p = Env.app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val snap = synchronized(blockedDomains) { blockedDomains.toSet() }
+                p.edit().putStringSet(KEY_BLOCKED, snap).apply()
+            }
+        }
+
+        fun blockDomain(domain: String) {
+            ensureBlockedLoaded()
+            val clean = domain.trim().lowercase().trimEnd('.')
+            if (clean.isBlank()) return
+            synchronized(blockedDomains) {
+                blockedDomains.add(clean)
+                _blockedFlow.value = blockedDomains.toSet()
+            }
+            saveBlocked()
+        }
+
+        fun unblockDomain(domain: String) {
+            ensureBlockedLoaded()
+            val clean = domain.trim().lowercase().trimEnd('.')
+            synchronized(blockedDomains) {
+                blockedDomains.remove(clean)
+                _blockedFlow.value = blockedDomains.toSet()
+            }
+            saveBlocked()
+        }
+
+        fun isBlocked(domain: String): Boolean {
+            ensureBlockedLoaded()
+            val clean = domain.trim().lowercase().trimEnd('.')
+            return synchronized(blockedDomains) {
+                blockedDomains.any { b -> clean == b || clean.endsWith(".$b") }
+            }
+        }
+
+        fun blockedList(): List<String> {
+            ensureBlockedLoaded()
+            return synchronized(blockedDomains) { blockedDomains.sorted() }
+        }
+
+        private val suspiciousTlds = setOf("tk", "ml", "ga", "cf", "gq", "top", "xyz", "zip", "mov", "onion")
+        private val trackerHints = listOf("telemetry", "tracker", "metrics", "analytics", "doubleclick", "adservice", "beacon", "spy", "c2", "exfil")
+
+        fun isSuspicious(domain: String): Boolean {
+            val d = domain.trim().lowercase().trimEnd('.')
+            if (d.isEmpty()) return false
+            if (d.length > 48) return true
+            val labels = d.split('.')
+            val tld = labels.lastOrNull() ?: ""
+            if (tld in suspiciousTlds) return true
+            if (labels.any { it.length >= 24 && it.count { c -> c.isDigit() } >= 6 }) return true
+            if (trackerHints.any { d.contains(it) }) return true
+            return false
+        }
 
         fun recent(limit: Int = 50): List<String> = synchronized(log) { log.takeLast(limit) }
-        fun clear() = log.clear()
+        fun recentEvents(limit: Int = 120): List<DnsEvent> = synchronized(events) { events.takeLast(limit).reversed() }
+
+        fun clear() {
+            synchronized(log) { log.clear() }
+            synchronized(events) { events.clear() }
+            _eventsFlow.value = emptyList()
+        }
+
+        private fun recordEvent(domain: String, blocked: Boolean) {
+            val ev = DnsEvent(domain = domain, blocked = blocked, suspicious = isSuspicious(domain))
+            synchronized(log) {
+                if (log.size > 500) log.removeAt(0)
+                log.add(domain)
+            }
+            synchronized(events) {
+                if (events.size > 300) events.removeAt(0)
+                events.add(ev)
+                _eventsFlow.value = events.reversed()
+            }
+        }
 
         fun start(ctx: Context) {
+            ensureBlockedLoaded()
             val i = Intent(ctx, DnsVpnService::class.java).setAction(ACTION_START)
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
         }
@@ -59,6 +172,18 @@ class DnsVpnService : VpnService() {
             }
             return if (sb.isEmpty()) null else sb.toString()
         }
+
+        /** Builds a minimal NXDOMAIN (RCODE=3) DNS response for a blocked domain query. */
+        fun nxdomainResponse(query: ByteArray): ByteArray? {
+            if (query.size < 12) return null
+            val resp = query.copyOf()
+            // Set QR=1 (response), preserve RD/OPCODE, set RA=1 and RCODE=3 (NXDOMAIN)
+            resp[2] = ((resp[2].toInt() and 0x79) or 0x80).toByte()
+            resp[3] = 0x83.toByte()
+            // ANCOUNT = 0, NSCOUNT = 0, ARCOUNT = 0
+            for (i in 6 until 12) resp[i] = 0
+            return resp
+        }
     }
 
     private var thread: Thread? = null
@@ -66,6 +191,7 @@ class DnsVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        ensureBlockedLoaded()
         startForeground(4242, notification())
         if (running) return START_STICKY
         val builder = Builder()
@@ -106,7 +232,7 @@ class DnsVpnService : VpnService() {
         }
     }
 
-    /** Parses one IPv4/UDP DNS packet, forwards the query, and returns a packet with the answer. */
+    /** Parses one IPv4/UDP DNS packet, blocks or forwards the query, and returns the reply packet. */
     fun handlePacket(packet: ByteArray, len: Int): ByteArray? {
         if (len < 28) return null
         if ((packet[0].toInt() and 0xf0) != 0x40) return null      // IPv4 only
@@ -119,9 +245,15 @@ class DnsVpnService : VpnService() {
         val dstPort = ((packet[ihl + 2].toInt() and 0xff) shl 8) or (packet[ihl + 3].toInt() and 0xff)
         if (dstPort != 53) return null
         val payload = packet.copyOfRange(ihl + 8, len)
-        queryName(payload, payload.size)?.let { name ->
+        val qName = queryName(payload, payload.size)
+        val blocked = qName != null && isBlocked(qName)
+        if (qName != null) {
             names++
-            synchronized(log) { if (log.size > 500) log.removeAt(0); log.add(name) }
+            recordEvent(qName, blocked)
+        }
+        if (blocked) {
+            val nx = nxdomainResponse(payload) ?: return null
+            return wrapUdp(nx, dstIp, srcIp, dstPort, srcPort)
         }
         val answer = runCatching {
             DatagramSocket().use { s ->

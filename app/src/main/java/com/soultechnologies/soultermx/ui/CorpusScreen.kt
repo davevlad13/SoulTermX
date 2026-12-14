@@ -39,28 +39,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.testTag
 import com.soultechnologies.soultermx.corpus.CmdSearch
 import com.soultechnologies.soultermx.corpus.Corpus
+import com.soultechnologies.soultermx.term.Session
 import org.json.JSONObject
 
 /**
  * The library: every tool the old SoulTerm app carried plus the red and blue team tools added
  * later, with its examples, its options and its man page, searchable by name or description and
  * filtered by side (red / blue / both / utility) and by where it can actually run.
- *
- * The detail view is split into three segments, because a tool carries three different things: the
- * commands it runs, the options each subcommand accepts, and the man page. They were one flat
- * scroll before, which is why two or three examples read as the whole tool. The commands segment
- * ends with one copy-ready line per subcommand, and the options segment gives every option its own
- * copy-ready line (the subcommand plus that option), so the 18,392 option rows in the corpus become
- * commands instead of a table of flags. Long lists page in fifties.
- *
- * Read straight from the assets, never from the network, and never fed to the model: the prompt,
- * the grammar and the tool catalogue are untouched. What he does with a command he copies is his
- * call, and it still goes through the mind or the terminal like any other command.
  */
 @Composable
-fun CorpusScreen() {
+fun CorpusScreen(onOpenTerminal: () -> Unit = {}) {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     // Saved, not just remembered: the search, the two filters and the open tool survive leaving
@@ -77,7 +69,16 @@ fun CorpusScreen() {
 
     val current = open
     if (current != null) {
-        CorpusDetail(current, onBack = { open = null }, onCopy = { clipboard.setText(AnnotatedString(it)) })
+        BackHandler { open = null }
+        CorpusDetail(
+            i = current,
+            onBack = { open = null },
+            onCopy = { clipboard.setText(AnnotatedString(it)) },
+            onRun = { cmd ->
+                Session.runMine(cmd)
+                onOpenTerminal()
+            },
+        )
         return
     }
 
@@ -128,7 +129,17 @@ fun CorpusScreen() {
         Spacer(Modifier.height(4.dp))
 
         if (inCommands) {
-            CommandHits(hits, searching, query, onCopy = { clipboard.setText(AnnotatedString(it)) }, onOpen = { open = it })
+            CommandHits(
+                hits = hits,
+                searching = searching,
+                query = query,
+                onCopy = { clipboard.setText(AnnotatedString(it)) },
+                onRun = { cmd ->
+                    Session.runMine(cmd)
+                    onOpenTerminal()
+                },
+                onOpen = { open = it },
+            )
             return@Column
         }
 
@@ -202,6 +213,7 @@ private fun ColumnScope.CommandHits(
     searching: Boolean,
     query: String,
     onCopy: (String) -> Unit,
+    onRun: (String) -> Unit,
     onOpen: (Int) -> Unit,
 ) {
     when {
@@ -235,6 +247,7 @@ private fun ColumnScope.CommandHits(
                                     fontFamily = FontFamily.Monospace,
                                     modifier = Modifier.weight(1f),
                                 )
+                                TextButton(onClick = { onRun(line) }) { Text("▶", color = Amber, fontSize = 10.sp) }
                                 TextButton(onClick = { onCopy(line) }) { Text("نسخ", color = Mint, fontSize = 9.sp) }
                             }
                         }
@@ -308,7 +321,7 @@ internal sealed class D {
 private const val PAGE = 50
 
 @Composable
-private fun CorpusDetail(i: Int, onBack: () -> Unit, onCopy: (String) -> Unit) {
+private fun CorpusDetail(i: Int, onBack: () -> Unit, onCopy: (String) -> Unit, onRun: (String) -> Unit) {
     val ctx = LocalContext.current
     val entry = remember(i) { Corpus.entry(ctx, i) }
     val manual = remember(i) { Corpus.manual(ctx, i) }
@@ -362,7 +375,7 @@ private fun CorpusDetail(i: Int, onBack: () -> Unit, onCopy: (String) -> Unit) {
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            items(rows.take(shown)) { d -> DrawRow(d, onCopy) }
+            items(rows.take(shown)) { d -> DrawRow(d, onCopy, onRun) }
             if (rows.size > shown) {
                 item {
                     TextButton(onClick = { shown += PAGE }) {
@@ -376,7 +389,7 @@ private fun CorpusDetail(i: Int, onBack: () -> Unit, onCopy: (String) -> Unit) {
 }
 
 @Composable
-private fun DrawRow(d: D, onCopy: (String) -> Unit) {
+private fun DrawRow(d: D, onCopy: (String) -> Unit, onRun: (String) -> Unit) {
     when (d) {
         is D.Head -> Column {
             Text(d.title, color = Body, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -405,22 +418,23 @@ private fun DrawRow(d: D, onCopy: (String) -> Unit) {
                 Text(d.label, color = Dim, fontSize = 9.sp)
                 Text(d.value, color = Body2, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
             }
+            TextButton(onClick = { onRun(d.value) }) { Text("▶", color = Amber, fontSize = 10.sp) }
             TextButton(onClick = { onCopy(d.value) }) { Text("نسخ", color = Mint, fontSize = 10.sp) }
         }
         is D.Ex -> Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(d.command, color = Body2, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onRun(d.command) }) { Text("▶", color = Amber, fontSize = 10.sp) }
                 TextButton(onClick = { onCopy(d.command) }) { Text("نسخ", color = Mint, fontSize = 10.sp) }
             }
             if (d.what.isNotBlank()) Text(d.what, color = Dim, fontSize = 10.sp, lineHeight = 14.sp)
         }
         is D.Opt -> Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp)).padding(7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // The whole line, not the bare flag: this is what he copies and runs.
-                Text(withFlag(d.base, d.flag), color = Mint, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
-                // The copy is the whole command with this option on it, not the flag alone: a flag
-                // on its own is not something he can run.
-                TextButton(onClick = { onCopy(withFlag(d.base, d.flag)) }) { Text("نسخ", color = Mint, fontSize = 9.sp) }
+                val cmd = withFlag(d.base, d.flag)
+                Text(cmd, color = Mint, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onRun(cmd) }) { Text("▶", color = Amber, fontSize = 9.sp) }
+                TextButton(onClick = { onCopy(cmd) }) { Text("نسخ", color = Mint, fontSize = 9.sp) }
             }
             if (d.text.isNotBlank()) Text(d.text, color = Dim, fontSize = 10.sp, lineHeight = 14.sp)
         }

@@ -149,12 +149,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p app/src/main/assets /tmp/mind
-          gh release download mind-weights --pattern mind-Q4_K_M.gguf --dir /tmp/mind --clobber
-          EXPECTED=$(grep -m1 -oE '[0-9a-f]{64}' app/src/main/java/com/soultechnologies/soultermx/mind/ModelConfig.kt)
-          echo "expected $EXPECTED"
-          echo "$EXPECTED  /tmp/mind/mind-Q4_K_M.gguf" | sha256sum -c -
-          mv /tmp/mind/mind-Q4_K_M.gguf app/src/main/assets/mind-Q4_K_M.gguf
-          ls -l app/src/main/assets/mind-Q4_K_M.gguf
+          if gh release download mind-weights --pattern mind-Q4_K_M.gguf --dir /tmp/mind --clobber; then
+            EXPECTED=$(grep -m1 -oE '[0-9a-f]{64}' app/src/main/java/com/soultechnologies/soultermx/mind/ModelConfig.kt)
+            echo "expected $EXPECTED"
+            echo "$EXPECTED  /tmp/mind/mind-Q4_K_M.gguf" | sha256sum -c -
+            mv /tmp/mind/mind-Q4_K_M.gguf app/src/main/assets/mind-Q4_K_M.gguf
+            ls -l app/src/main/assets/mind-Q4_K_M.gguf
+          else
+            echo "mind-weights release not present in this repository; building APK without bundled GGUF asset."
+          fi
 
       - name: Build release APK
         # The runner token is baked into BuildConfig from this environment variable, never from a
@@ -188,7 +191,7 @@ jobs:
       # upload-artifact used to log "Failed to CreateArtifact: Artifact storage quota has been hit"
       # and still report success.
       - name: Drop older APK artifacts
-        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/drilldown-verification'
+        if: github.ref != 'refs/heads/drilldown-verification'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -203,7 +206,7 @@ jobs:
           done
 
       - name: Upload the APK
-        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/drilldown-verification'
+        if: github.ref != 'refs/heads/drilldown-verification'
         uses: actions/upload-artifact@v4
         with:
           name: SoulTermX-apk
@@ -212,7 +215,7 @@ jobs:
           if-no-files-found: error
 
       - name: Confirm the APK artifact is downloadable
-        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/drilldown-verification'
+        if: github.ref != 'refs/heads/drilldown-verification'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

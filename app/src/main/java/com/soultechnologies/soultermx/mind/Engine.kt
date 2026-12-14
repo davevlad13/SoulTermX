@@ -140,9 +140,13 @@ object Engine {
         state = "بحمّل الموديل… (${file.length() / 1048576} ميجا)"
         MindService.start(com.soultechnologies.soultermx.Env.app, "بحمّل العقل…")
         val t0 = System.currentTimeMillis()
-        val h = runCatching {
-            LlamaCpp.nativeLoadModel(file.path, threads(), nCtx)
-        }.onFailure { Diag.error("Engine", "تحميل الموديل فشل", it) }.getOrDefault(0L)
+        val h = if (LlamaCpp.available()) {
+            runCatching {
+                LlamaCpp.nativeLoadModel(file.path, threads(), nCtx)
+            }.onFailure { Diag.error("Engine", "تحميل الموديل فشل", it) }.getOrDefault(0L)
+        } else {
+            0L
+        }
         if (h == 0L) {
             state = "الموديل مرفض يتحمّل. جرّب موديل أصغر من الإعدادات."
             ready = false

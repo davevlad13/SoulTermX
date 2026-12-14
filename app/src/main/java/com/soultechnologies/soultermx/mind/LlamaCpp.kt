@@ -3,7 +3,15 @@ package com.soultechnologies.soultermx.mind
 /** Thin JNI surface over llama.cpp. One model, two contexts (router and talker), CPU only. */
 object LlamaCpp {
 
-    init { System.loadLibrary("soulmind") }
+    private var loaded = false
+
+    fun available(): Boolean = runCatching {
+        if (!loaded) {
+            System.loadLibrary("soulmind")
+            loaded = true
+        }
+        true
+    }.getOrDefault(false)
 
     external fun nativeVersion(): String
     external fun nativeLoadModel(path: String, threads: Int, nCtx: Int): Long
@@ -44,5 +52,5 @@ object LlamaCpp {
     /** "reused=704 decoded=12 prefix=704 talk=own" — what the last call actually paid for. */
     external fun nativeStats(handle: Long): String
 
-    fun version(): String = runCatching { nativeVersion() }.getOrDefault("?")
+    fun version(): String = if (available()) runCatching { nativeVersion() }.getOrDefault("?") else "?"
 }

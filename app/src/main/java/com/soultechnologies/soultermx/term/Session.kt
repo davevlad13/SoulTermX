@@ -13,6 +13,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
@@ -182,6 +183,17 @@ object Session {
 
     // ---------------------------------------------------------------- state
 
+    data class TermTab(
+        val id: String,
+        val title: String,
+        var shell: SysTools.Shell,
+        val buffer: StringBuilder = StringBuilder(),
+    )
+
+    val tabs = mutableStateListOf(TermTab("main", "الرئيسية", SysTools.Shell.ANDROID))
+    var activeTabId by mutableStateOf("main")
+        private set
+
     val history = mutableStateListOf<Entry>()
 
     var shell by mutableStateOf(SysTools.Shell.ANDROID)
@@ -200,7 +212,7 @@ object Session {
     var sink: ((String) -> Unit)? = null
 
     private val lock = Semaphore(1, true)
-    private val channels = HashMap<SysTools.Shell, Channel>()
+    private val channels = ConcurrentHashMap<String, Channel>()
     private var defaulted = false
 
     @Volatile private var pending: Author = Author.ME
@@ -212,16 +224,66 @@ object Session {
     private val capture = StringBuilder()
     private val tail = StringBuilder()
 
+    private fun channelKey(tabId: String, which: SysTools.Shell) = "$tabId:${which.name}"
+
     fun defaultOnce() {
         if (defaulted) return
         defaulted = true
-        if (Debian.isInstalled()) shell = SysTools.Shell.DEBIAN
+        if (Debian.isInstalled()) {
+            shell = SysTools.Shell.DEBIAN
+            tabs.firstOrNull { it.id == "main" }?.shell = SysTools.Shell.DEBIAN
+        }
+    }
+
+    fun newTab(preferredShell: SysTools.Shell = shell): TermTab {
+        val id = "tab_${System.currentTimeMillis()}"
+        val tab = TermTab(id, "جلسة ${tabs.size + 1}", preferredShell)
+        tabs.add(tab)
+        switchTab(id)
+        return tab
+    }
+
+    fun switchTab(id: String) {
+        if (activeTabId == id) return
+        val target = tabs.firstOrNull { it.id == id } ?: return
+        val old = tabs.firstOrNull { it.id == activeTabId }
+        synchronized(tail) {
+            if (old != null) {
+                old.shell = shell
+                old.buffer.setLength(0)
+                old.buffer.append(tail)
+            }
+            tail.setLength(0)
+            tail.append(target.buffer)
+        }
+        activeTabId = id
+        shell = target.shell
+        TermSurface.clearAndWrite(synchronized(tail) { tail.toString() })
+    }
+
+    fun closeTab(id: String) {
+        if (id == "main" || tabs.size <= 1) return
+        val keys = channels.keys.filter { it.startsWith("$id:") }
+        keys.forEach { channels.remove(it)?.close() }
+        val wasActive = activeTabId == id
+        tabs.removeAll { it.id == id }
+        if (wasActive) {
+            val next = tabs.first()
+            activeTabId = next.id
+            shell = next.shell
+            synchronized(tail) {
+                tail.setLength(0)
+                tail.append(next.buffer)
+            }
+            TermSurface.clearAndWrite(synchronized(tail) { tail.toString() })
+        }
     }
 
     fun clear() {
         history.clear()
         notice = ""
-        tail.setLength(0)
+        synchronized(tail) { tail.setLength(0) }
+        tabs.firstOrNull { it.id == activeTabId }?.buffer?.setLength(0)
         lastExit = null
         sink?.invoke("\u001B[2J\u001B[H")
     }
@@ -236,8 +298,9 @@ object Session {
         "LANG=en_US.UTF-8",
     ) + com.soultechnologies.soultermx.radio.Target.env()
 
-    private fun ensure(which: SysTools.Shell): Channel? {
-        channels[which]?.let { if (it.alive) return it else { it.close(); channels.remove(which) } }
+    private fun ensure(which: SysTools.Shell, tabId: String = activeTabId): Channel? {
+        val key = channelKey(tabId, which)
+        channels[key]?.let { if (it.alive) return it else { it.close(); channels.remove(key) } }
         if (which == SysTools.Shell.DEBIAN && !Debian.isInstalled()) {
             notice = "ديبيان مش متثبت على الجهاز ده، فمفيش شل يفتح. ثبّته من تبويب التطبيق."
             return null
@@ -257,7 +320,7 @@ object Session {
             channel = PtyChannel(which, pty)
             mode = "pty"
             val p = channel as PtyChannel
-            Thread { pump(p.input) }.also { it.isDaemon = true }.start()
+            Thread { pump(p.input, tabId) }.also { it.isDaemon = true }.start()
             p.sendBytes(Frame.bootPty().toByteArray())
         } else {
             val pipe = PipeChannel(which)
@@ -266,9 +329,9 @@ object Session {
             mode = "pipe"
             notice = "الشل ده مش عارف يفتح pty على الجهاز، فشغال بأنبوبة: الأوامر بتمشي، بس مفيش nano ولا vim ولا Ctrl-C."
             val p = pipe
-            Thread { pump(p.input!!) }.also { it.isDaemon = true }.start()
+            Thread { pump(p.input!!, tabId) }.also { it.isDaemon = true }.start()
         }
-        channels[which] = channel
+        channels[key] = channel
         return channel
     }
 
@@ -280,7 +343,7 @@ object Session {
     fun start(which: SysTools.Shell = shell) {
         if (!lock.tryAcquire()) return
         try {
-            ensure(which)
+            ensure(which, activeTabId)
         } finally {
             lock.release()
         }
@@ -289,14 +352,22 @@ object Session {
     var rows = 40
     var cols = 100
 
-    private fun emit(text: String) {
+    private fun emit(text: String, tabId: String = activeTabId) {
         if (text.isEmpty()) return
-        synchronized(tail) {
-            tail.append(text)
-            if (tail.length > 40_000) tail.delete(0, tail.length - 40_000)
+        if (tabId == activeTabId) {
+            synchronized(tail) {
+                tail.append(text)
+                if (tail.length > 40_000) tail.delete(0, tail.length - 40_000)
+            }
+            persist(text)
+            sink?.invoke(text)
+        } else {
+            val tab = tabs.firstOrNull { it.id == tabId } ?: return
+            synchronized(tail) {
+                tab.buffer.append(text)
+                if (tab.buffer.length > 40_000) tab.buffer.delete(0, tab.buffer.length - 40_000)
+            }
         }
-        persist(text)
-        sink?.invoke(text)
     }
 
     /** What was on the widget, raw, for repainting one that had to be rebuilt. */
@@ -311,13 +382,6 @@ object Session {
     private val scrollFile: File get() = File(Env.files, "term/scrollback.txt")
     private val persistBuf = StringBuilder()
 
-    /**
-     * Keep the last screen on disk as it is produced, in chunks so it is not one write per byte.
-     *
-     * This is what survives a process death, which on this phone is the difference between losing
-     * the text and keeping it. It cannot keep the shell itself: a killed process takes the pty with
-     * it, so after a restart he gets the old screen and a new shell.
-     */
     private fun persist(text: String) {
         val out: String
         synchronized(persistBuf) {
@@ -335,7 +399,7 @@ object Session {
     }
 
     /** Read the channel, hold back only a possible partial marker, and take exit codes out. */
-    private fun pump(input: InputStream) {
+    private fun pump(input: InputStream, tabId: String = activeTabId) {
         val reader = runCatching { input.bufferedReader(Charsets.UTF_8) }.getOrNull() ?: return
         val buf = CharArray(2048)
         var hold = ""
@@ -350,14 +414,14 @@ object Session {
             while (true) {
                 val cut = Frame.cut(text)
                 if (cut != null) {
-                    emit(cut.first)
+                    emit(cut.first, tabId)
                     code = cut.second
                     onMarker(cut.second)
                     text = cut.third
                     continue
                 }
                 val keep = Frame.heldBack(text)
-                emit(text.substring(0, text.length - keep))
+                emit(text.substring(0, text.length - keep), tabId)
                 hold = text.substring(text.length - keep)
                 break
             }
@@ -368,9 +432,6 @@ object Session {
 
     private fun onMarker(c: Int) {
         val owned = synchronized(capture) { pendingCommand.isNotBlank() }
-        // A marker with nothing behind it is the shell booting: PROMPT_COMMAND prints one at the
-        // first prompt, before any command exists. Counting it would answer a command that has not
-        // run yet, so it changes nothing here.
         if (!owned && !awaiting) return
         lastExit = c
         if (owned) {
@@ -387,11 +448,8 @@ object Session {
 
     /** Keystrokes from the widget: straight into the pty, exactly as typed. */
     fun onInput(bytes: ByteArray) {
-        // No channel yet: start it rather than eating the keystroke. Typing into an empty screen
-        // used to do nothing at all, silently.
-        val ch = channels[shell] ?: ensure(shell) ?: return
+        val ch = channels[channelKey(activeTabId, shell)] ?: ensure(shell, activeTabId) ?: return
         ch.sendBytes(bytes)
-        // A line ends with CR: that is a command he wrote, so the next exit code is his.
         synchronized(capture) {
             typed.append(String(bytes, Charsets.UTF_8))
             val i = typed.indexOf('\r')
@@ -412,13 +470,13 @@ object Session {
     fun resize(rows: Int, cols: Int) {
         this.rows = rows
         this.cols = cols
-        channels[shell]?.resize(rows, cols)
+        channels[channelKey(activeTabId, shell)]?.resize(rows, cols)
     }
 
-    /** A command he ran from a button rather than the keyboard (nothing today, kept for symmetry). */
+    /** A command he ran from a button rather than the keyboard. */
     fun runMine(command: String) {
         if (command.isBlank()) return
-        val ch = ensure(shell) ?: return
+        val ch = ensure(shell, activeTabId) ?: return
         pending = Author.ME
         pendingCommand = command
         ch.sendCommand(command)
@@ -468,7 +526,7 @@ object Session {
      * command that ignores the interrupt must still not own the session.
      */
     fun stop() {
-        val ch = channels[runningShell()] ?: return
+        val ch = channels[channelKey(activeTabId, runningShell())] ?: return
         notice = "بعتّ Ctrl-C. لو الأمر لسه شغال بعد ثانية، هياخد SIGTERM وبعده SIGKILL."
         Thread {
             ch.signal(Pty.SIGINT)

@@ -51,32 +51,54 @@ object Mind {
         private set
     var status by mutableStateOf("")
         private set
+    var streamingText by mutableStateOf("")
+        private set
     var lastTool by mutableStateOf("")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var loaded = false
+    private var currentWorkspaceId = "default"
 
-    /**
-     * How many past messages the talker may read, and how many are kept on disk.
-     *
-     * Six is three exchanges, which is as much as the talker's small window can carry next to the
-     * answer budget. The table keeps more than that, so a restart and the log still have something
-     * to show.
-     */
     private const val HISTORY_TURNS = 6
     private const val HISTORY_KEEP = 200
 
     fun loadHistory() {
         if (loaded) return
         loaded = true
-        runCatching { MindDb.pruneMessages(HISTORY_KEEP) }
-        val rows = MindDb.messages(HISTORY_KEEP)
+        runCatching { Workspaces.load() }
+        currentWorkspaceId = Workspaces.activeId
+        if (currentWorkspaceId == "default") {
+            runCatching { MindDb.pruneMessages(HISTORY_KEEP) }
+            val rows = MindDb.messages(HISTORY_KEEP)
+            lines.clear()
+            rows.forEach { lines.add(Line(it.role, it.text, ts = it.ts)) }
+        } else {
+            lines.clear()
+            lines.addAll(Workspaces.loadChat(currentWorkspaceId))
+        }
+    }
+
+    fun switchWorkspace(id: String) {
+        if (currentWorkspaceId == id) return
+        if (currentWorkspaceId != "default") {
+            Workspaces.saveChat(currentWorkspaceId, lines.toList())
+        }
+        currentWorkspaceId = id
         lines.clear()
-        rows.forEach { lines.add(Line(it.role, it.text, ts = it.ts)) }
+        if (id == "default") {
+            val rows = MindDb.messages(HISTORY_KEEP)
+            rows.forEach { lines.add(Line(it.role, it.text, ts = it.ts)) }
+        } else {
+            lines.addAll(Workspaces.loadChat(id))
+        }
     }
 
     fun clearHistory() {
-        MindDb.clearMessages()
+        if (currentWorkspaceId == "default") {
+            MindDb.clearMessages()
+        } else {
+            Workspaces.saveChat(currentWorkspaceId, emptyList())
+        }
         lines.clear()
     }
 
@@ -113,6 +135,7 @@ object Mind {
         append("user", clean)
         busy = true
         status = ""
+        streamingText = ""
         Engine.beginTurn()
         scope.launch {
             try {
@@ -120,15 +143,16 @@ object Mind {
                 val answer = think(clean)
                 val stats = Engine.turnStats().line()
                 val via = turnVia
+                streamReply(answer)
                 withContext(Dispatchers.Main) {
+                    streamingText = ""
                     append("assistant", answer, stats = stats, via = via)
-                    // Silent mode is the profile's, not the screen's: with it on the answer is text
-                    // and nothing is read out, even when he asked with the microphone.
                     if (speaks(speak, Control.active.silentMode)) Voice.speak(answer)
                 }
             } catch (t: Throwable) {
                 Diag.error("Mind", "الدورة وقعت", t)
                 withContext(Dispatchers.Main) {
+                    streamingText = ""
                     append(
                         "assistant",
                         Txt.t("Something broke while I ran it: ", "حصلت مشكلة وأنا بنفذ: ") +
@@ -136,13 +160,58 @@ object Mind {
                     )
                 }
             } finally {
-                withContext(Dispatchers.Main) { busy = false; status = "" }
+                withContext(Dispatchers.Main) { busy = false; status = ""; streamingText = "" }
             }
         }
     }
 
-    /** A command waiting for one tap: what the model picked, and what kind of thing it is. */
-    data class Pending(val tool: String, val command: String, val verdict: Verdict)
+    suspend fun executeMissionStep(stepText: String): String {
+        val clean = stepText.trim()
+        if (clean.isEmpty()) return "خطوة فاضية."
+        withContext(Dispatchers.Main) {
+            append("user", "▶ خطوة: $clean")
+            busy = true
+            status = "بنفّذ خطوة من الخطة…"
+        }
+        return try {
+            turnVia = ""
+            val answer = think(clean)
+            val stats = Engine.turnStats().line()
+            val via = turnVia
+            withContext(Dispatchers.Main) {
+                append("assistant", answer, stats = stats, via = via)
+            }
+            answer
+        } finally {
+            withContext(Dispatchers.Main) { busy = false; status = "" }
+        }
+    }
+
+    private suspend fun streamReply(full: String) {
+        if (full.length <= 40) return
+        val words = full.split(' ')
+        if (words.size <= 4) return
+        val step = (words.size / 14).coerceAtLeast(2)
+        val sb = StringBuilder()
+        for (i in words.indices) {
+            if (i > 0) sb.append(' ')
+            sb.append(words[i])
+            if (i % step == 0 || i == words.lastIndex) {
+                val snap = sb.toString()
+                withContext(Dispatchers.Main) { streamingText = snap }
+                kotlinx.coroutines.delay(14)
+            }
+        }
+    }
+
+    /** A command waiting for one tap: what the model picked, what kind of thing it is, and safety explanation. */
+    data class Pending(
+        val tool: String,
+        val command: String,
+        val verdict: Verdict,
+        val impact: String = "",
+        val dryRunCmd: String? = null,
+    )
 
     var pending by mutableStateOf<Pending?>(null)
         private set
@@ -232,14 +301,21 @@ object Mind {
         }.getOrElse { injected }
 
         // 2) talk about the radio is not a command to it: answer in words, never fire a tool
+        val persona = AiPersona.current
+        val personaNote = if (persona == AiPersona.BALANCED) "" else "\n[Style: ${persona.instructionEn}]"
+        val talkCap = (Budget.talkerCap(text, Control.active.talkerMaxTokens) * persona.maxTokensMultiplier)
+            .toInt().coerceIn(64, 700)
+
         if (Router.noTool(text)) {
-            if (!ensureModel()) return noModelAnswer()
+            if (!ensureModel()) {
+                return if (Escalate.ready()) escalateOr(text, noModelAnswer()) else noModelAnswer()
+            }
             status = Txt.t("Answering…", "برد عليك…")
             val words = withContext(Dispatchers.Default) {
                 Engine.generate(
-                    Prompt.talker(talkHistoryForTurn() + turn, null, null),
+                    Prompt.talker(talkHistoryForTurn() + turn + personaNote, null, null),
                     "",
-                    Budget.talkerCap(text, Control.active.talkerMaxTokens),
+                    talkCap,
                     Control.active.temp,
                     Control.active.topK,
                     Control.active.topP
@@ -256,7 +332,7 @@ object Mind {
 
         // 3) the model reads the sentence and picks a tool
         if (!ensureModel()) {
-            return noModelAnswer()
+            return if (Escalate.ready()) escalateOr(text, noModelAnswer()) else noModelAnswer()
         }
         status = Txt.t("Reading the request…", "العقل بيقرا الطلب…")
         val raw = withContext(Dispatchers.Default) {
@@ -287,9 +363,9 @@ object Mind {
         status = Txt.t("Thinking…", "بيفكر…")
         val free = withContext(Dispatchers.Default) {
             Engine.generate(
-                Prompt.talker(talkHistoryForTurn() + turn, null, null),
+                Prompt.talker(talkHistoryForTurn() + turn + personaNote, null, null),
                 "",
-                Budget.talkerCap(text, Control.active.talkerMaxTokens),
+                talkCap,
                 Control.active.temp,
                 Control.active.topK,
                 Control.active.topP
@@ -308,9 +384,16 @@ object Mind {
     }
 
     private suspend fun askToRun(tool: String, command: String, verdict: Verdict): Boolean {
+        val exp = if (command.isNotBlank()) ShellExplainer.explain(command) else null
         val d = CompletableDeferred<Boolean>()
         gate = d
-        pending = Pending(tool, command, verdict)
+        pending = Pending(
+            tool = tool,
+            command = command,
+            verdict = verdict,
+            impact = exp?.impactPreview ?: "",
+            dryRunCmd = exp?.dryRunCommand,
+        )
         status = Txt.t("Waiting for your ok…", "مستني موافقتك…")
         val answer = TapGate.await(d)
         gate = null
@@ -429,7 +512,7 @@ object Mind {
         if (!Escalate.mayTry()) return fallback
         if (!askToSend(text)) return fallback
         status = Txt.t("Asking the bigger model…", "بيسأل الموديل الكبير…")
-        return when (val r = Escalate.ask(text)) {
+        return when (val r = Escalate.ask(text, personaPrompt = AiPersona.current.instructionEn)) {
             is Escalate.Outcome.Ok -> {
                 turnVia = Txt.t("Bigger model · ", "الموديل الكبير · ") + r.model
                 r.text
@@ -498,7 +581,11 @@ object Mind {
 
     private fun append(role: String, text: String, stats: String = "", via: String = "") {
         lines.add(Line(role, text, stats = stats, via = via))
-        MindDb.addMessage(role, text)
+        if (currentWorkspaceId == "default") {
+            MindDb.addMessage(role, text)
+        } else {
+            Workspaces.saveChat(currentWorkspaceId, lines.toList())
+        }
     }
 
     fun restore(rows: List<Msg>) {

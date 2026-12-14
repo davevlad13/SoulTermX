@@ -56,9 +56,14 @@ import com.soultechnologies.soultermx.mind.Lang
 import com.soultechnologies.soultermx.mind.Models
 import com.soultechnologies.soultermx.radio.RadioMemory
 import com.soultechnologies.soultermx.sleep.Sleep
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.testTag
+import com.soultechnologies.soultermx.control.BackupManager
 import com.soultechnologies.soultermx.tools.Tools
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * He owns the mind and the app. Two tabs, one profile: the mind tab decides who it is
@@ -76,6 +81,38 @@ fun ControlScreen() {
 
     fun reload() { p = Control.active }
 
+    val safExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = BackupManager.exportFullJson()
+                    ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
+                }.isSuccess
+            }
+            msg = if (ok) "اتصدّرت النسخة الشاملة بنجاح" else "فشل حفظ الملف"
+        }
+    }
+
+    val safImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val rep = withContext(Dispatchers.IO) {
+                val raw = runCatching {
+                    ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull() ?: ""
+                if (raw.isBlank()) BackupManager.RestoreReport(false, "تعذر قراءة الملف")
+                else BackupManager.importFullJson(raw)
+            }
+            reload()
+            msg = rep.summary
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = tab, containerColor = Panel, contentColor = Mint) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("العقل", fontSize = 13.sp) })
@@ -86,12 +123,24 @@ fun ControlScreen() {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // ---- profile header, shared by both tabs ----
-            Section("البروفايل") {
+            Section("البروفايل والنسخ الاحتياطي") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ProfileButton("التجربة — مفتوح", Control.activeId == "test") { Control.select("test"); reload() }
                     ProfileButton("الإصدار — للتوزيع", Control.activeId == "release") { Control.select("release"); reload() }
                 }
-                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(
+                        onClick = { safExportLauncher.launch("soultermx-backup-${System.currentTimeMillis()}.json") },
+                        colors = ButtonDefaults.buttonColors(containerColor = Mint),
+                        modifier = Modifier.testTag("control_saf_export_btn"),
+                    ) { Text("تصدير شامل (SAF)", color = OnAccent, fontSize = 11.sp) }
+                    Button(
+                        onClick = { safImportLauncher.launch(arrayOf("application/json", "*/*")) },
+                        colors = ButtonDefaults.buttonColors(containerColor = PanelHi),
+                        modifier = Modifier.testTag("control_saf_import_btn"),
+                    ) { Text("استيراد شامل", color = Body, fontSize = 11.sp) }
+                }
+                Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = {
                         msg = Control.exportActive()?.let { "اتصدّر: $it" } ?: "مقدرتش أكتب على /sdcard"
                     }) { Text("صدّر JSON", color = Mint, fontSize = 12.sp) }
@@ -204,7 +253,7 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
         }
         // The tap before a command. Level 0 is his own rule and the shipped default; the other two
         // are here because he asked for them, and nothing moves without him tapping one.
-        Text("قبل ما ينفّذ", color = Color(0xFFE8EDF9), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        Text("قبل ما ينفّذ", color = Body, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         for ((level, label) in listOf(
             Control.ASK_ALWAYS to "يسألني قبل كل أمر — حتى القراءة (الافتراضي)",
             Control.ASK_WRITES to "يسألني بس قبل اللي بيغيّر أو بيبعت",
@@ -220,7 +269,7 @@ private fun MindTab(p: Profile, reload: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("الوضع الصامت", color = Color(0xFFE8EDF9), fontSize = 12.sp)
+                Text("الوضع الصامت", color = Body, fontSize = 12.sp)
                 Text("مش هيتكلم ومش هيشرح نتيجة الأداة بكلامه: الرد نص بس", color = Dim, fontSize = 9.sp)
             }
             Switch(checked = p.silentMode, onCheckedChange = { on ->

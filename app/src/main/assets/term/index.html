@@ -56,7 +56,11 @@
     },
     clear: function () { term.reset(); },
     focus: function () { term.focus(); },
-    fit: doFit
+    fit: doFit,
+    setFontSize: function (px) {
+      term.options.fontSize = px;
+      doFit();
+    }
   };
 
   term.focus();

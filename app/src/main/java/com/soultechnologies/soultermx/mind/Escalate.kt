@@ -165,7 +165,7 @@ object Escalate {
      * Send exactly [question] and nothing else. The caller has already decided the local mind is
      * stuck; this function does not decide that and has no access to anything but the string.
      */
-    suspend fun ask(question: String): Outcome = withContext(Dispatchers.IO) {
+    suspend fun ask(question: String, personaPrompt: String = ""): Outcome = withContext(Dispatchers.IO) {
         val key = keyProvider()
         if (key.isBlank()) return@withContext Outcome.Failed(Txt.t("No key saved.", "مفيش مفتاح محفوظ."))
         if (question.isBlank()) return@withContext Outcome.Failed(Txt.t("Nothing to ask.", "مفيش سؤال."))
@@ -178,12 +178,13 @@ object Escalate {
         }
         noteTry(now)
 
+        val sysPrompt = if (personaPrompt.isBlank()) SYSTEM else "$SYSTEM $personaPrompt"
         val body = JSONObject().apply {
             put("model", model)
             put(
                 "messages",
                 JSONArray().apply {
-                    put(JSONObject().put("role", "system").put("content", SYSTEM))
+                    put(JSONObject().put("role", "system").put("content", sysPrompt))
                     put(JSONObject().put("role", "user").put("content", question))
                 }
             )
